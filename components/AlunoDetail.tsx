@@ -2,24 +2,29 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
-import type { Student, Workout } from "@/lib/types";
-import { Copy, Check, Dumbbell, Plus, Trash, ChevronLeft } from "@/components/Icons";
+import type { Anamnese, Assessment, Student, Workout } from "@/lib/types";
+import { Copy, Check, ChevronLeft } from "@/components/Icons";
+import TreinosTab from "@/components/aluno/TreinosTab";
+import AvaliacoesTab from "@/components/aluno/AvaliacoesTab";
+import AnamneseTab from "@/components/aluno/AnamneseTab";
+
+type Tab = "treinos" | "avaliacoes" | "anamnese";
 
 export default function AlunoDetail({
   personalId,
   student,
   initialWorkouts,
+  initialAssessments,
+  initialAnamnese,
 }: {
   personalId: string;
   student: Student;
   initialWorkouts: Workout[];
+  initialAssessments: Assessment[];
+  initialAnamnese: Anamnese | null;
 }) {
-  const router = useRouter();
-  const [workouts, setWorkouts] = useState<Workout[]>(initialWorkouts);
+  const [tab, setTab] = useState<Tab>("treinos");
   const [copied, setCopied] = useState(false);
-  const [creating, setCreating] = useState(false);
 
   async function copyCode() {
     try {
@@ -29,46 +34,6 @@ export default function AlunoDetail({
     } catch {
       // clipboard pode não estar disponível — ignora silenciosamente
     }
-  }
-
-  async function handleNewWorkout() {
-    setCreating(true);
-    const supabase = createClient();
-    const name = `Ficha ${workouts.length + 1}`;
-
-    const { data, error } = await supabase
-      .from("workouts")
-      .insert({
-        student_id: student.id,
-        personal_id: personalId,
-        name,
-        goal: student.goal,
-      })
-      .select()
-      .single();
-
-    setCreating(false);
-
-    if (error || !data) {
-      alert(error?.message ?? "Não foi possível criar a ficha.");
-      return;
-    }
-
-    router.push(`/painel/alunos/${student.id}/ficha/${data.id}`);
-  }
-
-  async function handleDeleteWorkout(workoutId: string) {
-    if (!confirm("Excluir esta ficha? Essa ação não pode ser desfeita.")) return;
-
-    const supabase = createClient();
-    const { error } = await supabase.from("workouts").delete().eq("id", workoutId);
-
-    if (error) {
-      alert(error.message);
-      return;
-    }
-
-    setWorkouts((prev) => prev.filter((w) => w.id !== workoutId));
   }
 
   return (
@@ -128,58 +93,54 @@ export default function AlunoDetail({
         </p>
       </div>
 
-      <div className="mt-6 flex items-center justify-between">
-        <h2 className="text-lg font-bold tracking-tight">Fichas de treino</h2>
-        <button
-          type="button"
-          onClick={handleNewWorkout}
-          disabled={creating}
-          className="btn-primary"
-        >
-          <Plus width={18} height={18} />
-          {creating ? "Criando..." : "Nova ficha"}
-        </button>
+      <div className="mt-6 flex gap-2 rounded-xl border border-ink-700 bg-ink-900 p-1">
+        {(
+          [
+            { id: "treinos", label: "Treinos" },
+            { id: "avaliacoes", label: "Avaliações" },
+            { id: "anamnese", label: "Anamnese" },
+          ] as { id: Tab; label: string }[]
+        ).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setTab(t.id)}
+            className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
+              tab === t.id
+                ? "bg-brand-300 text-ink-950"
+                : "text-zinc-400 hover:bg-ink-800 hover:text-zinc-200"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
-      {workouts.length === 0 ? (
-        <div className="card mt-4 flex flex-col items-center gap-2 p-10 text-center">
-          <Dumbbell width={28} height={28} className="text-zinc-500" />
-          <p className="font-medium text-zinc-200">Nenhuma ficha ainda</p>
-          <p className="text-sm text-zinc-400">
-            Crie a primeira ficha de treino para {student.full_name}.
-          </p>
-        </div>
-      ) : (
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          {workouts.map((workout) => (
-            <div
-              key={workout.id}
-              className="card flex items-center gap-3 p-4"
-            >
-              <Link
-                href={`/painel/alunos/${student.id}/ficha/${workout.id}`}
-                className="min-w-0 flex-1"
-              >
-                <p className="truncate font-semibold text-zinc-100">
-                  {workout.name}
-                </p>
-                <p className="truncate text-sm text-zinc-400">
-                  {workout.goal || "Sem objetivo"} ·{" "}
-                  {workout.active ? "Ativa" : "Inativa"}
-                </p>
-              </Link>
-              <button
-                type="button"
-                onClick={() => handleDeleteWorkout(workout.id)}
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700 text-zinc-400 hover:bg-ink-800 hover:text-red-400"
-                aria-label="Excluir ficha"
-              >
-                <Trash width={16} height={16} />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
+      <div className="mt-4">
+        {tab === "treinos" && (
+          <TreinosTab
+            studentId={student.id}
+            personalId={personalId}
+            student={student}
+            initialWorkouts={initialWorkouts}
+          />
+        )}
+        {tab === "avaliacoes" && (
+          <AvaliacoesTab
+            studentId={student.id}
+            personalId={personalId}
+            student={student}
+            initialAssessments={initialAssessments}
+          />
+        )}
+        {tab === "anamnese" && (
+          <AnamneseTab
+            studentId={student.id}
+            personalId={personalId}
+            initialAnamnese={initialAnamnese}
+          />
+        )}
+      </div>
     </div>
   );
 }

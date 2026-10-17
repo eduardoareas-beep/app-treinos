@@ -7,6 +7,8 @@ export type Profile = {
   created_at: string;
 };
 
+export type Sex = "M" | "F";
+
 export type Student = {
   id: string;
   personal_id: string;
@@ -17,6 +19,8 @@ export type Student = {
   goal: string | null;
   notes: string | null;
   invite_code: string;
+  sex: Sex | null; // usado no cálculo de % gordura por dobras cutâneas
+  birth_date: string | null; // ISO date — idem
   created_at: string;
 };
 
@@ -97,3 +101,96 @@ export const MUSCLE_GROUPS = [
   "Cardio",
   "Corpo inteiro",
 ] as const;
+
+// ---- Avaliação física ----
+export type Assessment = {
+  id: string;
+  student_id: string;
+  personal_id: string;
+  date: string; // ISO date
+  weight: number | null; // kg
+  height: number | null; // cm
+  body_fat: number | null; // %
+  // circunferências (cm)
+  neck: number | null;
+  shoulder: number | null;
+  chest: number | null;
+  waist: number | null;
+  abdomen: number | null;
+  hip: number | null;
+  arm: number | null;
+  thigh: number | null;
+  calf: number | null;
+  // dobras cutâneas (mm) — protocolo Jackson & Pollock 7 dobras
+  fold_triceps: number | null;
+  fold_subscapular: number | null;
+  fold_suprailiac: number | null;
+  fold_abdominal: number | null;
+  fold_chest: number | null;
+  fold_midaxillary: number | null;
+  fold_thigh: number | null;
+  notes: string | null;
+  photos: string[]; // URLs assinadas do Supabase Storage
+  created_at: string;
+};
+
+export const SKINFOLD_FIELDS: { key: keyof Assessment; label: string }[] = [
+  { key: "fold_chest", label: "Peitoral" },
+  { key: "fold_midaxillary", label: "Axilar média" },
+  { key: "fold_triceps", label: "Tríceps" },
+  { key: "fold_subscapular", label: "Subescapular" },
+  { key: "fold_abdominal", label: "Abdominal" },
+  { key: "fold_suprailiac", label: "Suprailíaca" },
+  { key: "fold_thigh", label: "Coxa" },
+];
+
+// ---- Anamnese / PAR-Q ----
+export type Anamnese = {
+  student_id: string;
+  personal_id: string;
+  objective: string | null;
+  medical_history: string | null;
+  injuries: string | null;
+  medications: string | null;
+  surgeries: string | null;
+  restrictions: string | null;
+  parq: boolean[]; // 7 respostas sim/não
+  notes: string | null;
+  updated_at: string;
+};
+
+export const PARQ_QUESTIONS = [
+  "Algum médico já disse que você possui algum problema de coração e que só deveria fazer atividade física supervisionado?",
+  "Você sente dor no peito quando pratica atividade física?",
+  "No último mês, você sentiu dor no peito em repouso?",
+  "Você perde o equilíbrio devido a tonturas ou já perdeu a consciência?",
+  "Você tem algum problema ósseo ou articular que poderia piorar com a atividade física?",
+  "Você toma algum medicamento para pressão arterial ou problema de coração?",
+  "Você conhece alguma outra razão pela qual não deveria praticar atividade física?",
+] as const;
+
+// ---- Agenda ----
+export type Appointment = {
+  id: string;
+  personal_id: string;
+  student_id: string | null;
+  title: string;
+  datetime: string; // ISO
+  duration_min: number;
+  status: "agendado" | "realizado" | "faltou";
+  notes: string | null;
+  created_at: string;
+};
+
+// ---- Financeiro (controle de mensalidades, sem processar pagamento) ----
+export type Payment = {
+  id: string;
+  personal_id: string;
+  student_id: string;
+  description: string;
+  amount: number;
+  due_date: string; // ISO date
+  paid: boolean;
+  paid_date: string | null;
+  created_at: string;
+};

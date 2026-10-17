@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Logo, Users, List, Dumbbell } from "@/components/Icons";
+import { Logo, Users, List, Dumbbell, Calendar, Money } from "@/components/Icons";
 import LogoutButton from "@/components/LogoutButton";
 
 const ITEMS = [
   { href: "/painel", label: "Início", Icon: Dumbbell },
   { href: "/painel/alunos", label: "Alunos", Icon: Users },
   { href: "/painel/exercicios", label: "Exercícios", Icon: List },
+  { href: "/painel/agenda", label: "Agenda", Icon: Calendar },
+  { href: "/painel/financeiro", label: "Financeiro", Icon: Money },
 ];
 
 function isActive(pathname: string, href: string) {

@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { Exercise, Workout, WorkoutDay, WorkoutItem } from "@/lib/types";
 import ExerciseThumb from "@/components/ExerciseThumb";
 import ExerciseDemo from "@/components/ExerciseDemo";
-import { ChevronLeft, Plus, Trash } from "@/components/Icons";
+import { ChevronLeft, Plus, Print, Trash } from "@/components/Icons";
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
@@ -131,13 +131,24 @@ export default function FichaBuilder({
 
   return (
     <div>
-      <Link
-        href={`/painel/alunos/${studentId}`}
-        className="inline-flex items-center gap-1 text-sm text-zinc-400 hover:text-zinc-200"
-      >
-        <ChevronLeft width={16} height={16} />
-        Voltar ao aluno
-      </Link>
+      <div className="flex items-center justify-between">
+        <Link
+          href={`/painel/alunos/${studentId}`}
+          className="inline-flex items-center gap-1 text-sm text-zinc-400 hover:text-zinc-200"
+        >
+          <ChevronLeft width={16} height={16} />
+          Voltar ao aluno
+        </Link>
+
+        <Link
+          href={`/painel/alunos/${studentId}/ficha/${workoutId}/imprimir`}
+          target="_blank"
+          className="btn-ghost"
+        >
+          <Print width={16} height={16} />
+          PDF
+        </Link>
+      </div>
 
       <div className="card mt-4 p-5">
         <input

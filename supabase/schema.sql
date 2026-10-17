@@ -288,3 +288,142 @@ create policy logs_personal_select on public.session_logs
     exists (select 1 from public.students s
             where s.id = student_id and s.personal_id = auth.uid())
   );
+
+-- =====================================================================
+--  FASE 2 — avaliação física, anamnese, agenda, financeiro
+-- =====================================================================
+
+-- students: sexo e nascimento (usados no cálculo de % de gordura)
+alter table public.students add column if not exists sex text check (sex in ('M', 'F'));
+alter table public.students add column if not exists birth_date date;
+
+-- =====================================================================
+--  ASSESSMENTS  (avaliação física)
+-- =====================================================================
+create table if not exists public.assessments (
+  id             uuid primary key default gen_random_uuid(),
+  student_id     uuid not null references public.students (id) on delete cascade,
+  personal_id    uuid not null references public.profiles (id) on delete cascade,
+  date           date not null default current_date,
+  weight         numeric,
+  height         numeric,
+  body_fat       numeric,
+  -- circunferências (cm)
+  neck           numeric,
+  shoulder       numeric,
+  chest          numeric,
+  waist          numeric,
+  abdomen        numeric,
+  hip            numeric,
+  arm            numeric,
+  thigh          numeric,
+  calf           numeric,
+  -- dobras cutâneas (mm) — protocolo Jackson & Pollock 7 dobras
+  fold_triceps      numeric,
+  fold_subscapular  numeric,
+  fold_suprailiac   numeric,
+  fold_abdominal    numeric,
+  fold_chest        numeric,
+  fold_midaxillary  numeric,
+  fold_thigh        numeric,
+  notes          text,
+  photos         text[] not null default '{}',
+  created_at     timestamptz not null default now()
+);
+create index if not exists assessments_student_idx on public.assessments (student_id);
+
+-- =====================================================================
+--  ANAMNESES  (uma por aluno — upsert por student_id)
+-- =====================================================================
+create table if not exists public.anamneses (
+  student_id       uuid primary key references public.students (id) on delete cascade,
+  personal_id      uuid not null references public.profiles (id) on delete cascade,
+  objective        text,
+  medical_history  text,
+  injuries         text,
+  medications      text,
+  surgeries        text,
+  restrictions     text,
+  parq             boolean[] not null default '{f,f,f,f,f,f,f}',
+  notes            text,
+  updated_at       timestamptz not null default now()
+);
+
+-- =====================================================================
+--  APPOINTMENTS  (agenda)
+-- =====================================================================
+create table if not exists public.appointments (
+  id            uuid primary key default gen_random_uuid(),
+  personal_id   uuid not null references public.profiles (id) on delete cascade,
+  student_id    uuid references public.students (id) on delete set null,
+  title         text not null default 'Aula',
+  datetime      timestamptz not null,
+  duration_min  int not null default 60,
+  status        text not null default 'agendado' check (status in ('agendado', 'realizado', 'faltou')),
+  notes         text,
+  created_at    timestamptz not null default now()
+);
+create index if not exists appointments_personal_idx on public.appointments (personal_id);
+
+-- =====================================================================
+--  PAYMENTS  (financeiro — apenas registro, não processa pagamento)
+-- =====================================================================
+create table if not exists public.payments (
+  id            uuid primary key default gen_random_uuid(),
+  personal_id   uuid not null references public.profiles (id) on delete cascade,
+  student_id    uuid not null references public.students (id) on delete cascade,
+  description   text not null default 'Mensalidade',
+  amount        numeric not null,
+  due_date      date not null,
+  paid          boolean not null default false,
+  paid_date     timestamptz,
+  created_at    timestamptz not null default now()
+);
+create index if not exists payments_personal_idx on public.payments (personal_id);
+
+-- ---------- RLS: assessments / anamneses / appointments / payments ----------
+-- Só o personal dono enxerga — não expostos ao aluno nesta fase.
+alter table public.assessments  enable row level security;
+alter table public.anamneses    enable row level security;
+alter table public.appointments enable row level security;
+alter table public.payments     enable row level security;
+
+drop policy if exists assessments_personal_all on public.assessments;
+create policy assessments_personal_all on public.assessments
+  for all using (personal_id = auth.uid())
+  with check (personal_id = auth.uid());
+
+drop policy if exists anamneses_personal_all on public.anamneses;
+create policy anamneses_personal_all on public.anamneses
+  for all using (personal_id = auth.uid())
+  with check (personal_id = auth.uid());
+
+drop policy if exists appointments_personal_all on public.appointments;
+create policy appointments_personal_all on public.appointments
+  for all using (personal_id = auth.uid())
+  with check (personal_id = auth.uid());
+
+drop policy if exists payments_personal_all on public.payments;
+create policy payments_personal_all on public.payments
+  for all using (personal_id = auth.uid())
+  with check (personal_id = auth.uid());
+
+-- =====================================================================
+--  STORAGE  (fotos de progresso)
+-- =====================================================================
+insert into storage.buckets (id, name, public)
+values ('progress-photos', 'progress-photos', false)
+on conflict (id) do nothing;
+
+-- Caminho esperado: {personal_id}/{student_id}/{arquivo}
+-- storage.foldername(name) retorna um array com os segmentos do path.
+drop policy if exists progress_photos_personal_all on storage.objects;
+create policy progress_photos_personal_all on storage.objects
+  for all using (
+    bucket_id = 'progress-photos'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  )
+  with check (
+    bucket_id = 'progress-photos'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );

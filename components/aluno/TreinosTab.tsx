@@ -1,0 +1,331 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import type { Student, Workout } from "@/lib/types";
+import { TEMPLATES } from "@/lib/templates";
+import { Dumbbell, Plus, Trash, Copy, List } from "@/components/Icons";
+
+export default function TreinosTab({
+  studentId,
+  personalId,
+  student,
+  initialWorkouts,
+}: {
+  studentId: string;
+  personalId: string;
+  student: Student;
+  initialWorkouts: Workout[];
+}) {
+  const router = useRouter();
+  const [workouts, setWorkouts] = useState<Workout[]>(initialWorkouts);
+  const [creating, setCreating] = useState(false);
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+  const [showTemplates, setShowTemplates] = useState(false);
+  const [applyingTemplateId, setApplyingTemplateId] = useState<string | null>(null);
+
+  async function handleNewWorkout() {
+    setCreating(true);
+    const supabase = createClient();
+    const name = `Ficha ${workouts.length + 1}`;
+
+    const { data, error } = await supabase
+      .from("workouts")
+      .insert({
+        student_id: studentId,
+        personal_id: personalId,
+        name,
+        goal: student.goal,
+      })
+      .select()
+      .single();
+
+    setCreating(false);
+
+    if (error || !data) {
+      alert(error?.message ?? "Não foi possível criar a ficha.");
+      return;
+    }
+
+    router.push(`/painel/alunos/${studentId}/ficha/${data.id}`);
+  }
+
+  async function handleDeleteWorkout(workoutId: string) {
+    if (!confirm("Excluir esta ficha? Essa ação não pode ser desfeita.")) return;
+
+    const supabase = createClient();
+    const { error } = await supabase.from("workouts").delete().eq("id", workoutId);
+
+    if (error) {
+      alert(error.message);
+      return;
+    }
+
+    setWorkouts((prev) => prev.filter((w) => w.id !== workoutId));
+  }
+
+  async function handleUseTemplate(templateId: string) {
+    const template = TEMPLATES.find((t) => t.id === templateId);
+    if (!template) return;
+
+    setApplyingTemplateId(templateId);
+    const supabase = createClient();
+
+    const { data: workout, error: workoutError } = await supabase
+      .from("workouts")
+      .insert({
+        student_id: studentId,
+        personal_id: personalId,
+        name: template.name,
+        goal: template.goal,
+      })
+      .select()
+      .single();
+
+    if (workoutError || !workout) {
+      setApplyingTemplateId(null);
+      alert(workoutError?.message ?? "Não foi possível criar a ficha a partir do modelo.");
+      return;
+    }
+
+    for (let dayIndex = 0; dayIndex < template.days.length; dayIndex++) {
+      const day = template.days[dayIndex];
+
+      const { data: dayRow, error: dayError } = await supabase
+        .from("workout_days")
+        .insert({
+          workout_id: workout.id,
+          label: day.label,
+          title: day.title,
+          order_index: dayIndex,
+        })
+        .select()
+        .single();
+
+      if (dayError || !dayRow) {
+        setApplyingTemplateId(null);
+        alert(dayError?.message ?? "Não foi possível criar os dias do modelo.");
+        return;
+      }
+
+      const itemsToInsert = day.items.map((item, itemIndex) => ({
+        day_id: dayRow.id,
+        name: item.name,
+        muscle_group: item.muscle_group,
+        sets: item.sets,
+        reps: item.reps,
+        rest_seconds: item.rest_seconds,
+        order_index: itemIndex,
+      }));
+
+      if (itemsToInsert.length > 0) {
+        const { error: itemsError } = await supabase
+          .from("workout_items")
+          .insert(itemsToInsert);
+
+        if (itemsError) {
+          setApplyingTemplateId(null);
+          alert(itemsError.message);
+          return;
+        }
+      }
+    }
+
+    setApplyingTemplateId(null);
+    router.push(`/painel/alunos/${studentId}/ficha/${workout.id}`);
+  }
+
+  async function handleDuplicateWorkout(workout: Workout) {
+    setDuplicatingId(workout.id);
+    const supabase = createClient();
+
+    const { data: days, error: daysError } = await supabase
+      .from("workout_days")
+      .select("*")
+      .eq("workout_id", workout.id)
+      .order("order_index");
+
+    if (daysError) {
+      setDuplicatingId(null);
+      alert(daysError.message);
+      return;
+    }
+
+    const { data: newWorkout, error: newWorkoutError } = await supabase
+      .from("workouts")
+      .insert({
+        student_id: studentId,
+        personal_id: personalId,
+        name: `${workout.name} (cópia)`,
+        goal: workout.goal,
+        active: workout.active,
+      })
+      .select()
+      .single();
+
+    if (newWorkoutError || !newWorkout) {
+      setDuplicatingId(null);
+      alert(newWorkoutError?.message ?? "Não foi possível duplicar a ficha.");
+      return;
+    }
+
+    for (const day of days ?? []) {
+      const { data: newDay, error: newDayError } = await supabase
+        .from("workout_days")
+        .insert({
+          workout_id: newWorkout.id,
+          label: day.label,
+          title: day.title,
+          order_index: day.order_index,
+        })
+        .select()
+        .single();
+
+      if (newDayError || !newDay) {
+        setDuplicatingId(null);
+        alert(newDayError?.message ?? "Não foi possível duplicar os dias da ficha.");
+        return;
+      }
+
+      const { data: items, error: itemsError } = await supabase
+        .from("workout_items")
+        .select("*")
+        .eq("day_id", day.id)
+        .order("order_index");
+
+      if (itemsError) {
+        setDuplicatingId(null);
+        alert(itemsError.message);
+        return;
+      }
+
+      if (items && items.length > 0) {
+        const itemsToInsert = items.map((item) => ({
+          day_id: newDay.id,
+          exercise_id: item.exercise_id,
+          name: item.name,
+          muscle_group: item.muscle_group,
+          image_url: item.image_url,
+          image2_url: item.image2_url,
+          media_url: item.media_url,
+          sets: item.sets,
+          reps: item.reps,
+          load: item.load,
+          rest_seconds: item.rest_seconds,
+          notes: item.notes,
+          order_index: item.order_index,
+        }));
+
+        const { error: insertItemsError } = await supabase
+          .from("workout_items")
+          .insert(itemsToInsert);
+
+        if (insertItemsError) {
+          setDuplicatingId(null);
+          alert(insertItemsError.message);
+          return;
+        }
+      }
+    }
+
+    setDuplicatingId(null);
+    setWorkouts((prev) => [newWorkout as Workout, ...prev]);
+  }
+
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-lg font-bold tracking-tight">Fichas de treino</h2>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => setShowTemplates((s) => !s)}
+            className="btn-ghost"
+          >
+            <List width={18} height={18} />
+            Usar modelo
+          </button>
+          <button
+            type="button"
+            onClick={handleNewWorkout}
+            disabled={creating}
+            className="btn-primary"
+          >
+            <Plus width={18} height={18} />
+            {creating ? "Criando..." : "Nova ficha"}
+          </button>
+        </div>
+      </div>
+
+      {showTemplates && (
+        <div className="card mt-4 grid gap-3 p-4 sm:grid-cols-2">
+          {TEMPLATES.map((template) => (
+            <div key={template.id} className="rounded-xl border border-ink-700 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-semibold text-zinc-100">{template.name}</p>
+                <span className="chip">{template.goal}</span>
+              </div>
+              <p className="mt-1 text-sm text-zinc-400">{template.description}</p>
+              <button
+                type="button"
+                onClick={() => handleUseTemplate(template.id)}
+                disabled={applyingTemplateId !== null}
+                className="btn-primary mt-3 w-full"
+              >
+                {applyingTemplateId === template.id ? "Aplicando..." : "Usar este modelo"}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {workouts.length === 0 ? (
+        <div className="card mt-4 flex flex-col items-center gap-2 p-10 text-center">
+          <Dumbbell width={28} height={28} className="text-zinc-500" />
+          <p className="font-medium text-zinc-200">Nenhuma ficha ainda</p>
+          <p className="text-sm text-zinc-400">
+            Crie a primeira ficha de treino para {student.full_name}.
+          </p>
+        </div>
+      ) : (
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          {workouts.map((workout) => (
+            <div key={workout.id} className="card flex items-center gap-3 p-4">
+              <Link
+                href={`/painel/alunos/${studentId}/ficha/${workout.id}`}
+                className="min-w-0 flex-1"
+              >
+                <p className="truncate font-semibold text-zinc-100">
+                  {workout.name}
+                </p>
+                <p className="truncate text-sm text-zinc-400">
+                  {workout.goal || "Sem objetivo"} ·{" "}
+                  {workout.active ? "Ativa" : "Inativa"}
+                </p>
+              </Link>
+              <button
+                type="button"
+                onClick={() => handleDuplicateWorkout(workout)}
+                disabled={duplicatingId === workout.id}
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700 text-zinc-400 hover:bg-ink-800 hover:text-brand-300"
+                aria-label="Duplicar ficha"
+              >
+                <Copy width={16} height={16} />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeleteWorkout(workout.id)}
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700 text-zinc-400 hover:bg-ink-800 hover:text-red-400"
+                aria-label="Excluir ficha"
+              >
+                <Trash width={16} height={16} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -40,3 +40,13 @@ body {
   scrollbar-width: thin;
   scrollbar-color: #3a414c transparent;
 }
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+}

@@ -85,6 +85,25 @@ export const Flame = (p: P) => (
     <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />
   </svg>
 );
+export const Calendar = (p: P) => (
+  <svg {...base(p)}>
+    <rect width="18" height="18" x="3" y="4" rx="2" />
+    <path d="M3 10h18M8 2v4M16 2v4" />
+  </svg>
+);
+export const Money = (p: P) => (
+  <svg {...base(p)}>
+    <rect width="20" height="14" x="2" y="5" rx="2" />
+    <circle cx="12" cy="12" r="2.5" />
+    <path d="M6 12h.01M18 12h.01" />
+  </svg>
+);
+export const Print = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+    <rect width="12" height="8" x="6" y="14" />
+  </svg>
+);
 
 export function Logo({ className = "" }: { className?: string }) {
   return (
