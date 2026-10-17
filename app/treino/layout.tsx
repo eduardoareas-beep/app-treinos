@@ -1,0 +1,30 @@
+import { requireAluno } from "@/lib/auth";
+import { Logo } from "@/components/Icons";
+import LogoutButton from "@/components/LogoutButton";
+
+export default async function TreinoLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  // Garante papel "aluno" (middleware já protege a rota, isso reforça o papel certo).
+  await requireAluno();
+
+  return (
+    <div className="min-h-screen">
+      <header className="sticky top-0 z-10 border-b border-ink-700 bg-ink-950/90 backdrop-blur">
+        <div className="mx-auto flex max-w-2xl items-center justify-between px-5 py-3.5">
+          <Logo />
+          <div className="flex items-center gap-3">
+            <span className="chip">modo aluno</span>
+            <LogoutButton
+              withLabel={false}
+              className="grid h-9 w-9 place-items-center rounded-xl border border-ink-700 bg-ink-850 text-zinc-300 hover:bg-ink-800"
+            />
+          </div>
+        </div>
+      </header>
+      <main className="mx-auto max-w-2xl px-5 py-6">{children}</main>
+    </div>
+  );
+}

@@ -1,0 +1,82 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Logo, Users, List, Dumbbell } from "@/components/Icons";
+import LogoutButton from "@/components/LogoutButton";
+
+const ITEMS = [
+  { href: "/painel", label: "Início", Icon: Dumbbell },
+  { href: "/painel/alunos", label: "Alunos", Icon: Users },
+  { href: "/painel/exercicios", label: "Exercícios", Icon: List },
+];
+
+function isActive(pathname: string, href: string) {
+  if (href === "/painel") return pathname === "/painel";
+  return pathname.startsWith(href);
+}
+
+export default function SideNav() {
+  const pathname = usePathname();
+
+  return (
+    <>
+      {/* Mobile: header fixo no topo */}
+      <header className="fixed inset-x-0 top-0 z-40 flex h-14 items-center justify-between border-b border-ink-700 bg-ink-950/95 px-4 backdrop-blur md:hidden">
+        <Logo />
+        <LogoutButton
+          withLabel={false}
+          className="grid h-9 w-9 place-items-center rounded-xl border border-ink-700 bg-ink-850 text-zinc-300 hover:bg-ink-800"
+        />
+      </header>
+
+      {/* Mobile: bottom nav fixa */}
+      <nav className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-ink-700 bg-ink-950/95 px-2 py-2 backdrop-blur md:hidden">
+        {ITEMS.map(({ href, label, Icon }) => {
+          const active = isActive(pathname, href);
+          return (
+            <Link
+              key={href}
+              href={href}
+              className={`flex flex-1 flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-medium ${
+                active ? "bg-brand-300 text-ink-950" : "text-zinc-400"
+              }`}
+            >
+              <Icon width={18} height={18} />
+              {label}
+            </Link>
+          );
+        })}
+      </nav>
+
+      {/* Desktop: sidebar fixa à esquerda */}
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-ink-700 bg-ink-950 p-4 md:flex">
+        <div className="px-2 py-3">
+          <Logo />
+        </div>
+
+        <nav className="mt-6 flex flex-1 flex-col gap-1">
+          {ITEMS.map(({ href, label, Icon }) => {
+            const active = isActive(pathname, href);
+            return (
+              <Link
+                key={href}
+                href={href}
+                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+                  active
+                    ? "bg-brand-300 text-ink-950"
+                    : "text-zinc-300 hover:bg-ink-850"
+                }`}
+              >
+                <Icon width={18} height={18} />
+                {label}
+              </Link>
+            );
+          })}
+        </nav>
+
+        <LogoutButton className="flex items-center gap-3 rounded-xl border border-ink-700 bg-ink-850 px-3 py-2.5 text-sm font-medium text-zinc-100 hover:bg-ink-800" />
+      </aside>
+    </>
+  );
+}
