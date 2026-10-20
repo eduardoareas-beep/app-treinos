@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requirePersonal } from "@/lib/auth";
-import { Users, List, Dumbbell, Plus } from "@/components/Icons";
+import { Users, List, Dumbbell, Plus, Chat } from "@/components/Icons";
+import { loadAdherence, sortByAttention, STATUS_INFO, type AdherenceStatus } from "@/lib/adherence";
 
 export default async function PainelPage() {
   const { supabase, profile, user } = await requirePersonal();
@@ -20,6 +21,22 @@ export default async function PainelPage() {
         .select("*", { count: "exact", head: true })
         .eq("personal_id", user.id),
     ]);
+
+  const { students, adherence } = await loadAdherence(supabase, user.id);
+  const counts: Record<AdherenceStatus, number> = {
+    em_dia: 0,
+    atencao: 0,
+    em_risco: 0,
+    sumido: 0,
+    sem_ficha: 0,
+    nao_vinculado: 0,
+  };
+  adherence.forEach((a) => counts[a.status]++);
+  const attention = Array.from(adherence.values())
+    .filter((a) => a.status === "sumido" || a.status === "em_risco" || a.status === "atencao")
+    .sort(sortByAttention)
+    .slice(0, 8);
+  const nameOf = new Map(students.map((s) => [s.id, s.full_name]));
 
   const firstName = (profile?.full_name ?? "").trim().split(" ")[0] || "Personal";
 
@@ -46,6 +63,58 @@ export default async function PainelPage() {
             <p className="text-xs text-zinc-400">{label}</p>
           </div>
         ))}
+      </div>
+
+      <h2 className="mt-8 text-sm font-semibold uppercase tracking-wide text-zinc-400">
+        Adesão (últimos 30 dias)
+      </h2>
+      <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {(["em_dia", "atencao", "em_risco", "sumido"] as AdherenceStatus[]).map((st) => (
+          <Link
+            key={st}
+            href={`/painel/alunos?status=${st}`}
+            className="card p-4 hover:border-brand-300/60"
+          >
+            <span className={`inline-block h-2.5 w-2.5 rounded-full ${STATUS_INFO[st].color}`} />
+            <p className="mt-2 text-2xl font-bold">{counts[st]}</p>
+            <p className="text-xs text-zinc-400">{STATUS_INFO[st].label}</p>
+          </Link>
+        ))}
+      </div>
+
+      <div className="card mt-4 p-5">
+        <p className="font-semibold">Precisa de atenção</p>
+        {attention.length === 0 ? (
+          <p className="mt-2 text-sm text-zinc-400">
+            Ninguém sumido ou em risco. 💪
+          </p>
+        ) : (
+          <ul className="mt-3 divide-y divide-ink-700">
+            {attention.map((a) => (
+              <li key={a.student_id} className="flex items-center gap-3 py-2.5">
+                <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${STATUS_INFO[a.status].color}`} />
+                <Link
+                  href={`/painel/alunos/${a.student_id}`}
+                  className="min-w-0 flex-1 hover:text-brand-300"
+                >
+                  <p className="truncate text-sm font-semibold">{nameOf.get(a.student_id)}</p>
+                  <p className="text-xs text-zinc-400">
+                    {STATUS_INFO[a.status].label} ·{" "}
+                    {a.daysSince == null ? "nunca treinou" : `último treino há ${a.daysSince} dia${a.daysSince === 1 ? "" : "s"}`}
+                    {a.rate != null ? ` · ${Math.round(a.rate * 100)}%` : ""}
+                  </p>
+                </Link>
+                <Link
+                  href={`/painel/mensagens?aluno=${a.student_id}`}
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700 text-zinc-400 hover:bg-ink-800 hover:text-brand-300"
+                  aria-label="Mandar mensagem"
+                >
+                  <Chat width={16} height={16} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2">

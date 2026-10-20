@@ -1,0 +1,62 @@
+// Datas "de calendário" (YYYY-MM-DD) sempre no fuso do Brasil — nunca a data
+// UTC do servidor, senão "hoje" vira amanhã depois das 21h.
+export const TIMEZONE = "America/Sao_Paulo";
+
+export function toISODate(d: Date, timeZone = TIMEZONE): string {
+  // en-CA formata como YYYY-MM-DD
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
+}
+
+export function todayISO(): string {
+  return toISODate(new Date());
+}
+
+// Aritmética em UTC meio-dia para não sofrer com horário de verão.
+function parse(iso: string): Date {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d, 12));
+}
+
+export function addDays(iso: string, n: number): string {
+  const d = parse(iso);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+export function weekdayOf(iso: string): number {
+  return parse(iso).getUTCDay();
+}
+
+export function diffDays(a: string, b: string): number {
+  return Math.round((parse(a).getTime() - parse(b).getTime()) / 86_400_000);
+}
+
+// Hora local (0–23) no fuso do Brasil.
+export function hourNow(): number {
+  return Number(
+    new Intl.DateTimeFormat("en-US", { timeZone: TIMEZONE, hour: "2-digit", hourCycle: "h23" }).format(
+      new Date(),
+    ),
+  );
+}
+
+export const WEEKDAYS_SHORT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+export const WEEKDAYS_LONG = [
+  "domingo",
+  "segunda",
+  "terça",
+  "quarta",
+  "quinta",
+  "sexta",
+  "sábado",
+];
+
+export function formatShort(iso: string): string {
+  const [, m, d] = iso.split("-");
+  return `${d}/${m}`;
+}

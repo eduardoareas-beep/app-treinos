@@ -1,6 +1,9 @@
 import { requireAluno } from "@/lib/auth";
-import { Logo } from "@/components/Icons";
+import Link from "next/link";
+import { Chat, Logo } from "@/components/Icons";
 import LogoutButton from "@/components/LogoutButton";
+import NotificationBell from "@/components/NotificationBell";
+import UnreadBadge from "@/components/UnreadBadge";
 
 export default async function TreinoLayout({
   children,
@@ -14,9 +17,19 @@ export default async function TreinoLayout({
     <div className="min-h-screen">
       <header className="sticky top-0 z-10 border-b border-ink-700 bg-ink-950/90 backdrop-blur">
         <div className="mx-auto flex max-w-2xl items-center justify-between px-5 py-3.5">
-          <Logo />
-          <div className="flex items-center gap-3">
-            <span className="chip">modo aluno</span>
+          <Link href="/treino">
+            <Logo />
+          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/treino/mensagens"
+              aria-label="Mensagens"
+              className="relative grid h-9 w-9 place-items-center rounded-xl border border-ink-700 bg-ink-850 text-zinc-300 hover:bg-ink-800"
+            >
+              <Chat width={18} height={18} />
+              <UnreadBadge className="absolute -right-1 -top-1" />
+            </Link>
+            <NotificationBell settingsHref="/treino/configuracoes" />
             <LogoutButton
               withLabel={false}
               className="grid h-9 w-9 place-items-center rounded-xl border border-ink-700 bg-ink-850 text-zinc-300 hover:bg-ink-800"

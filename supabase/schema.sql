@@ -427,3 +427,568 @@ create policy progress_photos_personal_all on storage.objects
     bucket_id = 'progress-photos'
     and (storage.foldername(name))[1] = auth.uid()::text
   );
+
+-- =====================================================================
+--  FASE 3 — registro por série, calendário, adesão, chat, notificações
+--  (idempotente: pode rodar o arquivo inteiro de novo)
+-- =====================================================================
+
+-- ---------- PROFILES: personal e aluno enxergam o nome um do outro ----------
+drop policy if exists profiles_select_related on public.profiles;
+create policy profiles_select_related on public.profiles
+  for select using (
+    public.is_my_personal(id)
+    or exists (select 1 from public.students s
+               where s.user_id = profiles.id and s.personal_id = auth.uid())
+  );
+
+-- ---------- CALENDÁRIO ----------
+alter table public.workouts add column if not exists start_date date;
+alter table public.workouts add column if not exists weeks int check (weeks between 1 and 52);
+alter table public.workouts add column if not exists schedule_mode text not null default 'none';
+do $$ begin
+  alter table public.workouts add constraint workouts_schedule_mode_chk
+    check (schedule_mode in ('none', 'weekly', 'rotation'));
+exception when duplicate_object then null; end $$;
+
+create table if not exists public.workout_schedule (
+  workout_id  uuid not null references public.workouts (id) on delete cascade,
+  weekday     smallint not null check (weekday between 0 and 6),
+  day_id      uuid not null references public.workout_days (id) on delete cascade,
+  primary key (workout_id, weekday)
+);
+alter table public.workout_schedule enable row level security;
+
+drop policy if exists schedule_personal_all on public.workout_schedule;
+create policy schedule_personal_all on public.workout_schedule
+  for all using (
+    exists (select 1 from public.workouts w
+            where w.id = workout_id and w.personal_id = auth.uid())
+  )
+  with check (
+    exists (select 1 from public.workouts w
+            where w.id = workout_id and w.personal_id = auth.uid())
+  );
+
+drop policy if exists schedule_aluno_select on public.workout_schedule;
+create policy schedule_aluno_select on public.workout_schedule
+  for select using (
+    exists (select 1 from public.workouts w
+            where w.id = workout_id
+              and w.student_id in (select public.my_student_ids()))
+  );
+
+alter table public.session_logs add column if not exists scheduled_date date;
+alter table public.session_logs add column if not exists started_at timestamptz;
+create index if not exists session_logs_student_completed_idx
+  on public.session_logs (student_id, completed_at desc);
+
+-- ---------- ADESÃO ----------
+alter table public.students add column if not exists weekly_target smallint
+  check (weekly_target between 1 and 7);
+
+-- ---------- REGISTRO POR SÉRIE ----------
+create table if not exists public.session_sets (
+  id             uuid primary key default gen_random_uuid(),
+  session_id     uuid not null references public.session_logs (id) on delete cascade,
+  student_id     uuid not null references public.students (id) on delete cascade,
+  exercise_id    uuid references public.exercises (id) on delete set null,
+  exercise_name  text not null,
+  set_index      smallint not null,
+  reps           smallint,
+  load_kg        numeric(6,2),
+  done           boolean not null default true,
+  performed_at   timestamptz not null default now()
+);
+create index if not exists session_sets_ex_idx
+  on public.session_sets (student_id, exercise_id, performed_at);
+create index if not exists session_sets_name_idx
+  on public.session_sets (student_id, exercise_name, performed_at);
+create index if not exists session_sets_session_idx on public.session_sets (session_id);
+alter table public.session_sets enable row level security;
+
+drop policy if exists sets_aluno_all on public.session_sets;
+create policy sets_aluno_all on public.session_sets
+  for all using (student_id in (select public.my_student_ids()))
+  with check (student_id in (select public.my_student_ids()));
+
+drop policy if exists sets_personal_select on public.session_sets;
+create policy sets_personal_select on public.session_sets
+  for select using (
+    exists (select 1 from public.students s
+            where s.id = student_id and s.personal_id = auth.uid())
+  );
+
+-- Conclui o treino de forma atômica (log + séries). Roda com as permissões
+-- de quem chama, então a RLS de session_logs/session_sets continua valendo.
+create or replace function public.finish_session(
+  p_student_id     uuid,
+  p_day_id         uuid,
+  p_scheduled_date date,
+  p_started_at     timestamptz,
+  p_detail         jsonb,
+  p_sets           jsonb
+) returns uuid
+language plpgsql
+security invoker set search_path = public
+as $$
+declare
+  v_id uuid;
+begin
+  insert into public.session_logs (student_id, day_id, scheduled_date, started_at, detail)
+  values (p_student_id, p_day_id, p_scheduled_date, p_started_at, p_detail)
+  returning id into v_id;
+
+  insert into public.session_sets
+    (session_id, student_id, exercise_id, exercise_name, set_index, reps, load_kg, done, performed_at)
+  select v_id, p_student_id,
+         nullif(s ->> 'exercise_id', '')::uuid,
+         s ->> 'exercise_name',
+         (s ->> 'set_index')::smallint,
+         nullif(s ->> 'reps', '')::smallint,
+         nullif(s ->> 'load_kg', '')::numeric,
+         coalesce((s ->> 'done')::boolean, true),
+         now()
+    from jsonb_array_elements(coalesce(p_sets, '[]'::jsonb)) s;
+
+  return v_id;
+end;
+$$;
+
+-- Converte registros antigos (uma carga em texto por exercício) em séries.
+-- Só roda para logs que ainda não têm séries.
+insert into public.session_sets
+  (session_id, student_id, exercise_id, exercise_name, set_index, reps, load_kg, done, performed_at)
+select l.id, l.student_id, wi.exercise_id, d ->> 'name', g.n, null,
+       nullif(replace(substring(d ->> 'load' from '[0-9]+(?:[.,][0-9]+)?'), ',', '.'), '')::numeric,
+       true, l.completed_at
+  from public.session_logs l
+  cross join lateral jsonb_array_elements(coalesce(l.detail, '[]'::jsonb)) d
+  left join public.workout_items wi on wi.id = nullif(d ->> 'item_id', '')::uuid
+  cross join lateral generate_series(1, greatest(coalesce((d ->> 'sets_done')::int, 0), 0)) g(n)
+ where not exists (select 1 from public.session_sets ss where ss.session_id = l.id)
+   and coalesce(d ->> 'name', '') <> '';
+
+-- ---------- CHAT ----------
+create table if not exists public.threads (
+  id             uuid primary key default gen_random_uuid(),
+  personal_id    uuid not null references public.profiles (id) on delete cascade,
+  kind           text not null check (kind in ('direct', 'group')),
+  student_id     uuid unique references public.students (id) on delete cascade,
+  name           text,
+  announce_only  boolean not null default false,
+  created_at     timestamptz not null default now()
+);
+
+create table if not exists public.thread_members (
+  thread_id     uuid not null references public.threads (id) on delete cascade,
+  user_id       uuid not null references auth.users (id) on delete cascade,
+  last_read_at  timestamptz not null default now(),
+  primary key (thread_id, user_id)
+);
+create index if not exists thread_members_user_idx on public.thread_members (user_id);
+
+create table if not exists public.messages (
+  id              uuid primary key default gen_random_uuid(),
+  thread_id       uuid not null references public.threads (id) on delete cascade,
+  sender_id       uuid not null references auth.users (id) on delete cascade,
+  sender_name     text,
+  body            text check (char_length(body) <= 4000),
+  attachment_url  text,
+  session_log_id  uuid references public.session_logs (id) on delete set null,
+  meta            jsonb,
+  deleted_at      timestamptz,
+  created_at      timestamptz not null default now()
+);
+create index if not exists messages_thread_idx on public.messages (thread_id, created_at desc);
+
+alter table public.threads        enable row level security;
+alter table public.thread_members enable row level security;
+alter table public.messages       enable row level security;
+
+create or replace function public.is_thread_member(t uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (select 1 from public.thread_members
+                 where thread_id = t and user_id = auth.uid());
+$$;
+
+drop policy if exists threads_member_select on public.threads;
+create policy threads_member_select on public.threads
+  for select using (public.is_thread_member(id) or personal_id = auth.uid());
+
+drop policy if exists members_select on public.thread_members;
+create policy members_select on public.thread_members
+  for select using (public.is_thread_member(thread_id));
+
+drop policy if exists members_update_own on public.thread_members;
+create policy members_update_own on public.thread_members
+  for update using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+drop policy if exists messages_member_select on public.messages;
+create policy messages_member_select on public.messages
+  for select using (public.is_thread_member(thread_id));
+
+drop policy if exists messages_member_insert on public.messages;
+create policy messages_member_insert on public.messages
+  for insert with check (
+    sender_id = auth.uid()
+    and public.is_thread_member(thread_id)
+    and exists (select 1 from public.threads t
+                where t.id = thread_id
+                  and (not t.announce_only or t.personal_id = auth.uid()))
+  );
+
+-- Nome do remetente gravado na mensagem (aluno não lê o perfil de outros alunos).
+create or replace function public.messages_set_sender_name()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  select coalesce(p.full_name, 'Usuário') into new.sender_name
+    from public.profiles p where p.id = new.sender_id;
+  if new.sender_name is null then
+    select s.full_name into new.sender_name
+      from public.students s where s.user_id = new.sender_id limit 1;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists messages_sender_name on public.messages;
+create trigger messages_sender_name before insert on public.messages
+  for each row execute function public.messages_set_sender_name();
+
+-- Conversa direta personal ↔ aluno (criada sob demanda).
+create or replace function public.get_or_create_direct_thread(p_student_id uuid)
+returns uuid
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  s public.students;
+  v_id uuid;
+begin
+  select * into s from public.students where id = p_student_id;
+  if s.id is null or (s.personal_id <> auth.uid() and coalesce(s.user_id, '00000000-0000-0000-0000-000000000000') <> auth.uid()) then
+    raise exception 'Sem acesso a este aluno';
+  end if;
+  if s.user_id is null then
+    raise exception 'O aluno ainda não vinculou a conta';
+  end if;
+
+  select id into v_id from public.threads where student_id = s.id;
+  if v_id is null then
+    insert into public.threads (personal_id, kind, student_id)
+    values (s.personal_id, 'direct', s.id)
+    returning id into v_id;
+  end if;
+
+  insert into public.thread_members (thread_id, user_id)
+  values (v_id, s.personal_id), (v_id, s.user_id)
+  on conflict do nothing;
+
+  return v_id;
+end;
+$$;
+
+-- Grupo: só o personal cria; membros = alunos vinculados dele.
+create or replace function public.save_group(
+  p_thread_id uuid, p_name text, p_announce_only boolean, p_student_ids uuid[]
+) returns uuid
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_id uuid := p_thread_id;
+begin
+  if not exists (select 1 from public.profiles where id = auth.uid() and role = 'personal') then
+    raise exception 'Só o personal cria grupos';
+  end if;
+
+  if v_id is null then
+    insert into public.threads (personal_id, kind, name, announce_only)
+    values (auth.uid(), 'group', p_name, p_announce_only)
+    returning id into v_id;
+  else
+    update public.threads set name = p_name, announce_only = p_announce_only
+     where id = v_id and personal_id = auth.uid() and kind = 'group';
+    if not found then raise exception 'Grupo não encontrado'; end if;
+  end if;
+
+  insert into public.thread_members (thread_id, user_id)
+  values (v_id, auth.uid()) on conflict do nothing;
+
+  delete from public.thread_members m
+   where m.thread_id = v_id and m.user_id <> auth.uid()
+     and m.user_id not in (select s.user_id from public.students s
+                            where s.id = any (p_student_ids) and s.personal_id = auth.uid()
+                              and s.user_id is not null);
+
+  insert into public.thread_members (thread_id, user_id)
+  select v_id, s.user_id from public.students s
+   where s.id = any (p_student_ids) and s.personal_id = auth.uid() and s.user_id is not null
+  on conflict do nothing;
+
+  return v_id;
+end;
+$$;
+
+create or replace function public.delete_group(p_thread_id uuid)
+returns void
+language sql
+security definer set search_path = public
+as $$
+  delete from public.threads
+   where id = p_thread_id and personal_id = auth.uid() and kind = 'group';
+$$;
+
+-- Apagar mensagem: o remetente, ou o personal dono da conversa.
+create or replace function public.delete_message(p_message_id uuid)
+returns void
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  update public.messages m
+     set deleted_at = now(), body = null, attachment_url = null
+    from public.threads t
+   where m.id = p_message_id and t.id = m.thread_id
+     and (m.sender_id = auth.uid() or t.personal_id = auth.uid());
+end;
+$$;
+
+create or replace function public.mark_thread_read(p_thread_id uuid)
+returns void
+language sql
+security definer set search_path = public
+as $$
+  update public.thread_members set last_read_at = now()
+   where thread_id = p_thread_id and user_id = auth.uid();
+$$;
+
+-- Lista de conversas do usuário logado, já com título, última mensagem e não lidas.
+create or replace function public.my_threads()
+returns table (
+  id uuid, kind text, title text, announce_only boolean, student_id uuid,
+  last_body text, last_at timestamptz, unread int, member_count int
+)
+language sql stable security definer set search_path = public
+as $$
+  select t.id, t.kind,
+         case
+           when t.kind = 'group' then coalesce(t.name, 'Grupo')
+           when t.personal_id = auth.uid() then (select s.full_name from public.students s where s.id = t.student_id)
+           else coalesce((select p.full_name from public.profiles p where p.id = t.personal_id), 'Seu personal')
+         end,
+         t.announce_only, t.student_id,
+         lm.body, coalesce(lm.created_at, t.created_at),
+         (select count(*)::int from public.messages m2
+           where m2.thread_id = t.id and m2.sender_id <> auth.uid()
+             and m2.created_at > me.last_read_at and m2.deleted_at is null),
+         (select count(*)::int from public.thread_members x where x.thread_id = t.id)
+    from public.thread_members me
+    join public.threads t on t.id = me.thread_id
+    left join lateral (
+      select coalesce(m.body, case when m.attachment_url is not null then '📷 Foto' end) as body, m.created_at
+        from public.messages m
+       where m.thread_id = t.id and m.deleted_at is null
+       order by m.created_at desc limit 1
+    ) lm on true
+   where me.user_id = auth.uid()
+   order by coalesce(lm.created_at, t.created_at) desc;
+$$;
+
+create or replace function public.unread_total()
+returns int
+language sql stable security definer set search_path = public
+as $$
+  select count(*)::int
+    from public.messages m
+    join public.thread_members me on me.thread_id = m.thread_id and me.user_id = auth.uid()
+   where m.sender_id <> auth.uid() and m.created_at > me.last_read_at and m.deleted_at is null;
+$$;
+
+-- Anexos do chat: bucket privado, caminho {thread_id}/{arquivo}
+insert into storage.buckets (id, name, public)
+values ('chat', 'chat', false)
+on conflict (id) do nothing;
+
+drop policy if exists chat_member_all on storage.objects;
+create policy chat_member_all on storage.objects
+  for all using (
+    bucket_id = 'chat'
+    and public.is_thread_member(((storage.foldername(name))[1])::uuid)
+  )
+  with check (
+    bucket_id = 'chat'
+    and public.is_thread_member(((storage.foldername(name))[1])::uuid)
+  );
+
+-- ---------- NOTIFICAÇÕES ----------
+create table if not exists public.push_subscriptions (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null references auth.users (id) on delete cascade,
+  endpoint    text not null unique,
+  p256dh      text not null,
+  auth        text not null,
+  user_agent  text,
+  created_at  timestamptz not null default now()
+);
+
+create table if not exists public.notification_prefs (
+  user_id            uuid primary key references auth.users (id) on delete cascade,
+  workout_reminder   boolean not null default true,
+  new_workout        boolean not null default true,
+  messages           boolean not null default true,
+  student_finished   boolean not null default false,
+  weekly_digest      boolean not null default true,
+  quiet_hours        boolean not null default true
+);
+
+create table if not exists public.notifications (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null references auth.users (id) on delete cascade,
+  type        text not null,
+  title       text not null,
+  body        text,
+  url         text,
+  tag         text,
+  dedupe_key  text unique,
+  read_at     timestamptz,
+  pushed_at   timestamptz,
+  created_at  timestamptz not null default now()
+);
+create index if not exists notifications_user_idx on public.notifications (user_id, created_at desc);
+create index if not exists notifications_pending_idx on public.notifications (created_at) where pushed_at is null;
+
+alter table public.push_subscriptions enable row level security;
+alter table public.notification_prefs enable row level security;
+alter table public.notifications      enable row level security;
+
+drop policy if exists push_own_all on public.push_subscriptions;
+create policy push_own_all on public.push_subscriptions
+  for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+drop policy if exists prefs_own_all on public.notification_prefs;
+create policy prefs_own_all on public.notification_prefs
+  for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+drop policy if exists notif_own_select on public.notifications;
+create policy notif_own_select on public.notifications
+  for select using (user_id = auth.uid());
+
+drop policy if exists notif_own_update on public.notifications;
+create policy notif_own_update on public.notifications
+  for update using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- Preferência com padrão quando o usuário nunca salvou nada.
+create or replace function public.pref_enabled(p_user uuid, p_key text)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select coalesce(
+    (select (to_jsonb(np) ->> p_key)::boolean from public.notification_prefs np where np.user_id = p_user),
+    p_key <> 'student_finished'
+  );
+$$;
+
+-- Mensagem nova → uma notificação por conversa (agrupada) para cada membro.
+create or replace function public.notify_new_message()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  t public.threads;
+  r record;
+  v_title text;
+begin
+  select * into t from public.threads where id = new.thread_id;
+  v_title := case when t.kind = 'group' then coalesce(t.name, 'Grupo') || ' · ' || coalesce(new.sender_name, '')
+                  else coalesce(new.sender_name, 'Nova mensagem') end;
+
+  for r in
+    select m.user_id, p.role from public.thread_members m
+      join public.profiles p on p.id = m.user_id
+     where m.thread_id = new.thread_id and m.user_id <> new.sender_id
+  loop
+    if public.pref_enabled(r.user_id, 'messages') then
+      insert into public.notifications (user_id, type, title, body, url, tag, dedupe_key)
+      values (r.user_id, 'message', v_title,
+              coalesce(left(new.body, 140), '📷 Foto'),
+              case when r.role = 'personal' then '/painel/mensagens?t=' else '/treino/mensagens?t=' end || new.thread_id,
+              'thread-' || new.thread_id,
+              'msg:' || new.thread_id || ':' || r.user_id)
+      on conflict (dedupe_key) do update
+        set title = excluded.title, body = excluded.body, created_at = now(),
+            read_at = null, pushed_at = null;
+    end if;
+  end loop;
+  return new;
+end;
+$$;
+drop trigger if exists messages_notify on public.messages;
+create trigger messages_notify after insert on public.messages
+  for each row execute function public.notify_new_message();
+
+-- Aluno concluiu treino → personal (desligado por padrão).
+create or replace function public.notify_session_done()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  s public.students;
+  v_day text;
+begin
+  select * into s from public.students where id = new.student_id;
+  if s.id is null or not public.pref_enabled(s.personal_id, 'student_finished') then
+    return new;
+  end if;
+  select coalesce(d.title, 'Treino ' || d.label) into v_day from public.workout_days d where d.id = new.day_id;
+  insert into public.notifications (user_id, type, title, body, url, dedupe_key)
+  values (s.personal_id, 'student_finished', s.full_name || ' concluiu um treino',
+          coalesce(v_day, 'Treino'), '/painel/alunos/' || s.id, 'done:' || new.id)
+  on conflict (dedupe_key) do nothing;
+  return new;
+end;
+$$;
+drop trigger if exists session_logs_notify on public.session_logs;
+create trigger session_logs_notify after insert on public.session_logs
+  for each row execute function public.notify_session_done();
+
+-- Ficha nova já liberada → aluno. (Ficha agendada é avisada pelo cron no dia.)
+create or replace function public.notify_new_workout()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_user uuid;
+begin
+  if not new.active or (new.start_date is not null and new.start_date > (now() at time zone 'America/Sao_Paulo')::date) then
+    return new;
+  end if;
+  select user_id into v_user from public.students where id = new.student_id;
+  if v_user is null or not public.pref_enabled(v_user, 'new_workout') then
+    return new;
+  end if;
+  insert into public.notifications (user_id, type, title, body, url, dedupe_key)
+  values (v_user, 'new_workout', 'Ficha nova disponível', new.name, '/treino', 'workout:' || new.id)
+  on conflict (dedupe_key) do nothing;
+  return new;
+end;
+$$;
+drop trigger if exists workouts_notify on public.workouts;
+create trigger workouts_notify after insert on public.workouts
+  for each row execute function public.notify_new_workout();
+
+-- ---------- REALTIME ----------
+do $$ begin
+  alter publication supabase_realtime add table public.messages;
+exception when duplicate_object then null; when undefined_object then null; end $$;
+do $$ begin
+  alter publication supabase_realtime add table public.notifications;
+exception when duplicate_object then null; when undefined_object then null; end $$;

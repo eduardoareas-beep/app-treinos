@@ -3,7 +3,8 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
-import type { Exercise, Workout, WorkoutDay, WorkoutItem } from "@/lib/types";
+import type { Exercise, ScheduleEntry, Workout, WorkoutDay, WorkoutItem } from "@/lib/types";
+import ScheduleEditor from "@/components/ScheduleEditor";
 import ExerciseThumb from "@/components/ExerciseThumb";
 import ExerciseDemo from "@/components/ExerciseDemo";
 import { ChevronLeft, Plus, Print, Trash } from "@/components/Icons";
@@ -24,6 +25,8 @@ export default function FichaBuilder({
   initialDays,
   initialItems,
   library,
+  initialSchedule,
+  siblings,
 }: {
   studentId: string;
   workoutId: string;
@@ -31,6 +34,8 @@ export default function FichaBuilder({
   initialDays: WorkoutDay[];
   initialItems: WorkoutItem[];
   library: Exercise[];
+  initialSchedule: ScheduleEntry[];
+  siblings: Workout[];
 }) {
   const [supabase] = useState(() => createClient());
   const [workout, setWorkout] = useState<Workout>(initialWorkout);
@@ -166,6 +171,14 @@ export default function FichaBuilder({
                      placeholder:text-zinc-500"
         />
       </div>
+
+      <ScheduleEditor
+        workout={workout}
+        days={days}
+        initialSchedule={initialSchedule}
+        siblings={siblings}
+        onWorkoutChange={(patch) => setWorkout((prev) => ({ ...prev, ...patch }))}
+      />
 
       <div className="mt-6 space-y-4">
         {days
