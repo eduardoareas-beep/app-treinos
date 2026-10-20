@@ -63,7 +63,7 @@ export async function GET(request: NextRequest) {
         rows.push({
           user_id: s.user_id,
           type: "new_workout",
-          title: "Nova fase começou 🚀",
+          title: "Ficha liberada hoje 🚀",
           body: started.name,
           url: "/treino",
           dedupe_key: `workout:${started.id}`,
