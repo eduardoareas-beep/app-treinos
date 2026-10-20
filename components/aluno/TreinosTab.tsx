@@ -6,6 +6,17 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import type { Student, Workout } from "@/lib/types";
 import { TEMPLATES } from "@/lib/templates";
+import { dispatchPush } from "@/lib/dispatchPush";
+import { addDays } from "@/lib/dates";
+import { endDate, weekNumber, workoutState } from "@/lib/schedule";
+import type { ScheduleEntry } from "@/lib/types";
+
+const STATE_LABEL = {
+  inativa: "Inativa",
+  agendada: "Agendada",
+  ativa: "Ativa",
+  encerrada: "Encerrada",
+} as const;
 import { Dumbbell, Plus, Trash, Copy, List } from "@/components/Icons";
 
 export default function TreinosTab({
@@ -49,6 +60,7 @@ export default function TreinosTab({
       return;
     }
 
+    dispatchPush();
     router.push(`/painel/alunos/${studentId}/ficha/${data.id}`);
   }
 
@@ -134,6 +146,7 @@ export default function TreinosTab({
     }
 
     setApplyingTemplateId(null);
+    dispatchPush();
     router.push(`/painel/alunos/${studentId}/ficha/${workout.id}`);
   }
 
@@ -153,6 +166,13 @@ export default function TreinosTab({
       return;
     }
 
+    const originalEnd = endDate(workout);
+    const nextStart = originalEnd ? addDays(originalEnd, 1) : null;
+    const { data: oldSchedule } = await supabase
+      .from("workout_schedule")
+      .select("*")
+      .eq("workout_id", workout.id);
+
     const { data: newWorkout, error: newWorkoutError } = await supabase
       .from("workouts")
       .insert({
@@ -160,7 +180,12 @@ export default function TreinosTab({
         personal_id: personalId,
         name: `${workout.name} (cópia)`,
         goal: workout.goal,
-        active: workout.active,
+        // Com data de término, a cópia vira a próxima fase (começa no dia seguinte).
+        // Sem término, nasce inativa para não substituir a ficha atual de surpresa.
+        active: nextStart ? workout.active : false,
+        start_date: nextStart,
+        weeks: workout.weeks,
+        schedule_mode: workout.schedule_mode,
       })
       .select()
       .single();
@@ -188,6 +213,11 @@ export default function TreinosTab({
         alert(newDayError?.message ?? "Não foi possível duplicar os dias da ficha.");
         return;
       }
+
+      const scheduleRows = ((oldSchedule ?? []) as ScheduleEntry[])
+        .filter((s) => s.day_id === day.id)
+        .map((s) => ({ workout_id: newWorkout.id, weekday: s.weekday, day_id: newDay.id }));
+      if (scheduleRows.length) await supabase.from("workout_schedule").insert(scheduleRows);
 
       const { data: items, error: itemsError } = await supabase
         .from("workout_items")
@@ -232,6 +262,7 @@ export default function TreinosTab({
 
     setDuplicatingId(null);
     setWorkouts((prev) => [newWorkout as Workout, ...prev]);
+    dispatchPush();
   }
 
   return (
@@ -302,7 +333,11 @@ export default function TreinosTab({
                 </p>
                 <p className="truncate text-sm text-zinc-400">
                   {workout.goal || "Sem objetivo"} ·{" "}
-                  {workout.active ? "Ativa" : "Inativa"}
+                  {STATE_LABEL[workoutState(workout)]}
+                  {(() => {
+                    const wk = workoutState(workout) === "ativa" ? weekNumber(workout) : null;
+                    return wk?.of ? ` · semana ${wk.n} de ${wk.of}` : "";
+                  })()}
                 </p>
               </Link>
               <button

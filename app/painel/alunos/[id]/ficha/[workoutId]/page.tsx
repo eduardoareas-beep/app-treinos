@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { requirePersonal } from "@/lib/auth";
-import type { Exercise, Workout, WorkoutDay, WorkoutItem } from "@/lib/types";
+import type { Exercise, ScheduleEntry, Workout, WorkoutDay, WorkoutItem } from "@/lib/types";
 import FichaBuilder from "@/components/FichaBuilder";
 
 export default async function FichaPage({
@@ -41,8 +41,15 @@ export default async function FichaPage({
     .eq("personal_id", user.id)
     .order("name", { ascending: true });
 
+  const [{ data: schedule }, { data: siblings }] = await Promise.all([
+    supabase.from("workout_schedule").select("*").eq("workout_id", params.workoutId),
+    supabase.from("workouts").select("*").eq("student_id", params.id),
+  ]);
+
   return (
     <FichaBuilder
+      initialSchedule={(schedule ?? []) as ScheduleEntry[]}
+      siblings={(siblings ?? []) as Workout[]}
       studentId={params.id}
       workoutId={params.workoutId}
       initialWorkout={workout as Workout}

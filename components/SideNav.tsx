@@ -2,12 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Logo, Users, List, Dumbbell, Calendar, Money } from "@/components/Icons";
+import { Logo, Users, List, Dumbbell, Calendar, Money, Chat, Settings } from "@/components/Icons";
 import LogoutButton from "@/components/LogoutButton";
+import NotificationBell from "@/components/NotificationBell";
+import UnreadBadge from "@/components/UnreadBadge";
 
 const ITEMS = [
   { href: "/painel", label: "Início", Icon: Dumbbell },
   { href: "/painel/alunos", label: "Alunos", Icon: Users },
+  { href: "/painel/mensagens", label: "Mensagens", Icon: Chat },
   { href: "/painel/exercicios", label: "Exercícios", Icon: List },
   { href: "/painel/agenda", label: "Agenda", Icon: Calendar },
   { href: "/painel/financeiro", label: "Financeiro", Icon: Money },
@@ -26,10 +29,13 @@ export default function SideNav() {
       {/* Mobile: header fixo no topo */}
       <header className="fixed inset-x-0 top-0 z-40 flex h-14 items-center justify-between border-b border-ink-700 bg-ink-950/95 px-4 backdrop-blur md:hidden">
         <Logo />
-        <LogoutButton
-          withLabel={false}
-          className="grid h-9 w-9 place-items-center rounded-xl border border-ink-700 bg-ink-850 text-zinc-300 hover:bg-ink-800"
-        />
+        <div className="flex items-center gap-2">
+          <NotificationBell settingsHref="/painel/configuracoes" />
+          <LogoutButton
+            withLabel={false}
+            className="grid h-9 w-9 place-items-center rounded-xl border border-ink-700 bg-ink-850 text-zinc-300 hover:bg-ink-800"
+          />
+        </div>
       </header>
 
       {/* Mobile: bottom nav fixa */}
@@ -40,12 +46,13 @@ export default function SideNav() {
             <Link
               key={href}
               href={href}
-              className={`flex flex-1 flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-medium ${
+              className={`relative flex flex-1 flex-col items-center gap-1 rounded-xl py-2 text-[10px] font-medium ${
                 active ? "bg-brand-300 text-ink-950" : "text-zinc-400"
               }`}
             >
               <Icon width={18} height={18} />
               {label}
+              {href === "/painel/mensagens" && <UnreadBadge className="absolute right-1 top-0.5" />}
             </Link>
           );
         })}
@@ -53,8 +60,9 @@ export default function SideNav() {
 
       {/* Desktop: sidebar fixa à esquerda */}
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-ink-700 bg-ink-950 p-4 md:flex">
-        <div className="px-2 py-3">
+        <div className="flex items-center justify-between px-2 py-3">
           <Logo />
+          <NotificationBell settingsHref="/painel/configuracoes" align="left" />
         </div>
 
         <nav className="mt-6 flex flex-1 flex-col gap-1">
@@ -72,10 +80,21 @@ export default function SideNav() {
               >
                 <Icon width={18} height={18} />
                 {label}
+                {href === "/painel/mensagens" && <UnreadBadge className="ml-auto" />}
               </Link>
             );
           })}
         </nav>
+
+        <Link
+          href="/painel/configuracoes"
+          className={`mb-2 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium ${
+            pathname.startsWith("/painel/configuracoes") ? "bg-brand-300 text-ink-950" : "text-zinc-300 hover:bg-ink-850"
+          }`}
+        >
+          <Settings width={18} height={18} />
+          Notificações
+        </Link>
 
         <LogoutButton className="flex items-center gap-3 rounded-xl border border-ink-700 bg-ink-850 px-3 py-2.5 text-sm font-medium text-zinc-100 hover:bg-ink-800" />
       </aside>

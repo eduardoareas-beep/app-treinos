@@ -4,10 +4,16 @@ import { useMemo, useState } from "react";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { dispatchPush } from "@/lib/dispatchPush";
 import { Check, Clock } from "@/components/Icons";
 import ExerciseThumb from "@/components/ExerciseThumb";
 import ExerciseDemo from "@/components/ExerciseDemo";
-import type { SessionDetailItem, WorkoutDay, WorkoutItem } from "@/lib/types";
+import EnablePush from "@/components/EnablePush";
+import { exerciseKey, firstNumber, fmtKg, formatSets } from "@/lib/progress";
+import type { SessionDetailItem, SessionMeta, WorkoutDay, WorkoutItem } from "@/lib/types";
+
+type SetRow = { reps: string; load: string; done: boolean };
+export type PrevSets = { reps: number | null; load_kg: number | null }[];
 
 // Extrai o número de séries de um texto como "4" ou "3-4".
 // Usa o maior número encontrado; se não der pra parsear, assume 1.
@@ -25,16 +31,34 @@ function formatMMSS(totalSeconds: number) {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+function numOrEmpty(n: number | null | undefined) {
+  return n == null ? "" : String(n).replace(".", ",");
+}
+
+function parseNum(text: string): number | null {
+  const t = text.trim().replace(",", ".");
+  if (!t) return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
 export default function TreinoExec({
   day,
   items,
   studentId,
+  scheduledDate,
+  lastByKey,
+  bestByKey,
 }: {
   day: WorkoutDay;
   items: WorkoutItem[];
   studentId: string;
+  scheduledDate: string | null;
+  lastByKey: Record<string, PrevSets>;
+  bestByKey: Record<string, number>;
 }) {
   const router = useRouter();
+  const [startedAt] = useState(() => new Date().toISOString());
 
   // Quantas séries cada item tem, e o total geral.
   const totals = useMemo(() => {
@@ -48,15 +72,26 @@ export default function TreinoExec({
     return { perItem, totalSets };
   }, [items]);
 
-  const [setsDone, setSetsDone] = useState<Record<string, boolean[]>>(() => {
-    const initial: Record<string, boolean[]> = {};
+  // Uma linha por série, pré-preenchida com o que o aluno fez da última vez
+  // (ou com o prescrito na ficha).
+  const [rows, setRows] = useState<Record<string, SetRow[]>>(() => {
+    const initial: Record<string, SetRow[]> = {};
     items.forEach((item) => {
-      initial[item.id] = Array.from({ length: totals.perItem[item.id] ?? 1 }, () => false);
+      const prev = lastByKey[exerciseKey({ exercise_id: item.exercise_id, exercise_name: item.name })] ?? [];
+      const prescribedReps = firstNumber(item.reps);
+      const prescribedLoad = firstNumber(item.load);
+      initial[item.id] = Array.from({ length: totals.perItem[item.id] ?? 1 }, (_, i) => {
+        const p = prev[i] ?? prev[prev.length - 1];
+        return {
+          reps: numOrEmpty(p?.reps ?? prescribedReps),
+          load: numOrEmpty(p?.load_kg ?? prescribedLoad),
+          done: false,
+        };
+      });
     });
     return initial;
   });
 
-  const [loadUsed, setLoadUsed] = useState<Record<string, string>>({});
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   // Timer de descanso, baseado num timestamp de término (robusto a aba em segundo plano).
@@ -82,12 +117,16 @@ export default function TreinoExec({
   }, [restEndAt]);
 
   const [submitting, setSubmitting] = useState(false);
-  const [showSuccess, setShowSuccess] = useState(false);
+  const [result, setResult] = useState<{
+    sessionId: string;
+    durationMin: number;
+    records: { name: string; load: number; prev: number }[];
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const totalSets = totals.totalSets;
   const doneSets = items.reduce(
-    (sum, item) => sum + (setsDone[item.id] ?? []).filter(Boolean).length,
+    (sum, item) => sum + (rows[item.id] ?? []).filter((r) => r.done).length,
     0,
   );
   const progressPct = totalSets > 0 ? Math.round((doneSets / totalSets) * 100) : 0;
@@ -108,12 +147,17 @@ export default function TreinoExec({
     setRestSecondsLeft(0);
   }
 
+  function updateRow(itemId: string, idx: number, patch: Partial<SetRow>) {
+    setRows((prev) => {
+      const list = [...(prev[itemId] ?? [])];
+      list[idx] = { ...list[idx], ...patch };
+      return { ...prev, [itemId]: list };
+    });
+  }
+
   function toggleSet(item: WorkoutItem, idx: number) {
-    const current = setsDone[item.id] ?? [];
-    const wasDone = current[idx] ?? false;
-    const nextArr = [...current];
-    nextArr[idx] = !wasDone;
-    setSetsDone((prev) => ({ ...prev, [item.id]: nextArr }));
+    const wasDone = rows[item.id]?.[idx]?.done ?? false;
+    updateRow(item.id, idx, { done: !wasDone });
 
     // Só dispara o descanso ao marcar (não ao desmarcar).
     if (!wasDone && item.rest_seconds) {
@@ -126,49 +170,79 @@ export default function TreinoExec({
     setSubmitting(true);
 
     const detail: SessionDetailItem[] = items.map((item) => {
-      const typedLoad = loadUsed[item.id]?.trim();
+      const list = rows[item.id] ?? [];
+      const loads = list.filter((r) => r.done).map((r) => parseNum(r.load)).filter((n): n is number => n != null);
       return {
         item_id: item.id,
         name: item.name,
-        sets_done: (setsDone[item.id] ?? []).filter(Boolean).length,
+        sets_done: list.filter((r) => r.done).length,
         sets_total: totals.perItem[item.id] ?? 1,
-        load: typedLoad ? typedLoad : item.load,
+        load: loads.length ? `${fmtKg(Math.max(...loads))} kg` : item.load,
       };
     });
 
+    const sets = items.flatMap((item) =>
+      (rows[item.id] ?? [])
+        .map((r, i) => ({ r, i }))
+        .filter(({ r }) => r.done)
+        .map(({ r, i }) => ({
+          exercise_id: item.exercise_id,
+          exercise_name: item.name,
+          set_index: i + 1,
+          reps: parseNum(r.reps) == null ? null : Math.round(parseNum(r.reps)!),
+          load_kg: parseNum(r.load),
+          done: true,
+        })),
+    );
+
     const supabase = createClient();
-    const { error: insertError } = await supabase.from("session_logs").insert({
-      student_id: studentId,
-      day_id: day.id,
-      detail,
+    const { data: sessionId, error: rpcError } = await supabase.rpc("finish_session", {
+      p_student_id: studentId,
+      p_day_id: day.id,
+      p_scheduled_date: scheduledDate,
+      p_started_at: startedAt,
+      p_detail: detail,
+      p_sets: sets,
     });
 
     setSubmitting(false);
 
-    if (insertError) {
-      setError("Não foi possível salvar o treino. Tente novamente.");
+    if (rpcError || !sessionId) {
+      setError("Não foi possível salvar o treino. Verifique a conexão e tente de novo.");
       return;
     }
 
-    setShowSuccess(true);
-    setTimeout(() => {
-      router.push("/treino");
-    }, 1400);
+    // Recordes: maior carga da sessão acima do maior valor anterior.
+    const records = items.flatMap((item) => {
+      const prev = bestByKey[exerciseKey({ exercise_id: item.exercise_id, exercise_name: item.name })];
+      const loads = sets.filter((x) => x.exercise_name === item.name && x.load_kg != null).map((x) => x.load_kg!);
+      if (prev == null || loads.length === 0) return [];
+      const max = Math.max(...loads);
+      return max > prev ? [{ name: item.name, load: max, prev }] : [];
+    });
+
+    dispatchPush();
+
+    setResult({
+      sessionId: sessionId as string,
+      durationMin: Math.max(1, Math.round((Date.now() - new Date(startedAt).getTime()) / 60000)),
+      records,
+    });
   }
 
-  if (showSuccess) {
+  if (result) {
     return (
-      <div className="fixed inset-0 z-50 grid place-items-center bg-ink-950 px-6">
-        <div className="text-center">
-          <div className="mx-auto mb-4 grid h-20 w-20 place-items-center rounded-full bg-brand-300 text-ink-950">
-            <Check width={40} height={40} strokeWidth={3} />
-          </div>
-          <p className="text-lg font-bold">Treino concluído!</p>
-          <p className="mt-1 text-sm text-zinc-400">
-            {doneSets} de {totalSets} séries
-          </p>
-        </div>
-      </div>
+      <FinishScreen
+        day={day}
+        studentId={studentId}
+        doneSets={doneSets}
+        totalSets={totalSets}
+        result={result}
+        onClose={() => {
+          router.push("/treino");
+          router.refresh();
+        }}
+      />
     );
   }
 
@@ -253,44 +327,56 @@ export default function TreinoExec({
                 />
               )}
 
-              <div className="flex flex-wrap items-end justify-between gap-3 pt-1">
-                <div className="flex flex-wrap gap-2">
-                  {Array.from({ length: total }).map((_, idx) => {
-                    const done = setsDone[item.id]?.[idx] ?? false;
-                    return (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => toggleSet(item, idx)}
-                        className={`grid h-11 w-11 place-items-center rounded-xl text-sm font-bold transition-colors ${
-                          done
-                            ? "bg-brand-300 text-ink-950"
-                            : "border border-ink-700 bg-ink-850 text-zinc-300"
-                        }`}
-                      >
-                        {done ? <Check width={18} height={18} /> : idx + 1}
-                      </button>
-                    );
-                  })}
-                </div>
+              {(() => {
+                const prev = lastByKey[exerciseKey({ exercise_id: item.exercise_id, exercise_name: item.name })];
+                return prev && prev.length > 0 ? (
+                  <p className="text-xs text-zinc-400">
+                    Última vez: <span className="font-semibold text-zinc-200">{formatSets(prev)}</span>
+                  </p>
+                ) : null;
+              })()}
 
-                <div className="w-28">
-                  <label className="label" htmlFor={`load-${item.id}`}>
-                    Carga usada
-                  </label>
-                  <input
-                    id={`load-${item.id}`}
-                    type="text"
-                    inputMode="decimal"
-                    autoComplete="off"
-                    placeholder={item.load ?? "kg"}
-                    className="input text-sm"
-                    value={loadUsed[item.id] ?? ""}
-                    onChange={(e) =>
-                      setLoadUsed((prev) => ({ ...prev, [item.id]: e.target.value }))
-                    }
-                  />
+              <div className="space-y-2 pt-1">
+                <div className="grid grid-cols-[2.75rem_1fr_1fr] gap-2 px-0.5 text-[11px] font-medium uppercase tracking-wide text-zinc-500">
+                  <span>Série</span>
+                  <span>Reps{item.reps ? ` (${item.reps})` : ""}</span>
+                  <span>Kg</span>
                 </div>
+                {(rows[item.id] ?? []).slice(0, total).map((row, idx) => (
+                  <div key={idx} className="grid grid-cols-[2.75rem_1fr_1fr] items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => toggleSet(item, idx)}
+                      aria-label={`Marcar série ${idx + 1}`}
+                      className={`grid h-11 w-11 place-items-center rounded-xl text-sm font-bold transition-colors ${
+                        row.done
+                          ? "bg-brand-300 text-ink-950"
+                          : "border border-ink-700 bg-ink-850 text-zinc-300"
+                      }`}
+                    >
+                      {row.done ? <Check width={18} height={18} /> : idx + 1}
+                    </button>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      aria-label={`Repetições da série ${idx + 1}`}
+                      className={`input text-center text-sm ${row.done ? "border-brand-300/40" : ""}`}
+                      value={row.reps}
+                      onChange={(e) => updateRow(item.id, idx, { reps: e.target.value })}
+                    />
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      aria-label={`Carga da série ${idx + 1}`}
+                      placeholder="—"
+                      className={`input text-center text-sm ${row.done ? "border-brand-300/40" : ""}`}
+                      value={row.load}
+                      onChange={(e) => updateRow(item.id, idx, { load: e.target.value })}
+                    />
+                  </div>
+                ))}
               </div>
             </div>
           );
@@ -324,6 +410,133 @@ export default function TreinoExec({
           className="btn-primary w-full"
         >
           {submitting ? "Salvando..." : "Concluir treino"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function FinishScreen({
+  day,
+  studentId,
+  doneSets,
+  totalSets,
+  result,
+  onClose,
+}: {
+  day: WorkoutDay;
+  studentId: string;
+  doneSets: number;
+  totalSets: number;
+  result: { sessionId: string; durationMin: number; records: { name: string; load: number; prev: number }[] };
+  onClose: () => void;
+}) {
+  const [comment, setComment] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function sendComment() {
+    const body = comment.trim();
+    if (!body) return;
+    setSending(true);
+    setError(null);
+    const supabase = createClient();
+    const { data: threadId, error: threadError } = await supabase.rpc("get_or_create_direct_thread", {
+      p_student_id: studentId,
+    });
+    if (threadError || !threadId) {
+      setSending(false);
+      setError("Não foi possível enviar agora.");
+      return;
+    }
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    const meta: { session: SessionMeta } = {
+      session: {
+        label: day.label,
+        title: day.title || `Treino ${day.label}`,
+        sets_done: doneSets,
+        sets_total: totalSets,
+        duration_min: result.durationMin,
+      },
+    };
+    const { error: msgError } = await supabase.from("messages").insert({
+      thread_id: threadId,
+      sender_id: user?.id,
+      body,
+      session_log_id: result.sessionId,
+      meta,
+    });
+    setSending(false);
+    if (msgError) {
+      setError("Não foi possível enviar agora.");
+      return;
+    }
+    dispatchPush();
+    setSent(true);
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-ink-950 px-6 py-10">
+      <div className="mx-auto max-w-sm text-center">
+        <div className="mx-auto mb-4 grid h-20 w-20 place-items-center rounded-full bg-brand-300 text-ink-950">
+          <Check width={40} height={40} strokeWidth={3} />
+        </div>
+        <p className="text-lg font-bold">Treino concluído!</p>
+        <p className="mt-1 text-sm text-zinc-400">
+          {doneSets} de {totalSets} séries · {result.durationMin} min
+        </p>
+
+        {result.records.length > 0 && (
+          <div className="card mt-6 space-y-2 p-4 text-left">
+            <p className="text-sm font-bold text-brand-300">🏆 Novo recorde!</p>
+            {result.records.map((r) => (
+              <p key={r.name} className="text-sm text-zinc-200">
+                {r.name}: <span className="font-semibold">{fmtKg(r.load)} kg</span>{" "}
+                <span className="text-zinc-500">(antes {fmtKg(r.prev)} kg)</span>
+              </p>
+            ))}
+          </div>
+        )}
+
+        <div className="card mt-6 p-4 text-left">
+          {sent ? (
+            <p className="text-sm text-zinc-300">Comentário enviado ao seu personal ✓</p>
+          ) : (
+            <>
+              <label className="label" htmlFor="finish-comment">
+                Como foi o treino?
+              </label>
+              <textarea
+                id="finish-comment"
+                rows={3}
+                className="input resize-none"
+                placeholder="Ex.: senti o ombro no desenvolvimento"
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+              />
+              {error && <p className="mt-2 text-xs text-red-400">{error}</p>}
+              <button
+                type="button"
+                onClick={sendComment}
+                disabled={sending || !comment.trim()}
+                className="btn-ghost mt-3 w-full"
+              >
+                {sending ? "Enviando..." : "Enviar ao personal"}
+              </button>
+            </>
+          )}
+        </div>
+
+        <EnablePush
+          className="mt-4"
+          prompt="Quer um lembrete nos dias de treino?"
+        />
+
+        <button type="button" onClick={onClose} className="btn-primary mt-6 w-full">
+          Voltar ao início
         </button>
       </div>
     </div>

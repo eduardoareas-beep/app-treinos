@@ -90,11 +90,45 @@ middleware.ts                    # renova sessão e protege rotas
 public/exercises/                # fotos de demonstração (free-exercise-db, MIT)
 ```
 
-## Próximos passos (fora do escopo desta fase)
+## Fase 3 — calendário, adesão, evolução, chat e notificações
 
-- Avaliação física (peso, medidas, dobras cutâneas) + gráficos de evolução
-- Anamnese / PAR-Q
-- Agenda de aulas
-- Controle financeiro (mensalidades)
-- Exportar ficha em PDF
-- Modelos de ficha prontos / duplicar ficha
+### Configurar
+
+1. **Banco:** rode de novo o `supabase/schema.sql` inteiro no SQL Editor. Ele é
+   idempotente e cria as tabelas novas (`workout_schedule`, `session_sets`,
+   `threads`, `messages`, `notifications`…), as funções e o bucket `chat`. Os treinos
+   antigos são convertidos em séries automaticamente.
+2. **Realtime:** em **Database → Publications → supabase_realtime**, confira se
+   `messages` e `notifications` estão marcadas (o SQL tenta marcar sozinho).
+3. **Variáveis** (`.env.local` e também na Vercel → Settings → Environment Variables):
+   - `SUPABASE_SERVICE_ROLE_KEY` — Supabase → Project Settings → API → `service_role`.
+     Só no servidor; nunca com prefixo `NEXT_PUBLIC_`.
+   - `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` — chaves do push
+     (`npx web-push generate-vapid-keys`).
+   - `CRON_SECRET` — texto aleatório; a Vercel o envia ao chamar o cron.
+4. **Cron:** `vercel.json` agenda `/api/cron/daily` todo dia às 10:00 UTC (7h em Brasília):
+   lembrete de treino, início de nova fase e, às segundas, resumo de adesão para o personal.
+
+Sem a service role ou as chaves VAPID, tudo funciona, exceto o push: os avisos
+continuam no sino 🔔.
+
+### O que mudou
+
+- **Agenda da ficha** (construtor de ficha): início, duração em semanas e modo
+  *Dias fixos* (seg = A, qua = B…) ou *Rotação* (A → B → C). Ficha com início no
+  futuro só aparece para o aluno no dia. Duplicar uma ficha com término cria a
+  próxima fase.
+- **Aluno:** card "Hoje" com o treino do dia, faixa da semana, registro de reps e kg
+  por série (pré-preenchido com a última vez), recordes, comentário pós-treino e a
+  tela **Evolução** (`/treino/progresso`).
+- **Personal:** adesão no início do painel (em dia / atenção / em risco / sumido),
+  filtros na lista de alunos e as abas **Frequência** (heatmap de 12 semanas e meta
+  semanal) e **Evolução** no perfil do aluno.
+- **Mensagens:** chat em tempo real personal ↔ aluno, grupos (inclusive só de avisos)
+  e envio de fotos.
+- **Notificações:** sino nas duas áreas, push via PWA (no iPhone, só depois de
+  "Adicionar à Tela de Início") e preferências em *Notificações*.
+
+## Próximos passos
+
+Ver `docs/specs-trainerize.md` (itens fora do escopo de cada feature).

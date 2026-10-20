@@ -1,0 +1,212 @@
+"use client";
+
+import { useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import { formatShort, WEEKDAYS_SHORT } from "@/lib/dates";
+import { buildSeries, formatSets } from "@/lib/progress";
+import { STATUS_INFO, type Adherence, type DayState } from "@/lib/adherence";
+import type { SessionLog, SessionSet, Student, WorkoutDay } from "@/lib/types";
+
+const STATE_STYLE: Record<DayState, string> = {
+  done: "bg-brand-300",
+  extra: "bg-sky-400",
+  missed: "bg-red-500/80",
+  planned: "border border-brand-300/60 bg-transparent",
+  rest: "bg-ink-800",
+};
+
+const STATE_LABEL: Record<DayState, string> = {
+  done: "Feito",
+  extra: "Extra",
+  missed: "Perdido",
+  planned: "Planejado",
+  rest: "Descanso",
+};
+
+export default function FrequenciaTab({
+  student,
+  adherence,
+  heatmap,
+  logs,
+  sets,
+  days,
+}: {
+  student: Student;
+  adherence: Adherence;
+  heatmap: { date: string; state: DayState; future: boolean }[];
+  logs: SessionLog[];
+  sets: SessionSet[];
+  days: WorkoutDay[];
+}) {
+  const [target, setTarget] = useState<number | null>(student.weekly_target);
+  const [open, setOpen] = useState<string | null>(null);
+  const dayById = new Map(days.map((d) => [d.id, d]));
+
+  async function saveTarget(value: number | null) {
+    setTarget(value);
+    const { error } = await createClient()
+      .from("students")
+      .update({ weekly_target: value })
+      .eq("id", student.id);
+    if (error) alert(error.message);
+  }
+
+  // Colunas = semanas, linhas = dias da semana
+  const weeks: (typeof heatmap)[] = [];
+  for (let i = 0; i < heatmap.length; i += 7) weeks.push(heatmap.slice(i, i + 7));
+
+  const recent = [...logs].sort((a, b) => b.completed_at.localeCompare(a.completed_at)).slice(0, 20);
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="card p-4">
+          <p className="text-xs text-zinc-400">Status</p>
+          <p className="mt-1 flex items-center gap-2 font-bold">
+            <span className={`h-2.5 w-2.5 rounded-full ${STATUS_INFO[adherence.status].color}`} />
+            {STATUS_INFO[adherence.status].label}
+          </p>
+        </div>
+        <div className="card p-4">
+          <p className="text-xs text-zinc-400">Adesão 30d</p>
+          <p className="mt-1 text-xl font-bold">
+            {adherence.rate == null ? "—" : `${Math.round(adherence.rate * 100)}%`}
+          </p>
+        </div>
+        <div className="card p-4">
+          <p className="text-xs text-zinc-400">Treinos 7d / 30d</p>
+          <p className="mt-1 text-xl font-bold">
+            {adherence.done7} / {adherence.done30}
+          </p>
+        </div>
+        <div className="card p-4">
+          <p className="text-xs text-zinc-400">
+            {adherence.usesCalendar ? "Perdidos 30d" : "Último treino"}
+          </p>
+          <p className="mt-1 text-xl font-bold">
+            {adherence.usesCalendar
+              ? adherence.missed30
+              : adherence.daysSince == null
+                ? "—"
+                : `há ${adherence.daysSince}d`}
+          </p>
+        </div>
+      </div>
+
+      <div className="card p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="font-semibold">Últimas 12 semanas</p>
+          <label className="flex items-center gap-2 text-xs text-zinc-400">
+            Meta semanal
+            <select
+              className="input w-auto py-1 text-xs"
+              value={target ?? ""}
+              onChange={(e) => saveTarget(e.target.value ? Number(e.target.value) : null)}
+            >
+              <option value="">Padrão (3x)</option>
+              {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+                <option key={n} value={n}>
+                  {n}x
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {adherence.usesCalendar ? (
+          <p className="mt-1 text-xs text-zinc-500">Adesão calculada pelos dias fixos da ficha.</p>
+        ) : (
+          <p className="mt-1 text-xs text-zinc-500">
+            Ficha sem dias fixos: adesão = treinos feitos ÷ meta semanal.
+          </p>
+        )}
+
+        <div className="mt-4 flex gap-3 overflow-x-auto">
+          <div className="grid shrink-0 grid-rows-7 gap-1 text-[10px] text-zinc-500">
+            {WEEKDAYS_SHORT.map((d) => (
+              <span key={d} className="flex h-4 items-center">
+                {d}
+              </span>
+            ))}
+          </div>
+          <div className="flex gap-1">
+            {weeks.map((week, i) => (
+              <div key={i} className="grid grid-rows-7 gap-1">
+                {week.map((cell) => (
+                  <span
+                    key={cell.date}
+                    title={`${formatShort(cell.date)} · ${STATE_LABEL[cell.state]}`}
+                    className={`h-4 w-4 rounded ${STATE_STYLE[cell.state]} ${
+                      cell.future && cell.state === "rest" ? "opacity-30" : ""
+                    }`}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-3 text-xs text-zinc-400">
+          {(Object.keys(STATE_LABEL) as DayState[]).map((st) => (
+            <span key={st} className="inline-flex items-center gap-1.5">
+              <span className={`h-3 w-3 rounded ${STATE_STYLE[st]}`} />
+              {STATE_LABEL[st]}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <div className="card p-4">
+        <p className="font-semibold">Últimos treinos</p>
+        {recent.length === 0 ? (
+          <p className="mt-2 text-sm text-zinc-400">Nenhum treino concluído ainda.</p>
+        ) : (
+          <ul className="mt-2 divide-y divide-ink-700">
+            {recent.map((log) => {
+              const day = log.day_id ? dayById.get(log.day_id) : undefined;
+              const done = (log.detail ?? []).reduce((s, d) => s + d.sets_done, 0);
+              const total = (log.detail ?? []).reduce((s, d) => s + d.sets_total, 0);
+              const minutes = log.started_at
+                ? Math.round(
+                    (new Date(log.completed_at).getTime() - new Date(log.started_at).getTime()) / 60000,
+                  )
+                : null;
+              const series = open === log.id ? buildSeries(sets.filter((s) => s.session_id === log.id)) : [];
+              return (
+                <li key={log.id} className="py-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setOpen(open === log.id ? null : log.id)}
+                    className="flex w-full items-center gap-3 text-left"
+                  >
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-300/15 text-sm font-bold text-brand-300">
+                      {day?.label ?? "?"}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold">
+                        {day ? day.title || `Treino ${day.label}` : "Treino"}
+                      </p>
+                      <p className="text-xs text-zinc-400">
+                        {new Date(log.completed_at).toLocaleDateString("pt-BR")} · {done}/{total} séries
+                        {minutes != null && minutes > 0 ? ` · ${minutes} min` : ""}
+                        {log.scheduled_date == null && adherence.usesCalendar ? " · extra" : ""}
+                      </p>
+                    </div>
+                  </button>
+                  {open === log.id && (
+                    <div className="mt-2 space-y-1 pl-12 text-xs text-zinc-400">
+                      {series.length === 0 && <p>Sem séries registradas.</p>}
+                      {series.map((s) => (
+                        <p key={s.key}>
+                          <span className="text-zinc-200">{s.name}:</span> {formatSets(s.points[0].sets)}
+                        </p>
+                      ))}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}

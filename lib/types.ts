@@ -21,6 +21,7 @@ export type Student = {
   invite_code: string;
   sex: Sex | null; // usado no cálculo de % gordura por dobras cutâneas
   birth_date: string | null; // ISO date — idem
+  weekly_target: number | null; // meta de treinos por semana (adesão)
   created_at: string;
 };
 
@@ -43,7 +44,19 @@ export type Workout = {
   name: string;
   goal: string | null;
   active: boolean;
+  start_date: string | null; // ISO date — início do programa
+  weeks: number | null; // duração; null = sem término
+  schedule_mode: ScheduleMode;
   created_at: string;
+};
+
+export type ScheduleMode = "none" | "weekly" | "rotation";
+
+// Modo "weekly": dia da semana (0 = domingo) → dia da ficha
+export type ScheduleEntry = {
+  workout_id: string;
+  weekday: number;
+  day_id: string;
 };
 
 export type WorkoutDay = {
@@ -86,7 +99,78 @@ export type SessionLog = {
   student_id: string;
   day_id: string | null;
   completed_at: string;
+  scheduled_date: string | null; // dia planejado que este treino cumpriu
+  started_at: string | null;
   detail: SessionDetailItem[] | null;
+};
+
+// Uma série registrada (tabela session_sets)
+export type SessionSet = {
+  id: string;
+  session_id: string;
+  student_id: string;
+  exercise_id: string | null;
+  exercise_name: string;
+  set_index: number;
+  reps: number | null;
+  load_kg: number | null;
+  done: boolean;
+  performed_at: string;
+};
+
+// ---- Chat ----
+export type ThreadSummary = {
+  id: string;
+  kind: "direct" | "group";
+  title: string;
+  announce_only: boolean;
+  student_id: string | null;
+  last_body: string | null;
+  last_at: string;
+  unread: number;
+  member_count: number;
+};
+
+export type SessionMeta = {
+  label: string;
+  title: string;
+  sets_done: number;
+  sets_total: number;
+  duration_min: number | null;
+};
+
+export type Message = {
+  id: string;
+  thread_id: string;
+  sender_id: string;
+  sender_name: string | null;
+  body: string | null;
+  attachment_url: string | null;
+  session_log_id: string | null;
+  meta: { session?: SessionMeta } | null;
+  deleted_at: string | null;
+  created_at: string;
+};
+
+// ---- Notificações ----
+export type AppNotification = {
+  id: string;
+  user_id: string;
+  type: string;
+  title: string;
+  body: string | null;
+  url: string | null;
+  read_at: string | null;
+  created_at: string;
+};
+
+export type NotificationPrefs = {
+  workout_reminder: boolean;
+  new_workout: boolean;
+  messages: boolean;
+  student_finished: boolean;
+  weekly_digest: boolean;
+  quiet_hours: boolean;
 };
 
 export const MUSCLE_GROUPS = [

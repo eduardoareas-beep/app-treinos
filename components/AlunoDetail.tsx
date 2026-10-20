@@ -2,13 +2,24 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import type { Anamnese, Assessment, Student, Workout } from "@/lib/types";
-import { Copy, Check, ChevronLeft } from "@/components/Icons";
+import type {
+  Anamnese,
+  Assessment,
+  SessionLog,
+  SessionSet,
+  Student,
+  Workout,
+  WorkoutDay,
+} from "@/lib/types";
+import { Copy, Check, ChevronLeft, Chat } from "@/components/Icons";
+import FrequenciaTab from "@/components/aluno/FrequenciaTab";
+import ProgressoView from "@/components/ProgressoView";
+import type { Adherence, DayState } from "@/lib/adherence";
 import TreinosTab from "@/components/aluno/TreinosTab";
 import AvaliacoesTab from "@/components/aluno/AvaliacoesTab";
 import AnamneseTab from "@/components/aluno/AnamneseTab";
 
-type Tab = "treinos" | "avaliacoes" | "anamnese";
+type Tab = "treinos" | "frequencia" | "evolucao" | "avaliacoes" | "anamnese";
 
 export default function AlunoDetail({
   personalId,
@@ -16,7 +27,17 @@ export default function AlunoDetail({
   initialWorkouts,
   initialAssessments,
   initialAnamnese,
+  adherence,
+  heatmap,
+  logs,
+  sets,
+  days,
 }: {
+  adherence: Adherence;
+  heatmap: { date: string; state: DayState; future: boolean }[];
+  logs: SessionLog[];
+  sets: SessionSet[];
+  days: WorkoutDay[];
   personalId: string;
   student: Student;
   initialWorkouts: Workout[];
@@ -59,6 +80,15 @@ export default function AlunoDetail({
               {student.goal || "Sem objetivo definido"}
             </p>
           </div>
+          {student.user_id && (
+            <Link
+              href={`/painel/mensagens?aluno=${student.id}`}
+              className="btn-ghost ml-auto shrink-0"
+            >
+              <Chat width={16} height={16} />
+              <span className="hidden sm:inline">Mensagem</span>
+            </Link>
+          )}
         </div>
 
         {(student.email || student.phone) && (
@@ -93,10 +123,12 @@ export default function AlunoDetail({
         </p>
       </div>
 
-      <div className="mt-6 flex gap-2 rounded-xl border border-ink-700 bg-ink-900 p-1">
+      <div className="mt-6 flex gap-1 overflow-x-auto rounded-xl border border-ink-700 bg-ink-900 p-1">
         {(
           [
             { id: "treinos", label: "Treinos" },
+            { id: "frequencia", label: "Frequência" },
+            { id: "evolucao", label: "Evolução" },
             { id: "avaliacoes", label: "Avaliações" },
             { id: "anamnese", label: "Anamnese" },
           ] as { id: Tab; label: string }[]
@@ -105,7 +137,7 @@ export default function AlunoDetail({
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
+            className={`flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
               tab === t.id
                 ? "bg-brand-300 text-ink-950"
                 : "text-zinc-400 hover:bg-ink-800 hover:text-zinc-200"
@@ -125,6 +157,17 @@ export default function AlunoDetail({
             initialWorkouts={initialWorkouts}
           />
         )}
+        {tab === "frequencia" && (
+          <FrequenciaTab
+            student={student}
+            adherence={adherence}
+            heatmap={heatmap}
+            logs={logs}
+            sets={sets}
+            days={days}
+          />
+        )}
+        {tab === "evolucao" && <ProgressoView sets={sets} />}
         {tab === "avaliacoes" && (
           <AvaliacoesTab
             studentId={student.id}

@@ -5,15 +5,35 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import type { Student } from "@/lib/types";
 import { Users, Plus } from "@/components/Icons";
+import { sortByAttention, STATUS_INFO, type Adherence, type AdherenceStatus } from "@/lib/adherence";
+
+type SortKey = "recentes" | "status" | "adesao" | "ultimo";
 
 export default function AlunosClient({
   personalId,
   initialStudents,
+  adherence,
+  initialStatus,
 }: {
   personalId: string;
   initialStudents: Student[];
+  adherence: Record<string, Adherence>;
+  initialStatus: AdherenceStatus | null;
 }) {
   const [students, setStudents] = useState<Student[]>(initialStudents);
+  const [statusFilter, setStatusFilter] = useState<AdherenceStatus | null>(initialStatus);
+  const [sortKey, setSortKey] = useState<SortKey>(initialStatus ? "status" : "recentes");
+
+  const visible = students
+    .filter((s) => !statusFilter || adherence[s.id]?.status === statusFilter)
+    .sort((a, b) => {
+      const A = adherence[a.id];
+      const B = adherence[b.id];
+      if (sortKey === "recentes" || !A || !B) return b.created_at.localeCompare(a.created_at);
+      if (sortKey === "status") return sortByAttention(A, B);
+      if (sortKey === "adesao") return (A.rate ?? 2) - (B.rate ?? 2);
+      return (B.daysSince ?? 999) - (A.daysSince ?? 999);
+    });
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -168,8 +188,45 @@ export default function AlunosClient({
           </button>
         </div>
       ) : (
+        <>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setStatusFilter(null)}
+            className={`chip ${statusFilter == null ? "border-brand-300 text-brand-300" : ""}`}
+          >
+            Todos
+          </button>
+          {(Object.keys(STATUS_INFO) as AdherenceStatus[]).map((st) => (
+            <button
+              key={st}
+              type="button"
+              onClick={() => setStatusFilter(statusFilter === st ? null : st)}
+              className={`chip gap-1.5 ${statusFilter === st ? "border-brand-300 text-brand-300" : ""}`}
+            >
+              <span className={`h-2 w-2 rounded-full ${STATUS_INFO[st].color}`} />
+              {STATUS_INFO[st].label}
+            </button>
+          ))}
+          <select
+            aria-label="Ordenar"
+            className="input ml-auto w-auto py-1.5 text-xs"
+            value={sortKey}
+            onChange={(e) => setSortKey(e.target.value as SortKey)}
+          >
+            <option value="recentes">Mais recentes</option>
+            <option value="status">Precisa de atenção</option>
+            <option value="adesao">Menor adesão</option>
+            <option value="ultimo">Mais tempo sem treinar</option>
+          </select>
+        </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          {students.map((student) => (
+          {visible.length === 0 && (
+            <p className="text-sm text-zinc-400">Nenhum aluno com esse status.</p>
+          )}
+          {visible.map((student) => {
+            const a = adherence[student.id];
+            return (
             <Link
               key={student.id}
               href={`/painel/alunos/${student.id}`}
@@ -183,13 +240,26 @@ export default function AlunosClient({
                   {student.full_name}
                 </p>
                 <p className="truncate text-sm text-zinc-400">
-                  {student.goal || student.email || "Sem objetivo definido"}
+                  {a
+                    ? `${a.rate != null ? `${Math.round(a.rate * 100)}% · ` : ""}${
+                        a.daysSince == null ? "nunca treinou" : `último há ${a.daysSince}d`
+                      }`
+                    : student.goal || student.email || "Sem objetivo definido"}
                 </p>
               </div>
-              <span className="chip shrink-0">{student.invite_code}</span>
+              {a ? (
+                <span className="chip shrink-0 gap-1.5">
+                  <span className={`h-2 w-2 rounded-full ${STATUS_INFO[a.status].color}`} />
+                  {STATUS_INFO[a.status].label}
+                </span>
+              ) : (
+                <span className="chip shrink-0">{student.invite_code}</span>
+              )}
             </Link>
-          ))}
+            );
+          })}
         </div>
+        </>
       )}
     </div>
   );

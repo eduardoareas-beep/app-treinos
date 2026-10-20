@@ -49,7 +49,7 @@ export default function LineChart({
             <g key={t}>
               <line x1={padX} y1={gy} x2={w - padX} y2={gy} stroke="#262b33" strokeWidth={1} />
               <text x={4} y={gy + 3} fill="#6b7280" fontSize={9}>
-                {val.toFixed(0)}
+                {val.toFixed(range < 10 ? 1 : 0)}
               </text>
             </g>
           );
