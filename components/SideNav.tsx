@@ -93,7 +93,7 @@ export default function SideNav() {
           }`}
         >
           <Settings width={18} height={18} />
-          Notificações
+          Configurações
         </Link>
 
         <LogoutButton className="flex items-center gap-3 rounded-xl border border-ink-700 bg-ink-850 px-3 py-2.5 text-sm font-medium text-zinc-100 hover:bg-ink-800" />

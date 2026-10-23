@@ -75,9 +75,14 @@ function LoginForm() {
             </div>
 
             <div>
-              <label className="label" htmlFor="password">
-                Senha
-              </label>
+              <div className="flex items-baseline justify-between">
+                <label className="label" htmlFor="password">
+                  Senha
+                </label>
+                <Link href="/esqueci-senha" className="text-xs text-brand-300 hover:underline">
+                  Esqueci minha senha
+                </Link>
+              </div>
               <input
                 id="password"
                 type="password"
