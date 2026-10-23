@@ -129,6 +129,26 @@ continuam no sino 🔔.
 - **Notificações:** sino nas duas áreas, push via PWA (no iPhone, só depois de
   "Adicionar à Tela de Início") e preferências em *Notificações*.
 
+## Recuperação e alteração de senha
+
+- **Esqueci minha senha** (`/esqueci-senha`, link na tela de login): envia o e-mail de recuperação.
+  A tela sempre responde do mesmo jeito, para não revelar quais e-mails têm conta.
+- O link do e-mail passa por `/auth/callback`, abre uma sessão de recuperação e leva a
+  `/redefinir-senha`. Essa tela só aceita sessões vindas do link (válidas por 30 min), não
+  quem apenas está logado.
+- **Alterar senha** (Configurações → Conta): pede a senha atual antes de trocar.
+- Regras: mínimo de 8 caracteres, com letras e números.
+
+### Configurar no Supabase (Authentication)
+1. **URL Configuration → Redirect URLs:** adicione `http://localhost:3000/**` (e a porta que usar)
+   e o domínio de produção, ex.: `https://app-eight-henna-76.vercel.app/**`.
+2. **Email Templates → Reset Password** (recomendado, funciona em qualquer aparelho): troque o link por
+   `{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=recovery&next=/redefinir-senha`
+   e confira se o **Site URL** é o domínio de produção. Sem essa troca, o link padrão também
+   funciona, mas só no mesmo navegador em que a recuperação foi pedida.
+3. O SMTP padrão do Supabase envia poucos e-mails por hora. Para produção, configure um SMTP
+   próprio em **Project Settings → Authentication → SMTP**.
+
 ## Próximos passos
 
 Ver `docs/specs-trainerize.md` (itens fora do escopo de cada feature).
