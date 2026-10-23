@@ -125,7 +125,7 @@ export async function POST(request: NextRequest) {
     const response = await getAnthropic().beta.messages.parse({
       ...COMMON_PARAMS,
       betas: [...COMMON_PARAMS.betas],
-      max_tokens: 32000,
+      max_tokens: 16000,
       output_config: { effort: "medium", format: betaZodOutputFormat(ImportOutputSchema) },
       system: [
         { type: "text", text: IMPORT_SYSTEM },

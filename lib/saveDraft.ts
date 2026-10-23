@@ -74,20 +74,21 @@ export async function saveDraftAsWorkout(
     .single();
   if (wError || !workout) throw wError ?? new Error("Não foi possível criar a ficha.");
 
-  // 3) Dias, exercícios e agenda
-  for (let di = 0; di < draft.days.length; di++) {
-    const d = draft.days[di];
-    const { data: day, error: dError } = await supabase
-      .from("workout_days")
-      .insert({ workout_id: workout.id, label: d.label, title: d.title, order_index: di })
-      .select()
-      .single();
-    if (dError || !day) throw dError ?? new Error("Não foi possível criar os dias.");
+  // 3) Dias, exercícios e agenda — uma chamada para cada tabela
+  const { data: days, error: dError } = await supabase
+    .from("workout_days")
+    .insert(
+      draft.days.map((d, di) => ({ workout_id: workout.id, label: d.label, title: d.title, order_index: di })),
+    )
+    .select("id, order_index");
+  if (dError || !days) throw dError ?? new Error("Não foi possível criar os dias.");
+  const dayIdAt = new Map(days.map((d) => [d.order_index as number, d.id as string]));
 
-    const items = d.items.map((it, ii) => {
+  const items = draft.days.flatMap((d, di) =>
+    d.items.map((it, ii) => {
       const ex = (it.exercise_id && byId.get(it.exercise_id)) || byName.get(normalizeName(it.name));
       return {
-        day_id: day.id,
+        day_id: dayIdAt.get(di),
         exercise_id: ex?.id ?? null,
         name: ex?.name ?? it.name,
         muscle_group: ex?.muscle_group ?? it.muscle_group,
@@ -101,17 +102,24 @@ export async function saveDraftAsWorkout(
         notes: it.notes,
         order_index: ii,
       };
-    });
-    if (items.length) {
-      const { error } = await supabase.from("workout_items").insert(items);
-      if (error) throw error;
-    }
+    }),
+  );
+  if (items.length) {
+    const { error } = await supabase.from("workout_items").insert(items);
+    if (error) throw error;
+  }
 
-    const weekday = draft.schedule_mode === "weekly" ? draft.weekdays?.[di] : undefined;
-    if (weekday != null && weekday >= 0 && weekday <= 6) {
-      await supabase
-        .from("workout_schedule")
-        .upsert({ workout_id: workout.id, weekday, day_id: day.id });
+  if (draft.schedule_mode === "weekly" && draft.weekdays?.length) {
+    const byWeekday = new Map<number, string>();
+    draft.weekdays.forEach((wd, di) => {
+      const dayId = dayIdAt.get(di);
+      if (dayId && wd >= 0 && wd <= 6) byWeekday.set(wd, dayId);
+    });
+    if (byWeekday.size) {
+      const { error } = await supabase.from("workout_schedule").insert(
+        Array.from(byWeekday, ([weekday, day_id]) => ({ workout_id: workout.id, weekday, day_id })),
+      );
+      if (error) throw error;
     }
   }
 
