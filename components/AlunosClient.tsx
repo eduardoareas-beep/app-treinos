@@ -93,14 +93,19 @@ export default function AlunosClient({
             {students.length} {students.length === 1 ? "aluno" : "alunos"}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowForm((v) => !v)}
-          className="btn-primary"
-        >
-          <Plus width={18} height={18} />
-          Novo aluno
-        </button>
+        <div className="flex gap-2">
+          <Link href="/painel/importar" className="btn-ghost">
+            Importar fichas
+          </Link>
+          <button
+            type="button"
+            onClick={() => setShowForm((v) => !v)}
+            className="btn-primary"
+          >
+            <Plus width={18} height={18} />
+            Novo aluno
+          </button>
+        </div>
       </div>
 
       {showForm && (

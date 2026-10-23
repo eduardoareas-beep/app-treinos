@@ -130,6 +130,18 @@ export async function GET(request: NextRequest) {
   if (rows.length) {
     await admin.from("notifications").upsert(rows, { onConflict: "dedupe_key", ignoreDuplicates: true });
   }
+  // Arquivos de importação ficam no máximo 7 dias
+  const { data: oldImports } = await admin
+    .from("import_jobs")
+    .select("id, file_path")
+    .lt("created_at", new Date(Date.now() - 7 * 86_400_000).toISOString())
+    .neq("file_path", "")
+    .limit(500);
+  if (oldImports?.length) {
+    await admin.storage.from("imports").remove(oldImports.map((j) => j.file_path as string));
+    await admin.from("import_jobs").update({ file_path: "" }).in("id", oldImports.map((j) => j.id));
+  }
+
   const push = pushConfigured() ? await sendPending(admin) : { skipped: "push não configurado" };
-  return NextResponse.json({ created: rows.length, push });
+  return NextResponse.json({ created: rows.length, importsRemoved: oldImports?.length ?? 0, push });
 }
