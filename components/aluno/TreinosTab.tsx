@@ -267,9 +267,12 @@ export default function TreinosTab({
 
   return (
     <div>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-bold tracking-tight">Fichas de treino</h2>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Link href={`/painel/alunos/${studentId}/gerar`} className="btn-ghost">
+            ✨ Gerar com IA
+          </Link>
           <button
             type="button"
             onClick={() => setShowTemplates((s) => !s)}

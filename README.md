@@ -129,6 +129,23 @@ continuam no sino 🔔.
 - **Notificações:** sino nas duas áreas, push via PWA (no iPhone, só depois de
   "Adicionar à Tela de Início") e preferências em *Notificações*.
 
+## Fase 4 — IA para gerar e importar fichas
+
+### Configurar
+1. Rode de novo o `supabase/schema.sql` (cria `ai_usage`, `import_jobs` e o bucket `imports`).
+2. Crie uma chave em **console.anthropic.com → API Keys** e coloque `ANTHROPIC_API_KEY` no
+   `.env.local` e na Vercel (Production). Só no servidor; nunca com `NEXT_PUBLIC_`.
+
+### O que tem
+- **Gerar com IA** (perfil do aluno → Treinos): descreva o aluno, e a IA monta um rascunho
+  considerando anamnese, PAR-Q e a sua biblioteca. Dá para pedir ajustes antes de criar a ficha.
+- **Importar fichas** (Alunos → Importar fichas): fotos, PDFs, XLSX ou CSV (até 10 arquivos de
+  10 MB). A IA transcreve, você confere, escolhe o aluno (ou cria um novo) e salva.
+- Nada é gravado sem a sua confirmação. Limite de 30 usos de IA por personal a cada 24 h.
+  Os arquivos importados são apagados pelo cron após 7 dias.
+- Modelo: `claude-opus-5-5`, com saída estruturada (JSON validado) e fallback automático em
+  caso de recusa.
+
 ## Próximos passos
 
 Ver `docs/specs-trainerize.md` (itens fora do escopo de cada feature).
