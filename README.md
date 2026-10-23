@@ -170,3 +170,28 @@ continuam no sino 🔔.
 ## Próximos passos
 
 Ver `docs/specs-trainerize.md` (itens fora do escopo de cada feature).
+
+## App Android (APK)
+
+A pasta `android/` é um projeto **TWA** (Trusted Web Activity) gerado com o
+[Bubblewrap](https://github.com/GoogleChromeLabs/bubblewrap). O APK abre o site de produção em
+tela cheia pelo Chrome, então mudanças no site já aparecem no app sem gerar APK novo.
+
+- Pacote: `com.eduardoareas.treino` · abre em `/` (aluno → `/treino`, personal → `/painel`).
+- `public/.well-known/assetlinks.json` liga o app ao domínio. Sem ele publicado, o app mostra a
+  barra de endereço do Chrome no topo.
+- A chave de assinatura (`android/treino.keystore`) e a senha (`android/keystore.env`) **não vão
+  para o Git**. Guarde uma cópia segura: sem ela não dá para atualizar o app já instalado nem
+  publicar na Play Store.
+
+Gerar uma nova versão (aumente `appVersionCode` e `appVersion` em `android/twa-manifest.json`):
+
+```bash
+cd android
+export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
+bubblewrap update --skipVersionUpgrade
+set -a; . ./keystore.env; set +a
+bubblewrap build --skipPwaValidation
+```
+
+Saída: `app-release-signed.apk` (instalação direta) e `app-release-bundle.aab` (Play Store).

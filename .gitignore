@@ -35,3 +35,14 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 .env*
+
+# android (TWA): chave de assinatura e artefatos de build
+/android/*.keystore
+/android/keystore.env
+/android/*.apk
+/android/*.aab
+/android/*.idsig
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/local.properties
