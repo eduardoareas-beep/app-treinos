@@ -992,3 +992,59 @@ exception when duplicate_object then null; when undefined_object then null; end 
 do $$ begin
   alter publication supabase_realtime add table public.notifications;
 exception when duplicate_object then null; when undefined_object then null; end $$;
+
+-- =====================================================================
+--  FASE 4 — IA: gerar ficha e importar fichas (idempotente)
+-- =====================================================================
+
+-- Uso de IA por personal (limite diário e custo)
+create table if not exists public.ai_usage (
+  id             uuid primary key default gen_random_uuid(),
+  personal_id    uuid not null references public.profiles (id) on delete cascade,
+  feature        text not null check (feature in ('generate_workout', 'import_workout')),
+  input_tokens   int,
+  output_tokens  int,
+  created_at     timestamptz not null default now()
+);
+create index if not exists ai_usage_personal_idx on public.ai_usage (personal_id, created_at desc);
+alter table public.ai_usage enable row level security;
+
+drop policy if exists ai_usage_own_select on public.ai_usage;
+create policy ai_usage_own_select on public.ai_usage
+  for select using (personal_id = auth.uid());
+drop policy if exists ai_usage_own_insert on public.ai_usage;
+create policy ai_usage_own_insert on public.ai_usage
+  for insert with check (personal_id = auth.uid());
+
+-- Importações: um registro por arquivo enviado
+create table if not exists public.import_jobs (
+  id           uuid primary key default gen_random_uuid(),
+  personal_id  uuid not null references public.profiles (id) on delete cascade,
+  file_path    text not null,
+  file_name    text not null,
+  status       text not null default 'pending'
+               check (status in ('pending', 'processing', 'ready', 'error', 'saved')),
+  result       jsonb,
+  error        text,
+  created_at   timestamptz not null default now()
+);
+create index if not exists import_jobs_personal_idx on public.import_jobs (personal_id, created_at desc);
+alter table public.import_jobs enable row level security;
+
+drop policy if exists import_jobs_own_all on public.import_jobs;
+create policy import_jobs_own_all on public.import_jobs
+  for all using (personal_id = auth.uid()) with check (personal_id = auth.uid());
+
+-- Arquivos importados: bucket privado, caminho {personal_id}/{arquivo}
+insert into storage.buckets (id, name, public)
+values ('imports', 'imports', false)
+on conflict (id) do nothing;
+
+drop policy if exists imports_own_all on storage.objects;
+create policy imports_own_all on storage.objects
+  for all using (
+    bucket_id = 'imports' and (storage.foldername(name))[1] = auth.uid()::text
+  )
+  with check (
+    bucket_id = 'imports' and (storage.foldername(name))[1] = auth.uid()::text
+  );

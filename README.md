@@ -129,6 +129,23 @@ continuam no sino 🔔.
 - **Notificações:** sino nas duas áreas, push via PWA (no iPhone, só depois de
   "Adicionar à Tela de Início") e preferências em *Notificações*.
 
+## Fase 4 — IA para gerar e importar fichas
+
+### Configurar
+1. Rode de novo o `supabase/schema.sql` (cria `ai_usage`, `import_jobs` e o bucket `imports`).
+2. Crie uma chave em **console.anthropic.com → API Keys** e coloque `ANTHROPIC_API_KEY` no
+   `.env.local` e na Vercel (Production). Só no servidor; nunca com `NEXT_PUBLIC_`.
+
+### O que tem
+- **Gerar com IA** (perfil do aluno → Treinos): descreva o aluno, e a IA monta um rascunho
+  considerando anamnese, PAR-Q e a sua biblioteca. Dá para pedir ajustes antes de criar a ficha.
+- **Importar fichas** (Alunos → Importar fichas): fotos, PDFs, XLSX ou CSV (até 10 arquivos de
+  10 MB). A IA transcreve, você confere, escolhe o aluno (ou cria um novo) e salva.
+- Nada é gravado sem a sua confirmação. Limite de 30 usos de IA por personal a cada 24 h.
+  Os arquivos importados são apagados pelo cron após 7 dias.
+- Modelo: `claude-opus-5-5`, com saída estruturada (JSON validado) e fallback automático em
+  caso de recusa.
+
 ## Recuperação e alteração de senha
 
 - **Esqueci minha senha** (`/esqueci-senha`, link na tela de login): envia o e-mail de recuperação.
@@ -142,12 +159,13 @@ continuam no sino 🔔.
 ### Configurar no Supabase (Authentication)
 1. **URL Configuration → Redirect URLs:** adicione `http://localhost:3000/**` (e a porta que usar)
    e o domínio de produção, ex.: `https://app-eight-henna-76.vercel.app/**`.
-2. **Email Templates → Reset Password** (recomendado, funciona em qualquer aparelho): troque o link por
-   `{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=recovery&next=/redefinir-senha`
-   e confira se o **Site URL** é o domínio de produção. Sem essa troca, o link padrão também
-   funciona, mas só no mesmo navegador em que a recuperação foi pedida.
-3. O SMTP padrão do Supabase envia poucos e-mails por hora. Para produção, configure um SMTP
-   próprio em **Project Settings → Authentication → SMTP**.
+2. **Site URL:** o domínio de produção (os links dos e-mails usam esse endereço).
+3. **SMTP próprio** (Authentication → Emails → SMTP Settings): o SMTP padrão envia poucos
+   e-mails por hora e **não deixa editar os modelos**.
+4. **Email Templates → Reset Password** (depois do SMTP; funciona em qualquer aparelho): troque o link por
+   `{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=recovery&next=/redefinir-senha`.
+   Sem essa troca, o link padrão também funciona, mas só no mesmo navegador em que a
+   recuperação foi pedida.
 
 ## Próximos passos
 
