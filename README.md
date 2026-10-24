@@ -174,6 +174,31 @@ continuam no sino 🔔.
 
 Ver `docs/specs-trainerize.md` (itens fora do escopo de cada feature).
 
+## App iOS
+
+A pasta `ios/` é um projeto **Capacitor** (Swift Package Manager, sem CocoaPods). O app abre o
+site de produção (`server.url` em `capacitor.config.json`) num WebView em tela cheia, então
+mudanças no site já aparecem no app. `ios-shell/index.html` só aparece quando o app abre sem
+internet.
+
+- Bundle ID: `com.eduardoareas.treino` · iOS 15+ · iPhone só na vertical, tema escuro.
+- Precisa do **Xcode** completo (App Store), não só das Command Line Tools.
+
+Rodar no simulador ou no iPhone:
+
+```bash
+sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+npm run ios:sync
+npm run ios:open
+```
+
+No Xcode: **App → Signing & Capabilities → Team** com seu Apple ID, escolha o simulador ou o
+iPhone conectado e clique em ▶. Com Apple ID grátis, o app instalado no iPhone vale 7 dias.
+Publicar na App Store exige o Apple Developer Program (US$ 99/ano).
+
+Limites do WebView: o **push** do site não funciona dentro do app iOS (só no PWA instalado pelo
+Safari ou com push nativo via APNs). O login por link de e-mail abre no Safari.
+
 ## App Android (APK)
 
 A pasta `android/` é um projeto **TWA** (Trusted Web Activity) gerado com o

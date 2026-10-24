@@ -1,0 +1,15 @@
+{
+  "appId": "com.eduardoareas.treino",
+  "appName": "Treino",
+  "webDir": "ios-shell",
+  "backgroundColor": "#0a0b0d",
+  "server": {
+    "url": "https://app-eight-henna-76.vercel.app",
+    "errorPath": "index.html"
+  },
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#0a0b0d",
+    "scheme": "Treino"
+  }
+}
