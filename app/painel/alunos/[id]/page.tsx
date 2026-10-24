@@ -13,6 +13,7 @@ import type {
 import AlunoDetail from "@/components/AlunoDetail";
 import { buildHeatmap, computeAdherence } from "@/lib/adherence";
 import { addDays, todayISO } from "@/lib/dates";
+import { withoutJoin } from "@/lib/withoutJoin";
 
 export default async function AlunoPage({
   params,
@@ -21,44 +22,28 @@ export default async function AlunoPage({
 }) {
   const { supabase, user } = await requirePersonal();
 
-  const { data: student } = await supabase
-    .from("students")
-    .select("*")
-    .eq("id", params.id)
-    .eq("personal_id", user.id)
-    .single();
-
-  if (!student) notFound();
-
-  const { data: workouts } = await supabase
-    .from("workouts")
-    .select("*")
-    .eq("student_id", params.id)
-    .order("created_at", { ascending: false });
-
-  const { data: assessments } = await supabase
-    .from("assessments")
-    .select("*")
-    .eq("student_id", params.id)
-    .order("date");
-
-  const { data: anamnese } = await supabase
-    .from("anamneses")
-    .select("*")
-    .eq("student_id", params.id)
-    .maybeSingle();
-
-  const workoutList = (workouts ?? []) as Workout[];
-  const workoutIds = workoutList.map((w) => w.id);
   const since = `${addDays(todayISO(), -84)}T00:00:00Z`;
 
-  const [{ data: schedule }, { data: days }, { data: logs }, { data: sets }] = await Promise.all([
-    workoutIds.length
-      ? supabase.from("workout_schedule").select("*").in("workout_id", workoutIds)
-      : Promise.resolve({ data: [] }),
-    workoutIds.length
-      ? supabase.from("workout_days").select("*").in("workout_id", workoutIds)
-      : Promise.resolve({ data: [] }),
+  // Uma rodada só: agenda e dias filtram pelo aluno via join com workouts, sem
+  // esperar a lista de fichas. O RLS garante que só voltam dados deste personal.
+  const [
+    { data: student },
+    { data: workouts },
+    { data: assessments },
+    { data: anamnese },
+    { data: logs },
+    { data: sets },
+    { data: schedule },
+    { data: days },
+  ] = await Promise.all([
+    supabase.from("students").select("*").eq("id", params.id).eq("personal_id", user.id).maybeSingle(),
+    supabase
+      .from("workouts")
+      .select("*")
+      .eq("student_id", params.id)
+      .order("created_at", { ascending: false }),
+    supabase.from("assessments").select("*").eq("student_id", params.id).order("date"),
+    supabase.from("anamneses").select("*").eq("student_id", params.id).maybeSingle(),
     supabase
       .from("session_logs")
       .select("*")
@@ -71,9 +56,14 @@ export default async function AlunoPage({
       .eq("student_id", params.id)
       .order("performed_at", { ascending: true })
       .limit(5000),
+    supabase.from("workout_schedule").select("*, workouts!inner(student_id)").eq("workouts.student_id", params.id),
+    supabase.from("workout_days").select("*, workouts!inner(student_id)").eq("workouts.student_id", params.id),
   ]);
 
-  const scheduleList = (schedule ?? []) as ScheduleEntry[];
+  if (!student) notFound();
+
+  const workoutList = (workouts ?? []) as Workout[];
+  const scheduleList = withoutJoin(schedule, "workouts") as ScheduleEntry[];
   const logList = (logs ?? []) as SessionLog[];
   const adherence = computeAdherence(student as Student, workoutList, scheduleList, logList);
   const heatmap = buildHeatmap(workoutList, scheduleList, logList);
@@ -84,7 +74,7 @@ export default async function AlunoPage({
       heatmap={heatmap}
       logs={logList}
       sets={(sets ?? []) as SessionSet[]}
-      days={(days ?? []) as WorkoutDay[]}
+      days={withoutJoin(days, "workouts") as WorkoutDay[]}
       personalId={user.id}
       student={student as Student}
       initialWorkouts={(workouts ?? []) as Workout[]}

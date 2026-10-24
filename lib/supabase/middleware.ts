@@ -21,7 +21,7 @@ export async function updateSession(request: NextRequest) {
         getAll() {
           return request.cookies.getAll();
         },
-        setAll(cookiesToSet) {
+        setAll(cookiesToSet, headers) {
           cookiesToSet.forEach(({ name, value }) =>
             request.cookies.set(name, value),
           );
@@ -29,14 +29,20 @@ export async function updateSession(request: NextRequest) {
           cookiesToSet.forEach(({ name, value, options }) =>
             response.cookies.set(name, value, options),
           );
+          // Cabeçalhos anti-cache que o Supabase manda junto do cookie renovado
+          Object.entries(headers ?? {}).forEach(([key, value]) =>
+            response.headers.set(key, value),
+          );
         },
       },
     },
   );
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims valida o JWT localmente (chave assimétrica ES256, JWKS em cache)
+  // e renova o token quando está para expirar: sem ida ao servidor de Auth a
+  // cada navegação, como acontecia com getUser().
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims;
 
   const path = request.nextUrl.pathname;
   const isProtected = path.startsWith("/painel") || path.startsWith("/treino");

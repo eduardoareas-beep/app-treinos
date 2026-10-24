@@ -20,41 +20,26 @@ export default async function TreinoDayPage({
 }) {
   const { supabase, user } = await requireAluno();
 
-  const { data: dayData } = await supabase
-    .from("workout_days")
-    .select("*")
-    .eq("id", params.dayId)
-    .single();
+  // Rodada 1: dia (com a ficha embutida), exercícios e o cadastro do aluno
+  const [{ data: dayData }, { data: itemsData }, { data: studentData }] = await Promise.all([
+    supabase.from("workout_days").select("*, workouts!inner(*)").eq("id", params.dayId).maybeSingle(),
+    supabase
+      .from("workout_items")
+      .select("*")
+      .eq("day_id", params.dayId)
+      .order("order_index", { ascending: true }),
+    supabase.from("students").select("*").eq("user_id", user.id).limit(1).maybeSingle(),
+  ]);
 
-  const day = dayData as WorkoutDay | null;
-  if (!day) notFound();
-
-  const { data: itemsData } = await supabase
-    .from("workout_items")
-    .select("*")
-    .eq("day_id", day.id)
-    .order("order_index", { ascending: true });
+  if (!dayData) notFound();
+  const { workouts: workoutData, ...dayRow } = dayData as WorkoutDay & { workouts: Workout };
+  const day = dayRow as WorkoutDay;
+  const workout = workoutData;
+  const student = studentData as Student | null;
+  // A ficha precisa ser deste aluno (o RLS já filtra; isto evita abrir a de outro cadastro)
+  if (!student || workout.student_id !== student.id) notFound();
 
   const items = (itemsData as WorkoutItem[] | null) ?? [];
-
-  const { data: workoutData } = await supabase
-    .from("workouts")
-    .select("*")
-    .eq("id", day.workout_id)
-    .single();
-
-  const workout = workoutData as Workout | null;
-  if (!workout) notFound();
-
-  const { data: studentData } = await supabase
-    .from("students")
-    .select("*")
-    .eq("id", workout.student_id)
-    .eq("user_id", user.id)
-    .single();
-
-  const student = studentData as Student | null;
-  if (!student) notFound();
 
   const today = todayISO();
   const [{ data: scheduleData }, { data: logsData }, { data: setsData }] = await Promise.all([

@@ -151,28 +151,24 @@ export async function loadAdherence(supabase: SupabaseClient, personalId: string
   const today = todayISO();
   const since = `${addDays(today, -84)}T00:00:00Z`;
 
-  const [{ data: students }, { data: workouts }] = await Promise.all([
+  // Uma rodada só: agenda e treinos feitos filtram pelo personal via join,
+  // sem esperar as listas de alunos e fichas.
+  const [{ data: students }, { data: workouts }, { data: schedule }, { data: logs }] = await Promise.all([
     supabase.from("students").select("*").eq("personal_id", personalId),
     supabase.from("workouts").select("*").eq("personal_id", personalId),
+    supabase
+      .from("workout_schedule")
+      .select("*, workouts!inner(personal_id)")
+      .eq("workouts.personal_id", personalId),
+    supabase
+      .from("session_logs")
+      .select("student_id, day_id, completed_at, scheduled_date, students!inner(personal_id)")
+      .eq("students.personal_id", personalId)
+      .gte("completed_at", since)
+      .limit(20000),
   ]);
   const studentList = (students ?? []) as Student[];
   const workoutList = (workouts ?? []) as Workout[];
-  const ids = studentList.map((s) => s.id);
-  const workoutIds = workoutList.map((w) => w.id);
-
-  const [{ data: schedule }, { data: logs }] = await Promise.all([
-    workoutIds.length
-      ? supabase.from("workout_schedule").select("*").in("workout_id", workoutIds)
-      : Promise.resolve({ data: [] }),
-    ids.length
-      ? supabase
-          .from("session_logs")
-          .select("student_id, day_id, completed_at, scheduled_date")
-          .in("student_id", ids)
-          .gte("completed_at", since)
-          .limit(20000)
-      : Promise.resolve({ data: [] }),
-  ]);
 
   const scheduleList = (schedule ?? []) as ScheduleEntry[];
   const logList = (logs ?? []) as LogRow[];
