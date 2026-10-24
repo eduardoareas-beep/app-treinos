@@ -9,11 +9,18 @@ import type { ScheduleEntry, Student, Workout, WorkoutDay } from "@/lib/types";
 export default async function TreinoPage() {
   const { supabase, user } = await requireAluno();
 
-  const { data: students } = await supabase
-    .from("students")
-    .select("*")
-    .eq("user_id", user.id)
-    .limit(1);
+  const today = todayISO();
+  // Cadastro, fichas e treinos recentes juntos: fichas e logs filtram pelo
+  // aluno logado via join, sem esperar o id do cadastro.
+  const [{ data: students }, { data: workouts }, { data: logsData }] = await Promise.all([
+    supabase.from("students").select("*").eq("user_id", user.id).limit(1),
+    supabase.from("workouts").select("*, students!inner(user_id)").eq("students.user_id", user.id).eq("active", true),
+    supabase
+      .from("session_logs")
+      .select("day_id, completed_at, scheduled_date, students!inner(user_id)")
+      .eq("students.user_id", user.id)
+      .gte("completed_at", `${addDays(today, -14)}T00:00:00Z`),
+  ]);
 
   const student = (students?.[0] as Student | undefined) ?? null;
 
@@ -21,57 +28,36 @@ export default async function TreinoPage() {
     return <ClaimForm />;
   }
 
-  const today = todayISO();
-  const { data: workouts } = await supabase
-    .from("workouts")
-    .select("*")
-    .eq("student_id", student.id)
-    .eq("active", true);
+  const logs = (logsData ?? []) as LogLite[];
+  const streakCount = logs.filter((l) => toISODate(new Date(l.completed_at)) > addDays(today, -7)).length;
 
   // Fichas agendadas para o futuro só aparecem a partir da data de início.
   const workout = currentWorkout((workouts ?? []) as Workout[], today);
 
-  let days: WorkoutDay[] = [];
-  let itemCounts: Record<string, number> = {};
+  const days: WorkoutDay[] = [];
+  const itemCounts: Record<string, number> = {};
+  let schedule: ScheduleEntry[] = [];
 
   if (workout) {
-    const { data: daysData } = await supabase
-      .from("workout_days")
-      .select("*")
-      .eq("workout_id", workout.id)
-      .order("order_index", { ascending: true });
+    // Dias com a contagem de exercícios embutida e agenda numa mesma rodada
+    const [{ data: daysData }, { data: scheduleData }] = await Promise.all([
+      supabase
+        .from("workout_days")
+        .select("*, workout_items(count)")
+        .eq("workout_id", workout.id)
+        .order("order_index", { ascending: true }),
+      workout.schedule_mode === "weekly"
+        ? supabase.from("workout_schedule").select("*").eq("workout_id", workout.id)
+        : Promise.resolve({ data: [] }),
+    ]);
 
-    days = (daysData as WorkoutDay[] | null) ?? [];
-
-    if (days.length > 0) {
-      const { data: itemsData } = await supabase
-        .from("workout_items")
-        .select("day_id")
-        .in(
-          "day_id",
-          days.map((d) => d.id),
-        );
-
-      itemCounts = (itemsData ?? []).reduce<Record<string, number>>((acc, item) => {
-        acc[item.day_id] = (acc[item.day_id] ?? 0) + 1;
-        return acc;
-      }, {});
+    for (const { workout_items, ...day } of (daysData ?? []) as (WorkoutDay & { workout_items: { count: number }[] })[]) {
+      days.push(day);
+      itemCounts[day.id] = workout_items?.[0]?.count ?? 0;
     }
+    schedule = (scheduleData ?? []) as ScheduleEntry[];
   }
 
-  const { data: logsData } = await supabase
-    .from("session_logs")
-    .select("day_id, completed_at, scheduled_date")
-    .eq("student_id", student.id)
-    .gte("completed_at", `${addDays(today, -14)}T00:00:00Z`);
-  const logs = (logsData ?? []) as LogLite[];
-  const streakCount = logs.filter((l) => toISODate(new Date(l.completed_at)) > addDays(today, -7)).length;
-
-  let schedule: ScheduleEntry[] = [];
-  if (workout && workout.schedule_mode === "weekly") {
-    const { data } = await supabase.from("workout_schedule").select("*").eq("workout_id", workout.id);
-    schedule = (data ?? []) as ScheduleEntry[];
-  }
   const todayInfo = workout ? getToday(workout, schedule, days, logs, today) : null;
   const week = workout ? weekNumber(workout, today) : null;
 

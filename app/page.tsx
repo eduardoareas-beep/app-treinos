@@ -9,15 +9,15 @@ export default async function Home() {
 
   if (configured) {
     const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    // getClaims valida o JWT localmente, sem ida ao servidor de Auth
+    const { data } = await supabase.auth.getClaims();
+    const userId = data?.claims?.sub;
 
-    if (user) {
+    if (userId) {
       const { data: profile } = await supabase
         .from("profiles")
         .select("role")
-        .eq("id", user.id)
+        .eq("id", userId)
         .single();
       redirect(profile?.role === "aluno" ? "/treino" : "/painel");
     }

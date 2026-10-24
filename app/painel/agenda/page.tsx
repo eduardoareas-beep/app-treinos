@@ -5,16 +5,17 @@ import AgendaClient from "@/components/AgendaClient";
 export default async function AgendaPage() {
   const { supabase, user } = await requirePersonal();
 
-  const { data: appointments } = await supabase
-    .from("appointments")
-    .select("*")
-    .eq("personal_id", user.id)
-    .order("datetime", { ascending: true });
-
-  const { data: students } = await supabase
-    .from("students")
-    .select("id, full_name")
-    .eq("personal_id", user.id);
+  const [{ data: appointments }, { data: students }] = await Promise.all([
+    supabase
+      .from("appointments")
+      .select("*")
+      .eq("personal_id", user.id)
+      .order("datetime", { ascending: true }),
+    supabase
+      .from("students")
+      .select("id, full_name")
+      .eq("personal_id", user.id),
+  ]);
 
   return (
     <AgendaClient

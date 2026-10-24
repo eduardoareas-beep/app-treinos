@@ -6,7 +6,7 @@ import { loadAdherence, sortByAttention, STATUS_INFO, type AdherenceStatus } fro
 export default async function PainelPage() {
   const { supabase, profile, user } = await requirePersonal();
 
-  const [{ count: studentsCount }, { count: exercisesCount }, { count: workoutsCount }] =
+  const [{ count: studentsCount }, { count: exercisesCount }, { count: workoutsCount }, { students, adherence }] =
     await Promise.all([
       supabase
         .from("students")
@@ -20,9 +20,9 @@ export default async function PainelPage() {
         .from("workouts")
         .select("*", { count: "exact", head: true })
         .eq("personal_id", user.id),
+      loadAdherence(supabase, user.id),
     ]);
 
-  const { students, adherence } = await loadAdherence(supabase, user.id);
   const counts: Record<AdherenceStatus, number> = {
     em_dia: 0,
     atencao: 0,
