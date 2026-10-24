@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.eduardoareas.treino",
+      "sha256_cert_fingerprints": [
+        "93:21:68:59:EB:A9:0D:51:3A:AD:47:EB:11:6C:08:D9:62:47:A8:5D:74:BC:23:B9:20:E2:DE:BF:E5:95:BB:D5"
+      ]
+    }
+  }
+]
