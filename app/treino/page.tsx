@@ -4,22 +4,28 @@ import ClaimForm from "@/components/ClaimForm";
 import { ChevronRight, Flame, TrendUp } from "@/components/Icons";
 import { addDays, formatShort, todayISO, toISODate, WEEKDAYS_LONG, WEEKDAYS_SHORT, weekdayOf } from "@/lib/dates";
 import { currentWorkout, getToday, plannedDays, weekNumber, type LogLite } from "@/lib/schedule";
+import { DEFAULT_WEEKLY_TARGET } from "@/lib/adherence";
+import { weeklyStreak } from "@/lib/charts";
 import type { ScheduleEntry, Student, Workout, WorkoutDay } from "@/lib/types";
 
 export default async function TreinoPage() {
   const { supabase, user } = await requireAluno();
 
   const today = todayISO();
-  // Cadastro, fichas e treinos recentes juntos: fichas e logs filtram pelo
-  // aluno logado via join, sem esperar o id do cadastro.
-  const [{ data: students }, { data: workouts }, { data: logsData }] = await Promise.all([
+  // Cadastro, fichas, agenda e treinos dos últimos 6 meses (sequência de
+  // semanas na meta) juntos: tudo filtra pelo aluno logado via join.
+  const [{ data: students }, { data: workouts }, { data: logsData }, { data: allSchedule }] = await Promise.all([
     supabase.from("students").select("*").eq("user_id", user.id).limit(1),
     supabase.from("workouts").select("*, students!inner(user_id)").eq("students.user_id", user.id).eq("active", true),
     supabase
       .from("session_logs")
       .select("day_id, completed_at, scheduled_date, students!inner(user_id)")
       .eq("students.user_id", user.id)
-      .gte("completed_at", `${addDays(today, -14)}T00:00:00Z`),
+      .gte("completed_at", `${addDays(today, -182)}T00:00:00Z`),
+    supabase
+      .from("workout_schedule")
+      .select("*, workouts!inner(students!inner(user_id))")
+      .eq("workouts.students.user_id", user.id),
   ]);
 
   const student = (students?.[0] as Student | undefined) ?? null;
@@ -30,32 +36,34 @@ export default async function TreinoPage() {
 
   const logs = (logsData ?? []) as LogLite[];
   const streakCount = logs.filter((l) => toISODate(new Date(l.completed_at)) > addDays(today, -7)).length;
+  const scheduleAll = (allSchedule ?? []) as ScheduleEntry[];
+  const weeksOnTarget = weeklyStreak(
+    logs,
+    (workouts ?? []) as Workout[],
+    scheduleAll,
+    student.weekly_target ?? DEFAULT_WEEKLY_TARGET,
+    today,
+  ).current;
 
   // Fichas agendadas para o futuro só aparecem a partir da data de início.
   const workout = currentWorkout((workouts ?? []) as Workout[], today);
 
   const days: WorkoutDay[] = [];
   const itemCounts: Record<string, number> = {};
-  let schedule: ScheduleEntry[] = [];
+  const schedule = workout?.schedule_mode === "weekly" ? scheduleAll.filter((s) => s.workout_id === workout.id) : [];
 
   if (workout) {
-    // Dias com a contagem de exercícios embutida e agenda numa mesma rodada
-    const [{ data: daysData }, { data: scheduleData }] = await Promise.all([
-      supabase
-        .from("workout_days")
-        .select("*, workout_items(count)")
-        .eq("workout_id", workout.id)
-        .order("order_index", { ascending: true }),
-      workout.schedule_mode === "weekly"
-        ? supabase.from("workout_schedule").select("*").eq("workout_id", workout.id)
-        : Promise.resolve({ data: [] }),
-    ]);
+    // Dias com a contagem de exercícios embutida
+    const { data: daysData } = await supabase
+      .from("workout_days")
+      .select("*, workout_items(count)")
+      .eq("workout_id", workout.id)
+      .order("order_index", { ascending: true });
 
     for (const { workout_items, ...day } of (daysData ?? []) as (WorkoutDay & { workout_items: { count: number }[] })[]) {
       days.push(day);
       itemCounts[day.id] = workout_items?.[0]?.count ?? 0;
     }
-    schedule = (scheduleData ?? []) as ScheduleEntry[];
   }
 
   const todayInfo = workout ? getToday(workout, schedule, days, logs, today) : null;
@@ -172,7 +180,10 @@ export default async function TreinoPage() {
             {streakCount} treino{streakCount === 1 ? "" : "s"} concluído
             {streakCount === 1 ? "" : "s"}
           </p>
-          <p className="text-xs text-zinc-400">nos últimos 7 dias</p>
+          <p className="text-xs text-zinc-400">
+            nos últimos 7 dias
+            {weeksOnTarget > 0 && ` · ${weeksOnTarget} semana${weeksOnTarget === 1 ? "" : "s"} na meta`}
+          </p>
         </div>
         <Link href="/treino/progresso" className="btn-ghost ml-auto px-3 py-2 text-xs">
           <TrendUp width={14} height={14} />

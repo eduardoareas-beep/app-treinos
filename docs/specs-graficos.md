@@ -65,8 +65,9 @@ A semana atual entra como parcial (calculada em "hoje"), com rótulo "esta seman
 - Séries **feitas** (`session_sets.done = true`) do aluno nas **últimas 4 semanas** (28 dias).
 - Cada série é atribuída a um grupo muscular (`MUSCLE_GROUPS`), nesta ordem de prioridade:
   1. `exercises.muscle_group` do `exercise_id` da série;
-  2. `workout_items.muscle_group` de um item das fichas do aluno com o mesmo nome
-     (comparação por `normalizeName`, já usada em `lib/progress.ts`);
+  2. `workout_items.muscle_group` de um item das fichas do aluno, ou `exercises.muscle_group` de
+     um exercício da biblioteca, com o mesmo nome (comparação por `normalizeName`, já usada em
+     `lib/progress.ts`);
   3. "Outros".
 - "Cardio" e "Corpo inteiro" aparecem, mas ficam fora da comparação de pares abaixo.
 - Comparação com as **4 semanas anteriores** (dias 29–56), para mostrar a tendência.
@@ -126,7 +127,8 @@ Exemplo de alerta: "Peito 24 séries × Costas 9 séries: costas com menos da me
 
 ### Sequência (streak)
 Contada em **semanas**, não em dias, porque quem treina 3x por semana não tem dias seguidos:
-- **Semana cumprida:** número de treinos feitos na semana ≥ meta semanal do aluno
+- **Semana cumprida:** número de dias treinados na semana (dois treinos no mesmo dia contam
+  como um) ≥ meta semanal do aluno
   (`students.weekly_target`, padrão 3). Com ficha de dias fixos, a meta da semana é o número de
   treinos planejados naquela semana.
 - **Sequência atual:** semanas cumpridas seguidas até a semana passada; a semana atual soma se já
