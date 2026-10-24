@@ -1,13 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { createClient } from "@/lib/supabase/server";
 import {
   aiConfigured,
   aiErrorMessage,
   checkDailyLimit,
-  COMMON_PARAMS,
-  getAnthropic,
+  generateStructured,
   recordUsage,
 } from "@/lib/ai/client";
 import { GENERATE_SYSTEM } from "@/lib/ai/prompts";
@@ -61,7 +59,7 @@ function studentContext(student: Student, anamnese: Anamnese | null, assessment:
 
 export async function POST(request: NextRequest) {
   if (!aiConfigured()) {
-    return NextResponse.json({ error: "IA não configurada (falta ANTHROPIC_API_KEY)." }, { status: 503 });
+    return NextResponse.json({ error: "IA não configurada (falta GROQ_API_KEY)." }, { status: 503 });
   }
 
   const supabase = await createClient();
@@ -112,32 +110,15 @@ export async function POST(request: NextRequest) {
         }\nDevolva a ficha completa já com o ajuste.`
       : request_;
 
-    const response = await getAnthropic().beta.messages.parse({
-      ...COMMON_PARAMS,
-      betas: [...COMMON_PARAMS.betas],
-      max_tokens: 16000,
-      output_config: { effort: "medium", format: betaZodOutputFormat(GenerateOutputSchema) },
-      system: [
-        { type: "text", text: GENERATE_SYSTEM },
-        {
-          type: "text",
-          text: `Biblioteca de exercícios do personal (id | nome | grupo):\n${libraryForPrompt(lib)}`,
-          cache_control: { type: "ephemeral" },
-        },
-      ],
-      messages: [{ role: "user", content: userContent }],
-    });
+    const { data, usage } = await generateStructured(
+      GenerateOutputSchema,
+      "ficha_de_treino",
+      `${GENERATE_SYSTEM}\n\nBiblioteca de exercícios do personal (id | nome | grupo):\n${libraryForPrompt(lib)}`,
+      userContent,
+    );
+    await recordUsage(supabase, user.id, "generate_workout", usage);
 
-    await recordUsage(supabase, user.id, "generate_workout", response.usage);
-
-    if (response.stop_reason === "refusal") {
-      return NextResponse.json({ error: "A IA não pôde montar essa ficha. Reformule o pedido." }, { status: 422 });
-    }
-    if (response.stop_reason === "max_tokens" || !response.parsed_output) {
-      return NextResponse.json({ error: "A resposta da IA veio incompleta. Tente de novo." }, { status: 502 });
-    }
-
-    const workout = linkToLibrary(response.parsed_output.workout, lib);
+    const workout = linkToLibrary(data.workout, lib);
     return NextResponse.json({ workout });
   } catch (error) {
     console.error("generate-workout", error);

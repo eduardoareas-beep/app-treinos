@@ -1,6 +1,6 @@
 import { MUSCLE_GROUPS } from "@/lib/types";
 
-// Prompts estáveis (vão no início da requisição e são cacheados).
+// Prompts fixos de sistema (gerar e importar fichas).
 
 const FORMAT_RULES = `Regras de formato:
 - Escreva tudo em português do Brasil.
