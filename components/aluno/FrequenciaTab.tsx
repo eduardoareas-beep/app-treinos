@@ -170,6 +170,8 @@ export default function FrequenciaTab({
                   )
                 : null;
               const series = open === log.id ? buildSeries(sets.filter((s) => s.session_id === log.id)) : [];
+              // Resultados de blocos com timer (Tabata, AMRAP, corrida...)
+              const blocks = (log.detail ?? []).filter((d) => d.kind && d.kind !== "strength" && d.result);
               return (
                 <li key={log.id} className="py-2.5">
                   <button
@@ -185,7 +187,7 @@ export default function FrequenciaTab({
                         {day ? day.title || `Treino ${day.label}` : "Treino"}
                       </p>
                       <p className="text-xs text-zinc-400">
-                        {new Date(log.completed_at).toLocaleDateString("pt-BR")} · {done}/{total} séries
+                        {new Date(log.completed_at).toLocaleDateString("pt-BR")} · {done}/{total} {(log.detail ?? []).some((d) => d.kind && d.kind !== "strength") ? "etapas" : "séries"}
                         {minutes != null && minutes > 0 ? ` · ${minutes} min` : ""}
                         {log.scheduled_date == null && adherence.usesCalendar ? " · extra" : ""}
                       </p>
@@ -193,7 +195,12 @@ export default function FrequenciaTab({
                   </button>
                   {open === log.id && (
                     <div className="mt-2 space-y-1 pl-12 text-xs text-zinc-400">
-                      {series.length === 0 && <p>Sem séries registradas.</p>}
+                      {series.length === 0 && blocks.length === 0 && <p>Sem séries registradas.</p>}
+                      {blocks.map((b) => (
+                        <p key={b.item_id}>
+                          <span className="text-zinc-200">{b.name}:</span> {b.result}
+                        </p>
+                      ))}
                       {series.map((s) => (
                         <p key={s.key}>
                           <span className="text-zinc-200">{s.name}:</span> {formatSets(s.points[0].sets)}

@@ -174,10 +174,15 @@ export default async function TreinoPage() {
           </p>
           <p className="text-xs text-zinc-400">nos últimos 7 dias</p>
         </div>
-        <Link href="/treino/progresso" className="btn-ghost ml-auto px-3 py-2 text-xs">
-          <TrendUp width={14} height={14} />
-          Evolução
-        </Link>
+        <div className="ml-auto flex flex-col gap-1.5 sm:flex-row">
+          <Link href="/treino/progresso" className="btn-ghost px-3 py-2 text-xs">
+            <TrendUp width={14} height={14} />
+            Evolução
+          </Link>
+          <Link href="/treino/avaliacoes" className="btn-ghost px-3 py-2 text-xs">
+            Avaliações
+          </Link>
+        </div>
       </div>
 
       {workout && (

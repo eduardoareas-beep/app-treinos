@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { Student, Workout, WorkoutDay, WorkoutItem } from "@/lib/types";
 import { ChevronLeft, Print } from "@/components/Icons";
+import { KIND_LABEL, describeBlock, isBlock } from "@/lib/blocks";
 
 /**
  * FichaPrint — versão "folha de papel" da ficha de treino, pensada para
@@ -92,7 +93,18 @@ export default function FichaPrint({
                         </td>
                       </tr>
                     )}
-                    {dayItems.map((item) => (
+                    {dayItems.map((item) =>
+                      isBlock(item) ? (
+                        <tr key={item.id} className="border-b border-zinc-100">
+                          <td className="py-1.5 pr-2">
+                            {item.name} <span className="text-zinc-500">({KIND_LABEL[item.kind]})</span>
+                          </td>
+                          <td colSpan={4} className="py-1.5 pr-2">
+                            {describeBlock(item.kind, item.config ?? {})}
+                          </td>
+                          <td className="py-1.5 pr-2">{item.notes ?? "—"}</td>
+                        </tr>
+                      ) : (
                       <tr key={item.id} className="border-b border-zinc-100">
                         <td className="py-1.5 pr-2">{item.name}</td>
                         <td className="py-1.5 pr-2">{item.sets ?? "—"}</td>
@@ -103,7 +115,8 @@ export default function FichaPrint({
                         </td>
                         <td className="py-1.5 pr-2">{item.notes ?? "—"}</td>
                       </tr>
-                    ))}
+                      ),
+                    )}
                   </tbody>
                 </table>
               </div>

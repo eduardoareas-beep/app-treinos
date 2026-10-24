@@ -3,7 +3,8 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
-import type { Exercise, ScheduleEntry, Workout, WorkoutDay, WorkoutItem } from "@/lib/types";
+import type { BlockConfig, Exercise, ItemKind, ScheduleEntry, Workout, WorkoutDay, WorkoutItem } from "@/lib/types";
+import { BLOCK_KINDS, DEFAULT_CONFIG, KIND_LABEL, ZONES, describeBlock, isBlock } from "@/lib/blocks";
 import ScheduleEditor from "@/components/ScheduleEditor";
 import ExerciseThumb from "@/components/ExerciseThumb";
 import ExerciseDemo from "@/components/ExerciseDemo";
@@ -120,6 +121,13 @@ export default function FichaBuilder({
     if (error) alert(error.message);
   }
 
+  async function handleItemConfigChange(itemId: string, config: BlockConfig) {
+    setItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, config } : i)));
+
+    const { error } = await supabase.from("workout_items").update({ config }).eq("id", itemId);
+    if (error) alert(error.message);
+  }
+
   async function handleDeleteItem(itemId: string) {
     const { error } = await supabase.from("workout_items").delete().eq("id", itemId);
     if (error) {
@@ -197,6 +205,7 @@ export default function FichaBuilder({
               onDeleteDay={handleDeleteDay}
               onItemFieldBlur={handleItemFieldBlur}
               onItemRestBlur={handleItemRestBlur}
+              onItemConfigChange={handleItemConfigChange}
               onDeleteItem={handleDeleteItem}
               onItemAdded={handleItemAdded}
             />
@@ -234,9 +243,11 @@ function DayCard({
   onDeleteDay,
   onItemFieldBlur,
   onItemRestBlur,
+  onItemConfigChange,
   onDeleteItem,
   onItemAdded,
 }: {
+  onItemConfigChange: (itemId: string, config: BlockConfig) => void;
   day: WorkoutDay;
   items: WorkoutItem[];
   library: Exercise[];
@@ -249,15 +260,18 @@ function DayCard({
   onItemAdded: (item: WorkoutItem) => void;
 }) {
   const [newExerciseName, setNewExerciseName] = useState("");
+  const [newKind, setNewKind] = useState<ItemKind>("strength");
   const [addingItem, setAddingItem] = useState(false);
   const datalistId = `exercise-library-${day.id}`;
 
   async function handleAddExercise(e: FormEvent) {
     e.preventDefault();
-    const name = newExerciseName.trim();
+    const block = newKind !== "strength";
+    // Bloco com timer pode ficar sem nome: usa o do tipo (ex.: "Tabata")
+    const name = newExerciseName.trim() || (block ? KIND_LABEL[newKind] : "");
     if (!name) return;
 
-    const match = library.find((ex) => ex.name.trim() === name);
+    const match = block ? undefined : library.find((ex) => ex.name.trim() === name);
 
     setAddingItem(true);
     const { data, error } = await supabase
@@ -270,8 +284,10 @@ function DayCard({
         image_url: match?.image_url ?? null,
         image2_url: match?.image2_url ?? null,
         media_url: match?.media_url ?? null,
-        sets: "3",
-        reps: "12",
+        sets: block ? null : "3",
+        reps: block ? null : "12",
+        kind: newKind,
+        config: DEFAULT_CONFIG[newKind],
         order_index: items.length,
       })
       .select()
@@ -318,6 +334,7 @@ function DayCard({
             item={item}
             onFieldBlur={onItemFieldBlur}
             onRestBlur={onItemRestBlur}
+            onConfigChange={onItemConfigChange}
             onDelete={onDeleteItem}
           />
         ))}
@@ -328,14 +345,27 @@ function DayCard({
 
       <form
         onSubmit={handleAddExercise}
-        className="mt-4 flex gap-2 border-t border-ink-700 pt-4"
+        className="mt-4 flex flex-wrap gap-2 border-t border-ink-700 pt-4"
       >
+        <select
+          aria-label="Tipo"
+          value={newKind}
+          onChange={(e) => setNewKind(e.target.value as ItemKind)}
+          className="input w-auto"
+        >
+          <option value="strength">{KIND_LABEL.strength}</option>
+          {BLOCK_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {KIND_LABEL[k]}
+            </option>
+          ))}
+        </select>
         <input
-          list={datalistId}
+          list={newKind === "strength" ? datalistId : undefined}
           value={newExerciseName}
           onChange={(e) => setNewExerciseName(e.target.value)}
-          placeholder="Nome do exercício"
-          className="input flex-1"
+          placeholder={newKind === "strength" ? "Nome do exercício" : `Nome do bloco (opcional, ex.: ${KIND_LABEL[newKind]} de pernas)`}
+          className="input min-w-0 flex-1"
         />
         <datalist id={datalistId}>
           {library.map((ex) => (
@@ -355,13 +385,18 @@ function ItemRow({
   item,
   onFieldBlur,
   onRestBlur,
+  onConfigChange,
   onDelete,
 }: {
   item: WorkoutItem;
   onFieldBlur: (itemId: string, field: ItemTextField, value: string) => void;
   onRestBlur: (itemId: string, value: string) => void;
+  onConfigChange: (itemId: string, config: BlockConfig) => void;
   onDelete: (itemId: string) => void;
 }) {
+  if (isBlock(item)) {
+    return <BlockRow item={item} onFieldBlur={onFieldBlur} onConfigChange={onConfigChange} onDelete={onDelete} />;
+  }
   return (
     <div className="rounded-xl border border-ink-700 bg-ink-850 p-3">
       <div className="flex items-start gap-3">
@@ -437,6 +472,139 @@ function ItemRow({
           onBlur={(e) => onFieldBlur(item.id, "notes", e.target.value)}
           placeholder="Opcional"
           className="input"
+        />
+      </div>
+    </div>
+  );
+}
+
+// Campos numéricos de cada tipo de bloco
+const BLOCK_FIELDS: Partial<Record<ItemKind, { key: keyof BlockConfig; label: string }[]>> = {
+  tabata: [
+    { key: "rounds", label: "Rounds" },
+    { key: "work_s", label: "Trabalho (s)" },
+    { key: "rest_s", label: "Descanso (s)" },
+  ],
+  amrap: [{ key: "minutes", label: "Duração (min)" }],
+  emom: [
+    { key: "minutes", label: "Duração (min)" },
+    { key: "interval_s", label: "A cada (s)" },
+  ],
+  fortime: [{ key: "minutes", label: "Limite (min)" }],
+};
+
+const RUN_FIELDS: Record<"continuo" | "intervalado", { key: keyof BlockConfig; label: string }[]> = {
+  continuo: [{ key: "minutes", label: "Duração (min)" }],
+  intervalado: [
+    { key: "warmup_min", label: "Aquecimento (min)" },
+    { key: "reps", label: "Tiros" },
+    { key: "distance_m", label: "Distância (m)" },
+    { key: "work_s", label: "ou tempo (s)" },
+    { key: "rest_s", label: "Descanso (s)" },
+    { key: "cooldown_min", label: "Desaquecimento (min)" },
+  ],
+};
+
+function BlockRow({
+  item,
+  onFieldBlur,
+  onConfigChange,
+  onDelete,
+}: {
+  item: WorkoutItem;
+  onFieldBlur: (itemId: string, field: ItemTextField, value: string) => void;
+  onConfigChange: (itemId: string, config: BlockConfig) => void;
+  onDelete: (itemId: string) => void;
+}) {
+  const config = item.config ?? {};
+  const runMode = config.run_mode ?? "intervalado";
+  const fields = item.kind === "run" ? RUN_FIELDS[runMode] : BLOCK_FIELDS[item.kind] ?? [];
+
+  function setNumber(key: keyof BlockConfig, value: string) {
+    const n = value.trim() === "" ? undefined : Math.max(0, Math.round(Number(value)));
+    const next = { ...config, [key]: Number.isFinite(n) ? n : undefined };
+    // Tiro é por distância OU por tempo
+    if (key === "distance_m" && n) delete next.work_s;
+    if (key === "work_s" && n && item.kind === "run") delete next.distance_m;
+    onConfigChange(item.id, next);
+  }
+
+  return (
+    <div className="rounded-xl border border-ink-700 bg-ink-850 p-3">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="truncate font-medium text-zinc-100">{item.name}</p>
+            <span className="chip">{KIND_LABEL[item.kind]}</span>
+          </div>
+          <p className="mt-1 text-xs text-zinc-400">{describeBlock(item.kind, config)}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => onDelete(item.id)}
+          aria-label="Excluir bloco"
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-zinc-400
+                     hover:bg-ink-800 hover:text-red-400"
+        >
+          <Trash width={16} height={16} />
+        </button>
+      </div>
+
+      {item.kind === "run" && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {(["intervalado", "continuo"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() =>
+                onConfigChange(item.id, m === "continuo" ? { run_mode: "continuo", minutes: 30, zone: 2 } : { ...DEFAULT_CONFIG.run })
+              }
+              className={runMode === m ? "btn-primary px-3 py-1.5 text-xs" : "btn-ghost px-3 py-1.5 text-xs"}
+            >
+              {m === "intervalado" ? "Intervalado (tiros)" : "Contínuo"}
+            </button>
+          ))}
+          <select
+            aria-label="Zona"
+            className="input w-auto py-1.5 text-xs"
+            value={config.zone ?? ""}
+            onChange={(e) =>
+              onConfigChange(item.id, { ...config, zone: e.target.value ? (Number(e.target.value) as 1) : undefined })
+            }
+          >
+            <option value="">Sem zona</option>
+            {([1, 2, 3, 4, 5] as const).map((z) => (
+              <option key={z} value={z}>
+                {ZONES[z].label} — {ZONES[z].desc}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {fields.map((f) => (
+          <div key={`${item.id}-${runMode}-${f.key}-${config[f.key] ?? ""}`}>
+            <label className="label">{f.label}</label>
+            <input
+              type="number"
+              min={0}
+              defaultValue={(config[f.key] as number | undefined) ?? ""}
+              onBlur={(e) => setNumber(f.key, e.target.value)}
+              className="input"
+            />
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-2">
+        <label className="label">Movimentos / observação</label>
+        <textarea
+          defaultValue={item.notes ?? ""}
+          onBlur={(e) => onFieldBlur(item.id, "notes", e.target.value)}
+          placeholder="Ex.: 10 burpees, 15 kettlebell swings, 20 abdominais"
+          rows={2}
+          className="input resize-none"
         />
       </div>
     </div>

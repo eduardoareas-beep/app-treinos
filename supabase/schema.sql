@@ -1048,3 +1048,54 @@ create policy imports_own_all on storage.objects
   with check (
     bucket_id = 'imports' and (storage.foldername(name))[1] = auth.uid()::text
   );
+
+-- =====================================================================
+--  FASE 5 — avaliação completa (protocolos, bioimpedância, VO2, postura)
+--           e treinos além de musculação (Tabata, AMRAP, EMOM, For Time, corrida)
+-- =====================================================================
+
+-- ---------- Avaliações ----------
+alter table public.assessments add column if not exists protocol text;
+alter table public.assessments add column if not exists fold_calf numeric;
+-- Bioimpedância (valores digitados da balança)
+alter table public.assessments add column if not exists bio_fat_pct numeric;
+alter table public.assessments add column if not exists bio_muscle_kg numeric;
+alter table public.assessments add column if not exists bio_water_pct numeric;
+alter table public.assessments add column if not exists bio_visceral numeric;
+alter table public.assessments add column if not exists bio_bmr int;
+alter table public.assessments add column if not exists bio_metabolic_age int;
+-- VO2máx (ml/kg/min); método 'cooper' guarda a distância percorrida em 12 min
+alter table public.assessments add column if not exists vo2max numeric;
+alter table public.assessments add column if not exists vo2_method text;
+alter table public.assessments add column if not exists cooper_distance_m numeric;
+-- Avaliação postural: {"desvio": "leve" | "moderado" | "acentuado"}
+alter table public.assessments add column if not exists posture jsonb not null default '{}';
+alter table public.assessments add column if not exists posture_notes text;
+
+do $$ begin
+  alter table public.assessments add constraint assessments_protocol_check
+    check (protocol is null or protocol in ('pollock7', 'pollock3', 'guedes', 'petroski'));
+exception when duplicate_object then null; end $$;
+do $$ begin
+  alter table public.assessments add constraint assessments_vo2_method_check
+    check (vo2_method is null or vo2_method in ('cooper', 'manual'));
+exception when duplicate_object then null; end $$;
+
+-- Avaliações antigas com as 7 dobras preenchidas usaram Pollock 7
+update public.assessments set protocol = 'pollock7'
+ where protocol is null and fold_chest is not null and fold_midaxillary is not null
+   and fold_triceps is not null and fold_subscapular is not null and fold_abdominal is not null
+   and fold_suprailiac is not null and fold_thigh is not null;
+
+-- O aluno lê (só leitura) as avaliações do próprio cadastro
+drop policy if exists assessments_aluno_select on public.assessments;
+create policy assessments_aluno_select on public.assessments
+  for select using (student_id in (select public.my_student_ids()));
+
+-- ---------- Tipos de bloco na ficha ----------
+alter table public.workout_items add column if not exists kind text not null default 'strength';
+alter table public.workout_items add column if not exists config jsonb not null default '{}';
+do $$ begin
+  alter table public.workout_items add constraint workout_items_kind_check
+    check (kind in ('strength', 'tabata', 'amrap', 'emom', 'fortime', 'run'));
+exception when duplicate_object then null; end $$;
