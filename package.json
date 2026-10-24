@@ -11,13 +11,14 @@
     "ios:open": "cap open ios"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.2.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.118.0",
     "exceljs": "^4.4.0",
+    "groq-sdk": "^1.6.0",
     "next": "14.2.35",
     "react": "^18",
     "react-dom": "^18",
+    "unpdf": "^1.9.1",
     "web-push": "^3.6.7",
     "zod": "^4.6.7"
   },

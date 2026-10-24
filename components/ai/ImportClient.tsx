@@ -229,7 +229,7 @@ export default function ImportClient({
       >
         <p className="font-semibold">Arraste os arquivos aqui</p>
         <p className="text-xs text-zinc-500">
-          JPG, PNG, PDF, XLSX ou CSV · até {MAX_IMPORT_FILES} arquivos de 10 MB · os arquivos são apagados em 7 dias
+          JPG, PNG, WEBP, PDF (com texto), XLSX ou CSV · até {MAX_IMPORT_FILES} arquivos de 10 MB · os arquivos são apagados em 7 dias
         </p>
         <input
           ref={inputRef}

@@ -1,9 +1,10 @@
 import { MUSCLE_GROUPS } from "@/lib/types";
 
-// Prompts estáveis (vão no início da requisição e são cacheados).
+// Prompts fixos de sistema (gerar e importar fichas).
 
 const FORMAT_RULES = `Regras de formato:
-- Escreva tudo em português do Brasil.
+- Escreva tudo em português do Brasil, inclusive os nomes dos exercícios (ex.: "Elevação pélvica", não "Hip Thrust").
+- Responda só com o JSON no formato pedido, com os campos da ficha no nível de cima.
 - muscle_group deve ser exatamente um destes: ${MUSCLE_GROUPS.join(", ")}.
 - Dias com label "A", "B", "C"… na ordem em que serão feitos.
 - Quando um exercício existir na biblioteca do personal (lista "id | nome | grupo"), use o id em exercise_id e o nome exatamente como na biblioteca. Se não houver equivalente, use exercise_id null e um nome comum no Brasil.
