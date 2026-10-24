@@ -10,7 +10,7 @@ import {
 } from "@/lib/ai/client";
 import { GENERATE_SYSTEM } from "@/lib/ai/prompts";
 import { libraryForPrompt, linkToLibrary } from "@/lib/ai/library";
-import { DraftWorkoutSchema, GenerateOutputSchema } from "@/lib/ai/workoutSchema";
+import { DraftWorkoutSchema } from "@/lib/ai/workoutSchema";
 import { ageFromBirthDate } from "@/lib/bodyfat";
 import { PARQ_QUESTIONS, type Anamnese, type Assessment, type Exercise, type Student } from "@/lib/types";
 
@@ -111,14 +111,14 @@ export async function POST(request: NextRequest) {
       : request_;
 
     const { data, usage } = await generateStructured(
-      GenerateOutputSchema,
+      DraftWorkoutSchema,
       "ficha_de_treino",
       `${GENERATE_SYSTEM}\n\nBiblioteca de exercícios do personal (id | nome | grupo):\n${libraryForPrompt(lib)}`,
       userContent,
     );
     await recordUsage(supabase, user.id, "generate_workout", usage);
 
-    const workout = linkToLibrary(data.workout, lib);
+    const workout = linkToLibrary(data, lib);
     return NextResponse.json({ workout });
   } catch (error) {
     console.error("generate-workout", error);

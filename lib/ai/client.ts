@@ -55,20 +55,31 @@ export async function generateStructured<T extends z.ZodType>(
   system: string,
   user: string,
 ): Promise<{ data: z.infer<T>; usage: AiUsage }> {
-  const response = await getGroq().chat.completions.create({
-    model: AI_MODEL,
-    messages: [
-      { role: "system", content: system },
-      { role: "user", content: user },
-    ],
-    response_format: {
-      type: "json_schema",
-      json_schema: { name, strict: true, schema: strictJsonSchema(schema) },
-    },
-    reasoning_effort: "medium",
-    include_reasoning: false,
-    max_completion_tokens: MAX_OUTPUT_TOKENS,
-  });
+  const request = () =>
+    getGroq().chat.completions.create({
+      model: AI_MODEL,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: user },
+      ],
+      response_format: {
+        type: "json_schema",
+        json_schema: { name, strict: true, schema: strictJsonSchema(schema) },
+      },
+      reasoning_effort: "medium",
+      include_reasoning: false,
+      max_completion_tokens: MAX_OUTPUT_TOKENS,
+    });
+
+  // Na prática a Groq às vezes devolve JSON fora do schema e recusa a própria
+  // resposta (json_validate_failed); uma segunda tentativa costuma resolver.
+  let response;
+  try {
+    response = await request();
+  } catch (error) {
+    if (!(error instanceof Groq.BadRequestError) || !String(error.message).includes("json_validate_failed")) throw error;
+    response = await request();
+  }
 
   const usage = toUsage(response.usage);
   const choice = response.choices[0];
