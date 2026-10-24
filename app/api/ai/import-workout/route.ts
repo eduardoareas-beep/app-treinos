@@ -1,16 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import ExcelJS from "exceljs";
-import type Anthropic from "@anthropic-ai/sdk";
-import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { extractText, getDocumentProxy } from "unpdf";
 import { createClient } from "@/lib/supabase/server";
 import {
   aiConfigured,
   aiErrorMessage,
+  addUsage,
   checkDailyLimit,
-  COMMON_PARAMS,
-  getAnthropic,
+  generateStructured,
   recordUsage,
+  transcribeImage,
+  type AiUsage,
 } from "@/lib/ai/client";
 import { MAX_IMPORT_BYTES } from "@/lib/ai/limits";
 import { IMPORT_SYSTEM } from "@/lib/ai/prompts";
@@ -20,15 +21,15 @@ import type { Exercise } from "@/lib/types";
 
 export const maxDuration = 300;
 
-const IMAGE_TYPES: Record<string, "image/jpeg" | "image/png" | "image/webp" | "image/gif"> = {
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  png: "image/png",
-  webp: "image/webp",
-  gif: "image/gif",
-};
+const IMAGE_EXTS = ["jpg", "jpeg", "png", "webp"];
 
-type Block = Anthropic.Beta.BetaContentBlockParam;
+// O que vai para a IA: texto pronto (planilha, CSV, PDF com texto) ou uma foto
+// que o modelo de visão transcreve antes.
+type Source = { kind: "text"; text: string } | { kind: "image" };
+
+const VISION_PROMPT = `Transcreva fielmente todo o conteúdo desta imagem de ficha de treino, sem resumir nem corrigir.
+Mantenha a estrutura: títulos (Treino A, B…), nomes dos exercícios, séries x repetições, cargas, descanso e observações, uma linha por exercício.
+Marque com [?] o que estiver ilegível. Se a imagem não tiver uma ficha de treino, descreva em uma frase o que ela mostra.`;
 
 // Planilhas: o modelo não lê Excel, então cada aba vira uma tabela de texto.
 async function spreadsheetToText(buffer: ArrayBuffer): Promise<string> {
@@ -47,34 +48,45 @@ async function spreadsheetToText(buffer: ArrayBuffer): Promise<string> {
   return parts.join("\n\n");
 }
 
-async function fileToBlocks(name: string, buffer: ArrayBuffer): Promise<Block[] | string> {
-  const ext = name.split(".").pop()?.toLowerCase() ?? "";
-  const b64 = () => Buffer.from(buffer).toString("base64");
+async function pdfToText(buffer: ArrayBuffer): Promise<string> {
+  const pdf = await getDocumentProxy(new Uint8Array(buffer));
+  const { text } = await extractText(pdf, { mergePages: false });
+  return text
+    .map((page, i) => `### Página ${i + 1}\n${page.trim()}`)
+    .filter((page) => page.split("\n")[1])
+    .join("\n\n");
+}
 
-  if (IMAGE_TYPES[ext]) {
-    return [{ type: "image", source: { type: "base64", media_type: IMAGE_TYPES[ext], data: b64() } }];
-  }
+async function fileToSource(name: string, buffer: ArrayBuffer): Promise<Source | string> {
+  const ext = name.split(".").pop()?.toLowerCase() ?? "";
+
+  if (IMAGE_EXTS.includes(ext)) return { kind: "image" };
   if (ext === "pdf") {
-    return [{ type: "document", source: { type: "base64", media_type: "application/pdf", data: b64() } }];
+    const text = await pdfToText(buffer);
+    // PDF escaneado não tem texto extraível
+    if (text.replace(/### Página \d+/g, "").trim().length < 20) {
+      return "Este PDF é uma imagem escaneada. Envie as páginas como foto (JPG ou PNG).";
+    }
+    return { kind: "text", text: `PDF "${name}":\n\n${text}` };
   }
   if (ext === "xlsx") {
     const text = await spreadsheetToText(buffer);
-    return text ? [{ type: "text", text: `Planilha "${name}":\n\n${text}` }] : "A planilha está vazia.";
+    return text ? { kind: "text", text: `Planilha "${name}":\n\n${text}` } : "A planilha está vazia.";
   }
   if (ext === "csv" || ext === "txt") {
     const text = new TextDecoder("utf-8").decode(buffer).trim();
-    return text ? [{ type: "text", text: `Arquivo "${name}":\n\n${text}` }] : "O arquivo está vazio.";
+    return text ? { kind: "text", text: `Arquivo "${name}":\n\n${text}` } : "O arquivo está vazio.";
   }
   if (ext === "heic" || ext === "heif") return "Foto HEIC não suportada. Envie como JPG (no iPhone: Ajustes → Câmera → Formatos → Mais compatível).";
   if (ext === "xls") return "Planilha .xls antiga não suportada. Salve como .xlsx e envie de novo.";
-  return "Formato não suportado. Envie JPG, PNG, PDF, XLSX ou CSV.";
+  return "Formato não suportado. Envie JPG, PNG, WEBP, PDF, XLSX ou CSV.";
 }
 
 const BodySchema = z.object({ jobId: z.string().uuid() });
 
 export async function POST(request: NextRequest) {
   if (!aiConfigured()) {
-    return NextResponse.json({ error: "IA não configurada (falta ANTHROPIC_API_KEY)." }, { status: 503 });
+    return NextResponse.json({ error: "IA não configurada (falta GROQ_API_KEY)." }, { status: 503 });
   }
 
   const supabase = await createClient();
@@ -105,13 +117,13 @@ export async function POST(request: NextRequest) {
   if (dlError || !file) return fail("Não foi possível ler o arquivo enviado.", 500);
   if (file.size > MAX_IMPORT_BYTES) return fail("Arquivo acima de 10 MB.");
 
-  let blocks: Block[] | string;
+  let source: Source | string;
   try {
-    blocks = await fileToBlocks(job.file_name, await file.arrayBuffer());
+    source = await fileToSource(job.file_name, await file.arrayBuffer());
   } catch {
     return fail("Não foi possível abrir o arquivo. Ele pode estar corrompido.");
   }
-  if (typeof blocks === "string") return fail(blocks);
+  if (typeof source === "string") return fail(source);
 
   const { data: library } = await supabase
     .from("exercises")
@@ -122,35 +134,32 @@ export async function POST(request: NextRequest) {
   try {
     await checkDailyLimit(supabase, user.id);
 
-    const response = await getAnthropic().beta.messages.parse({
-      ...COMMON_PARAMS,
-      betas: [...COMMON_PARAMS.betas],
-      max_tokens: 16000,
-      output_config: { effort: "medium", format: betaZodOutputFormat(ImportOutputSchema) },
-      system: [
-        { type: "text", text: IMPORT_SYSTEM },
-        {
-          type: "text",
-          text: `Biblioteca de exercícios do personal (id | nome | grupo):\n${libraryForPrompt(lib)}`,
-          cache_control: { type: "ephemeral" },
-        },
-      ],
-      messages: [
-        {
-          role: "user",
-          content: [...blocks, { type: "text", text: `Transcreva a(s) ficha(s) do arquivo "${job.file_name}".` }],
-        },
-      ],
-    });
-
-    await recordUsage(supabase, user.id, "import_workout", response.usage);
-
-    if (response.stop_reason === "refusal") return fail("A IA não pôde ler este arquivo.");
-    if (response.stop_reason === "max_tokens" || !response.parsed_output) {
-      return fail("O arquivo é grande demais para ler de uma vez. Divida em arquivos menores.");
+    let usage: AiUsage = { input_tokens: 0, output_tokens: 0 };
+    let content: string;
+    if (source.kind === "image") {
+      // Link temporário: a foto vai direto do Storage para a IA, sem base64
+      const { data: signed } = await supabase.storage.from("imports").createSignedUrl(job.file_path, 600);
+      if (!signed) return fail("Não foi possível ler o arquivo enviado.", 500);
+      const transcript = await transcribeImage(signed.signedUrl, VISION_PROMPT);
+      usage = transcript.usage;
+      if (!transcript.text) {
+        await recordUsage(supabase, user.id, "import_workout", usage);
+        return fail("A IA não conseguiu ler esta foto. Tente uma foto mais nítida.");
+      }
+      content = `Transcrição da foto "${job.file_name}":\n\n${transcript.text}`;
+    } else {
+      content = source.text;
     }
 
-    const out = response.parsed_output;
+    const result = await generateStructured(
+      ImportOutputSchema,
+      "fichas_importadas",
+      `${IMPORT_SYSTEM}\n\nBiblioteca de exercícios do personal (id | nome | grupo):\n${libraryForPrompt(lib)}`,
+      `${content}\n\nTranscreva a(s) ficha(s) do arquivo "${job.file_name}".`,
+    );
+    await recordUsage(supabase, user.id, "import_workout", addUsage(usage, result.usage));
+
+    const out = result.data;
     if (!out.found || out.workouts.length === 0) {
       return fail(out.message || "Não encontramos uma ficha de treino neste arquivo.");
     }

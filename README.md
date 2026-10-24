@@ -133,8 +133,9 @@ continuam no sino 🔔.
 
 ### Configurar
 1. Rode de novo o `supabase/schema.sql` (cria `ai_usage`, `import_jobs` e o bucket `imports`).
-2. Crie uma chave em **console.anthropic.com → API Keys** e coloque `ANTHROPIC_API_KEY` no
+2. Crie uma chave em **console.groq.com → API Keys** e coloque `GROQ_API_KEY` no
    `.env.local` e na Vercel (Production). Só no servidor; nunca com `NEXT_PUBLIC_`.
+   Opcional: `GROQ_MODEL` e `GROQ_VISION_MODEL` trocam os modelos padrão.
 
 ### O que tem
 - **Gerar com IA** (perfil do aluno → Treinos): descreva o aluno, e a IA monta um rascunho
@@ -143,8 +144,10 @@ continuam no sino 🔔.
   10 MB). A IA transcreve, você confere, escolhe o aluno (ou cria um novo) e salva.
 - Nada é gravado sem a sua confirmação. Limite de 30 usos de IA por personal a cada 24 h.
   Os arquivos importados são apagados pelo cron após 7 dias.
-- Modelo: `claude-opus-5-5`, com saída estruturada (JSON validado) e fallback automático em
-  caso de recusa.
+- Provedor: **Groq**. As fichas são montadas pelo `openai/gpt-oss-120b`, com saída estruturada
+  estrita (o JSON sempre segue o schema e ainda é validado com Zod). Fotos passam antes pelo
+  modelo de visão `qwen/qwen3.8-27b`, que só transcreve o texto. PDFs têm o texto extraído no
+  servidor; PDF escaneado (só imagem) precisa ser enviado como foto.
 
 ## Recuperação e alteração de senha
 

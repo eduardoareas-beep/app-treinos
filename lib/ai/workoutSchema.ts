@@ -42,8 +42,6 @@ export const DraftWorkoutSchema = z.object({
   days: z.array(DraftDaySchema),
 });
 
-export const GenerateOutputSchema = z.object({ workout: DraftWorkoutSchema });
-
 export const ImportOutputSchema = z.object({
   found: z.boolean().describe("false se o arquivo não contém uma ficha de treino"),
   message: z.string().nullable().describe("Explicação curta quando found = false"),
