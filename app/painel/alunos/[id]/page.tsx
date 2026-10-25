@@ -35,6 +35,8 @@ export default async function AlunoPage({
     { data: sets },
     { data: schedule },
     { data: days },
+    { data: library },
+    { data: itemGroups },
   ] = await Promise.all([
     supabase.from("students").select("*").eq("id", params.id).eq("personal_id", user.id).maybeSingle(),
     supabase
@@ -58,6 +60,12 @@ export default async function AlunoPage({
       .limit(5000),
     supabase.from("workout_schedule").select("*, workouts!inner(student_id)").eq("workouts.student_id", params.id),
     supabase.from("workout_days").select("*, workouts!inner(student_id)").eq("workouts.student_id", params.id),
+    // Grupo muscular das séries (gráfico de equilíbrio): biblioteca + itens das fichas do aluno
+    supabase.from("exercises").select("id, name, muscle_group").eq("personal_id", user.id),
+    supabase
+      .from("workout_items")
+      .select("name, muscle_group, workout_days!inner(workouts!inner(student_id))")
+      .eq("workout_days.workouts.student_id", params.id),
   ]);
 
   if (!student) notFound();
@@ -76,6 +84,10 @@ export default async function AlunoPage({
       sets={(sets ?? []) as SessionSet[]}
       days={withoutJoin(days, "workouts") as WorkoutDay[]}
       personalId={user.id}
+      muscleGroups={{
+        library: library ?? [],
+        items: (itemGroups ?? []).map((i) => ({ name: i.name, muscle_group: i.muscle_group })),
+      }}
       student={student as Student}
       initialWorkouts={(workouts ?? []) as Workout[]}
       initialAssessments={(assessments ?? []) as Assessment[]}

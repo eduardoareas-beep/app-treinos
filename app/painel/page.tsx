@@ -2,11 +2,13 @@ import Link from "next/link";
 import { requirePersonal } from "@/lib/auth";
 import { Users, List, Dumbbell, Plus, Chat } from "@/components/Icons";
 import { loadAdherence, sortByAttention, STATUS_INFO, type AdherenceStatus } from "@/lib/adherence";
+import { weeklyPortfolio } from "@/lib/charts";
+import WeeklyAdherenceChart from "@/components/charts/WeeklyAdherenceChart";
 
 export default async function PainelPage() {
   const { supabase, profile, user } = await requirePersonal();
 
-  const [{ count: studentsCount }, { count: exercisesCount }, { count: workoutsCount }, { students, adherence }] =
+  const [{ count: studentsCount }, { count: exercisesCount }, { count: workoutsCount }, { students, adherence, workouts, schedule, logs }] =
     await Promise.all([
       supabase
         .from("students")
@@ -37,6 +39,8 @@ export default async function PainelPage() {
     .sort(sortByAttention)
     .slice(0, 8);
   const nameOf = new Map(students.map((s) => [s.id, s.full_name]));
+  const portfolio = weeklyPortfolio(students, workouts, schedule, logs);
+  const eligibleNow = portfolio[portfolio.length - 1]?.total ?? 0;
 
   const firstName = (profile?.full_name ?? "").trim().split(" ")[0] || "Personal";
 
@@ -80,6 +84,20 @@ export default async function PainelPage() {
             <p className="text-xs text-zinc-400">{STATUS_INFO[st].label}</p>
           </Link>
         ))}
+      </div>
+
+      <div className="card mt-4 p-5">
+        <p className="font-semibold">Adesão por semana</p>
+        <p className="text-xs text-zinc-500">Últimas 12 semanas · alunos vinculados com ficha ativa</p>
+        {eligibleNow < 2 ? (
+          <p className="mt-3 text-sm text-zinc-400">
+            O gráfico aparece quando você tiver alunos com ficha ativa.
+          </p>
+        ) : (
+          <div className="mt-3">
+            <WeeklyAdherenceChart weeks={portfolio} />
+          </div>
+        )}
       </div>
 
       <div className="card mt-4 p-5">

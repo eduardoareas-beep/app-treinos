@@ -14,6 +14,8 @@ import type {
 import { Copy, Check, ChevronLeft, Chat } from "@/components/Icons";
 import FrequenciaTab from "@/components/aluno/FrequenciaTab";
 import ProgressoView from "@/components/ProgressoView";
+import MuscleBalanceChart from "@/components/charts/MuscleBalanceChart";
+import type { GroupSource } from "@/lib/charts";
 import type { Adherence, DayState } from "@/lib/adherence";
 import TreinosTab from "@/components/aluno/TreinosTab";
 import AvaliacoesTab from "@/components/aluno/AvaliacoesTab";
@@ -23,6 +25,7 @@ type Tab = "treinos" | "frequencia" | "evolucao" | "avaliacoes" | "anamnese";
 
 export default function AlunoDetail({
   personalId,
+  muscleGroups,
   student,
   initialWorkouts,
   initialAssessments,
@@ -39,6 +42,7 @@ export default function AlunoDetail({
   sets: SessionSet[];
   days: WorkoutDay[];
   personalId: string;
+  muscleGroups: GroupSource;
   student: Student;
   initialWorkouts: Workout[];
   initialAssessments: Assessment[];
@@ -167,7 +171,12 @@ export default function AlunoDetail({
             days={days}
           />
         )}
-        {tab === "evolucao" && <ProgressoView sets={sets} />}
+        {tab === "evolucao" && (
+          <div className="space-y-4">
+            <MuscleBalanceChart sets={sets} groups={muscleGroups} forPersonal />
+            <ProgressoView sets={sets} />
+          </div>
+        )}
         {tab === "avaliacoes" && (
           <AvaliacoesTab
             studentId={student.id}
