@@ -1375,3 +1375,16 @@ begin
   return v_count;
 end;
 $$;
+
+-- =====================================================================
+--  TROCA DE EXERCÍCIO PELO ALUNO (docs/specs-troca-exercicio.md)
+-- =====================================================================
+-- Sugestões da IA contam por aluno (15/24 h) e não entram na cota do personal.
+-- A rota grava com a chave de serviço; o aluno não tem acesso direto à tabela.
+alter table public.ai_usage add column if not exists student_id uuid
+  references public.students (id) on delete cascade;
+alter table public.ai_usage drop constraint if exists ai_usage_feature_check;
+alter table public.ai_usage add constraint ai_usage_feature_check
+  check (feature in ('generate_workout', 'import_workout', 'substitute_exercise'));
+create index if not exists ai_usage_student_idx on public.ai_usage (student_id, created_at desc)
+  where student_id is not null;

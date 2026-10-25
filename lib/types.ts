@@ -126,6 +126,11 @@ export type SessionDetailItem = {
   // Sugestão de carga: o que foi sugerido e a maior carga feita (kg)
   suggested_kg?: number | null;
   done_kg?: number | null;
+  // Troca feita pelo aluno neste treino (docs/specs-troca-exercicio.md): name é o
+  // exercício feito; swapped_from, o que estava na ficha.
+  swapped_from?: string | null;
+  swap_reason?: "ocupado" | "sem_equipamento" | "desconforto" | null;
+  swap_source?: "ia" | "lista" | null;
 };
 
 export type SessionLog = {

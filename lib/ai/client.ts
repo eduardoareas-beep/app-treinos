@@ -54,6 +54,8 @@ export async function generateStructured<T extends z.ZodType>(
   name: string,
   system: string,
   user: string,
+  effort: "low" | "medium" | "high" = "medium",
+  maxTokens = MAX_OUTPUT_TOKENS,
 ): Promise<{ data: z.infer<T>; usage: AiUsage }> {
   const request = () =>
     getGroq().chat.completions.create({
@@ -66,9 +68,9 @@ export async function generateStructured<T extends z.ZodType>(
         type: "json_schema",
         json_schema: { name, strict: true, schema: strictJsonSchema(schema) },
       },
-      reasoning_effort: "medium",
+      reasoning_effort: effort,
       include_reasoning: false,
-      max_completion_tokens: MAX_OUTPUT_TOKENS,
+      max_completion_tokens: maxTokens,
     });
 
   // Na prática a Groq às vezes devolve JSON fora do schema e recusa a própria
@@ -121,6 +123,7 @@ export async function checkDailyLimit(supabase: SupabaseClient, personalId: stri
     .from("ai_usage")
     .select("id", { count: "exact", head: true })
     .eq("personal_id", personalId)
+    .in("feature", ["generate_workout", "import_workout"]) // trocas do aluno têm cota própria
     .gte("created_at", since);
   if ((count ?? 0) >= DAILY_LIMIT) {
     throw new AiLimitError(`Limite de ${DAILY_LIMIT} usos de IA nas últimas 24 h atingido.`);
