@@ -1414,3 +1414,133 @@ alter table public.ai_usage add constraint ai_usage_feature_check
   check (feature in ('generate_workout', 'import_workout', 'substitute_exercise'));
 create index if not exists ai_usage_student_idx on public.ai_usage (student_id, created_at desc)
   where student_id is not null;
+
+-- =====================================================================
+--  COBRANÇA E INADIMPLÊNCIA (docs/specs-proximas-features.md, seção 1)
+--  Parte 1: mensalidade recorrente manual, régua e política de atraso.
+-- =====================================================================
+create table if not exists public.subscriptions (
+  id                       uuid primary key default gen_random_uuid(),
+  personal_id              uuid not null references public.profiles (id) on delete cascade,
+  student_id               uuid not null references public.students (id) on delete cascade,
+  description              text not null default 'Mensalidade',
+  amount                   numeric(10,2) not null check (amount > 0),
+  due_day                  smallint not null check (due_day between 1 and 28),
+  billing_type             text not null default 'UNDEFINED'
+                           check (billing_type in ('UNDEFINED', 'PIX', 'CREDIT_CARD')),
+  status                   text not null default 'active' check (status in ('active', 'canceled')),
+  provider_subscription_id text unique,
+  created_at               timestamptz not null default now()
+);
+alter table public.subscriptions add column if not exists provider text not null default 'manual';
+alter table public.subscriptions add column if not exists cycle text not null default 'MONTHLY';
+alter table public.subscriptions add column if not exists start_date date not null default current_date;
+do $$ begin
+  alter table public.subscriptions add constraint subscriptions_provider_check
+    check (provider in ('manual', 'asaas'));
+exception when duplicate_object then null; end $$;
+do $$ begin
+  alter table public.subscriptions add constraint subscriptions_cycle_check
+    check (cycle in ('MONTHLY', 'QUARTERLY', 'SEMIANNUALLY'));
+exception when duplicate_object then null; end $$;
+create index if not exists subscriptions_personal_idx on public.subscriptions (personal_id);
+create index if not exists subscriptions_student_idx on public.subscriptions (student_id);
+
+alter table public.payments add column if not exists subscription_id uuid
+  references public.subscriptions (id) on delete set null;
+alter table public.payments add column if not exists provider text not null default 'manual';
+alter table public.payments add column if not exists provider_payment_id text;
+alter table public.payments add column if not exists invoice_url text;
+alter table public.payments add column if not exists status text not null default 'pending';
+alter table public.payments add column if not exists net_amount numeric(10,2);
+do $$ begin
+  alter table public.payments add constraint payments_provider_check
+    check (provider in ('manual', 'asaas'));
+exception when duplicate_object then null; end $$;
+do $$ begin
+  alter table public.payments add constraint payments_status_check
+    check (status in ('pending', 'confirmed', 'received', 'overdue', 'refunded', 'canceled'));
+exception when duplicate_object then null; end $$;
+-- Cobranças já pagas antes desta migração passam a constar como recebidas.
+update public.payments set status = 'received' where paid and status = 'pending';
+create unique index if not exists payments_provider_payment_uidx
+  on public.payments (provider_payment_id) where provider_payment_id is not null;
+-- Idempotência do cron: uma cobrança por assinatura e vencimento.
+create unique index if not exists payments_subscription_due_uidx
+  on public.payments (subscription_id, due_date);
+create index if not exists payments_student_idx on public.payments (student_id, due_date);
+
+create table if not exists public.billing_settings (
+  personal_id       uuid primary key references public.profiles (id) on delete cascade,
+  policy            text not null default 'avisar' check (policy in ('avisar', 'bloquear')),
+  block_after_days  smallint not null default 7 check (block_after_days between 3 and 30),
+  reminders         jsonb not null default
+    '{"d_minus_3":true,"d0":true,"d_plus_1":true,"d_plus_3":true,"d_plus_7":true}',
+  reminder_texts    jsonb not null default '{}',
+  pix_key_manual    text
+);
+alter table public.students add column if not exists billing_waived_until date; -- cortesia
+alter table public.notification_prefs add column if not exists billing boolean not null default true;
+
+alter table public.subscriptions    enable row level security;
+alter table public.billing_settings enable row level security;
+
+drop policy if exists subscriptions_personal_all on public.subscriptions;
+create policy subscriptions_personal_all on public.subscriptions
+  for all using (personal_id = auth.uid()) with check (personal_id = auth.uid());
+drop policy if exists subscriptions_aluno_select on public.subscriptions;
+create policy subscriptions_aluno_select on public.subscriptions
+  for select using (student_id in (select public.my_student_ids()));
+
+-- Política de atraso: só o personal dono. O aluno usa my_billing_info().
+drop policy if exists billing_settings_personal_all on public.billing_settings;
+create policy billing_settings_personal_all on public.billing_settings
+  for all using (personal_id = auth.uid()) with check (personal_id = auth.uid());
+
+-- O aluno enxerga só as próprias cobranças (e recibos).
+drop policy if exists payments_aluno_select on public.payments;
+create policy payments_aluno_select on public.payments
+  for select using (student_id in (select public.my_student_ids()));
+
+-- ok / atrasado / bloqueado. Espelha billingStatus() em lib/billing.ts.
+create or replace function public.my_billing_status()
+returns text
+language sql stable security definer set search_path = public
+as $$
+  with me as (
+    select s.id, s.personal_id, s.billing_waived_until
+      from public.students s where s.user_id = auth.uid() limit 1
+  ),
+  t as (select (now() at time zone 'America/Sao_Paulo')::date as d),
+  late as (
+    select min(p.due_date) as due
+      from public.payments p, me, t
+     where p.student_id = me.id and not p.paid
+       and p.status not in ('canceled', 'refunded') and p.due_date < t.d
+  )
+  select case
+    when late.due is null then 'ok'
+    when coalesce(bs.policy, 'avisar') <> 'bloquear' then 'atrasado'
+    when me.billing_waived_until is not null and me.billing_waived_until >= t.d then 'atrasado'
+    when (t.d - late.due) > coalesce(bs.block_after_days, 7) then 'bloqueado'
+    else 'atrasado'
+  end
+  from me left join public.billing_settings bs on bs.personal_id = me.personal_id, late, t;
+$$;
+
+-- Dados mínimos para o aluno pagar: nome do personal e chave Pix manual.
+create or replace function public.my_billing_info()
+returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select jsonb_build_object(
+    'status', public.my_billing_status(),
+    'personal_name', coalesce(pr.full_name, 'Seu personal'),
+    'pix_key_manual', bs.pix_key_manual
+  )
+  from public.students s
+  left join public.profiles pr on pr.id = s.personal_id
+  left join public.billing_settings bs on bs.personal_id = s.personal_id
+  where s.user_id = auth.uid()
+  limit 1;
+$$;
