@@ -1402,7 +1402,7 @@ as $$
      and (last_seen_at is null or last_seen_at < now() - interval '1 hour');
 $$;
 
-=======
+-- =====================================================================
 --  TROCA DE EXERCÍCIO PELO ALUNO (docs/specs-troca-exercicio.md)
 -- =====================================================================
 -- Sugestões da IA contam por aluno (15/24 h) e não entram na cota do personal.
