@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { requirePersonal } from "@/lib/auth";
 import { Users, List, Dumbbell, Plus, Chat } from "@/components/Icons";
-import { loadAdherence, sortByAttention, STATUS_INFO, type AdherenceStatus } from "@/lib/adherence";
+import { sortByAttention, STATUS_INFO, type AdherenceStatus } from "@/lib/adherence";
+import { loadChurn } from "@/lib/churn";
 import { weeklyPortfolio } from "@/lib/charts";
 import WeeklyAdherenceChart from "@/components/charts/WeeklyAdherenceChart";
 
 export default async function PainelPage() {
   const { supabase, profile, user } = await requirePersonal();
 
-  const [{ count: studentsCount }, { count: exercisesCount }, { count: workoutsCount }, { students, adherence, workouts, schedule, logs }] =
+  const [{ count: studentsCount }, { count: exercisesCount }, { count: workoutsCount }, { students, adherence, workouts, schedule, logs, risk }] =
     await Promise.all([
       supabase
         .from("students")
@@ -22,7 +23,7 @@ export default async function PainelPage() {
         .from("workouts")
         .select("*", { count: "exact", head: true })
         .eq("personal_id", user.id),
-      loadAdherence(supabase, user.id),
+      loadChurn(supabase, user.id),
     ]);
 
   const counts: Record<AdherenceStatus, number> = {
@@ -39,6 +40,9 @@ export default async function PainelPage() {
     .sort(sortByAttention)
     .slice(0, 8);
   const nameOf = new Map(students.map((s) => [s.id, s.full_name]));
+  const atRisk = Array.from(risk.values())
+    .filter((r) => r.level === "alto")
+    .sort((a, b) => b.score - a.score);
   const portfolio = weeklyPortfolio(students, workouts, schedule, logs);
   const eligibleNow = portfolio[portfolio.length - 1]?.total ?? 0;
 
@@ -59,7 +63,47 @@ export default async function PainelPage() {
         Aqui está um resumo da sua operação.
       </p>
 
-      <div className="mt-6 grid grid-cols-3 gap-3">
+      <div className={`card mt-6 p-5 ${atRisk.length > 0 ? "border-red-900/60" : ""}`}>
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="font-semibold">
+            {atRisk.length === 0
+              ? "Nenhum aluno em risco alto"
+              : `${atRisk.length} aluno${atRisk.length === 1 ? "" : "s"} em risco esta semana`}
+          </p>
+          {atRisk.length > 0 && (
+            <Link href="/painel/alunos?risco=alto" className="shrink-0 text-xs text-brand-300 hover:underline">
+              Ver todos
+            </Link>
+          )}
+        </div>
+        <p className="text-xs text-zinc-500">
+          Frequência, esforço, mensalidade e uso do app · score de 0 a 100
+        </p>
+        {atRisk.length > 0 && (
+          <ul className="mt-3 divide-y divide-ink-700">
+            {atRisk.slice(0, 5).map((r) => (
+              <li key={r.student_id} className="flex items-center gap-3 py-2.5">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-red-500/15 text-xs font-bold text-red-300">
+                  {r.score}
+                </span>
+                <Link href={`/painel/alunos/${r.student_id}`} className="min-w-0 flex-1 hover:text-brand-300">
+                  <p className="truncate text-sm font-semibold">{nameOf.get(r.student_id)}</p>
+                  <p className="truncate text-xs text-zinc-400">{r.reasons.slice(0, 2).join(" · ")}</p>
+                </Link>
+                <Link
+                  href={`/painel/mensagens?aluno=${r.student_id}`}
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700 text-zinc-400 hover:bg-ink-800 hover:text-brand-300"
+                  aria-label="Mandar mensagem"
+                >
+                  <Chat width={16} height={16} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="mt-4 grid grid-cols-3 gap-3">
         {stats.map(({ label, value, Icon }) => (
           <div key={label} className="card p-4">
             <Icon width={20} height={20} className="text-brand-300" />

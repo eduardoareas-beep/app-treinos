@@ -199,6 +199,11 @@ export default function FrequenciaTab({
                         {new Date(log.completed_at).toLocaleDateString("pt-BR")} · {done}/{total} {(log.detail ?? []).some((d) => d.kind && d.kind !== "strength") ? "etapas" : "séries"}
                         {minutes != null && minutes > 0 ? ` · ${minutes} min` : ""}
                         {log.scheduled_date == null && adherence.usesCalendar ? " · extra" : ""}
+                        {log.rpe != null && (
+                          <span className={log.rpe >= 9 ? "text-red-400" : log.rpe >= 7 ? "text-orange-300" : ""}>
+                            {` · esforço ${log.rpe}/10`}
+                          </span>
+                        )}
                       </p>
                     </div>
                   </button>

@@ -22,6 +22,7 @@ export type QueuedSession = {
   queued_at: string;
   attempts: number;
   error: string | null; // preenchido depois de 5 falhas do servidor
+  rpe?: number; // nota de esforço dada na tela final, enviada junto com o treino
 };
 
 // Endereço do service worker: sem cache em desenvolvimento (ver public/sw.js)
@@ -100,6 +101,7 @@ export function flushQueue(supabase: SupabaseClient): Promise<number> {
         const { error } = await supabase.rpc("finish_session", item.args);
         if (!error) {
           await tx("readwrite", (s) => s.delete(item.client_id));
+          if (item.rpe != null) await sendRating(supabase, item.client_id, item.rpe);
           sent++;
           continue;
         }
@@ -109,6 +111,7 @@ export function flushQueue(supabase: SupabaseClient): Promise<number> {
           s.put({ ...item, attempts, error: attempts >= MAX_ATTEMPTS ? error.message : null }),
         );
       }
+      await flushPendingRatings(supabase);
     } finally {
       flushing = null;
       notify();
@@ -123,6 +126,66 @@ export async function retryFailed(supabase: SupabaseClient) {
     if (item.error) await tx("readwrite", (s) => s.put({ ...item, attempts: 0, error: null }));
   }
   return flushQueue(supabase);
+}
+
+// ---- Esforço percebido (RPE) da tela final ----
+// O treino pode estar na fila (sem internet) ou já no servidor. A nota segue o
+// mesmo caminho: vai junto na fila, grava direto, ou fica pendente no aparelho.
+
+const RATINGS_KEY = "treino-pending-rpe";
+
+function readPendingRatings(): Record<string, number> {
+  try {
+    return JSON.parse(localStorage.getItem(RATINGS_KEY) ?? "{}") as Record<string, number>;
+  } catch {
+    return {};
+  }
+}
+
+function writePendingRatings(map: Record<string, number>) {
+  try {
+    if (Object.keys(map).length === 0) localStorage.removeItem(RATINGS_KEY);
+    else localStorage.setItem(RATINGS_KEY, JSON.stringify(map));
+  } catch {
+    // Sem armazenamento local: a nota se perde, o treino não.
+  }
+}
+
+async function sendRating(supabase: SupabaseClient, clientId: string, rpe: number) {
+  const { error } = await supabase.from("session_logs").update({ rpe }).eq("client_id", clientId);
+  const pending = readPendingRatings();
+  if (error && isNetworkError(error)) pending[clientId] = rpe;
+  else delete pending[clientId]; // erro do servidor não se resolve reenviando
+  writePendingRatings(pending);
+  return !error;
+}
+
+async function flushPendingRatings(supabase: SupabaseClient) {
+  for (const [clientId, rpe] of Object.entries(readPendingRatings())) {
+    const ok = await sendRating(supabase, clientId, rpe);
+    if (!ok && !navigator.onLine) break;
+  }
+}
+
+// Devolve "queued" quando a nota foi junto com o treino na fila do aparelho.
+export async function rateSession(
+  supabase: SupabaseClient,
+  clientId: string,
+  rpe: number,
+): Promise<"saved" | "queued" | "pending" | "error"> {
+  if (typeof indexedDB !== "undefined") {
+    const queued = await tx("readonly", (s) => s.get(clientId) as IDBRequest<QueuedSession | undefined>);
+    if (queued) {
+      await tx("readwrite", (s) => s.put({ ...queued, rpe }));
+      return "queued";
+    }
+  }
+  if (!navigator.onLine) {
+    writePendingRatings({ ...readPendingRatings(), [clientId]: rpe });
+    return "pending";
+  }
+  if (await sendRating(supabase, clientId, rpe)) return "saved";
+  return clientId in readPendingRatings() ? "pending" : "error";
 }
 
 // ---- Rascunho do treino em andamento (por dia da ficha) ----

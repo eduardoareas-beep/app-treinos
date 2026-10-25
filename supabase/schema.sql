@@ -1375,3 +1375,30 @@ begin
   return v_count;
 end;
 $$;
+
+-- =====================================================================
+--  RISCO DE CHURN: esforço percebido e último acesso (docs/specs-churn-rpe.md)
+-- =====================================================================
+-- Nota de esforço (Borg CR10) que o aluno dá no fim do treino. O aluno já
+-- pode atualizar os próprios registros pela policy logs_aluno_all.
+alter table public.session_logs add column if not exists rpe smallint;
+do $$ begin
+  alter table public.session_logs add constraint session_logs_rpe_check
+    check (rpe between 1 and 10);
+exception when duplicate_object then null; end $$;
+
+alter table public.students add column if not exists last_seen_at timestamptz;
+
+-- O aluno só tem select em students; esta função grava o último acesso dele,
+-- no máximo uma vez por hora.
+create or replace function public.touch_last_seen()
+returns void
+language sql
+security definer set search_path = public
+as $$
+  update public.students
+     set last_seen_at = now()
+   where user_id = auth.uid()
+     and (last_seen_at is null or last_seen_at < now() - interval '1 hour');
+$$;
+
