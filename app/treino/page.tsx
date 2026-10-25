@@ -116,7 +116,7 @@ export default async function TreinoPage() {
             Hoje{todayInfo.done ? " · concluído ✓" : ""}
           </p>
           <div className="mt-2 flex items-center gap-3.5">
-            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-brand-300 text-lg font-bold text-ink-950">
+            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-brand-300 text-lg font-bold text-on-brand">
               {todayInfo.day.label}
             </span>
             <div className="min-w-0 flex-1">
@@ -158,7 +158,7 @@ export default async function TreinoPage() {
               <span
                 className={`mx-auto grid h-8 w-8 place-items-center rounded-full text-xs font-bold ${
                   d.state === "done"
-                    ? "bg-brand-300 text-ink-950"
+                    ? "bg-brand-300 text-on-brand"
                     : d.state === "missed"
                       ? "bg-red-500/20 text-red-300"
                       : d.state === "planned"
@@ -216,7 +216,7 @@ export default async function TreinoPage() {
                 href={`/treino/${day.id}`}
                 className="card flex items-center gap-3.5 p-4 transition-colors hover:bg-ink-850"
               >
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-300 text-sm font-bold text-ink-950">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-300 text-sm font-bold text-on-brand">
                   {day.label}
                 </span>
                 <div className="flex-1">

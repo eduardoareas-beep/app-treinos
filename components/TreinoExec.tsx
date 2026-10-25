@@ -431,7 +431,7 @@ export default function TreinoExec({
         </div>
       )}
       <div className="mb-6 flex items-center gap-3.5">
-        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-brand-300 text-lg font-bold text-ink-950">
+        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-brand-300 text-lg font-bold text-on-brand">
           {day.label}
         </span>
         <div className="min-w-0 flex-1">
@@ -630,7 +630,7 @@ export default function TreinoExec({
                         aria-pressed={row.done}
                         className={`grid h-11 w-11 place-items-center rounded-full transition-colors ${
                           row.done
-                            ? "bg-brand-300 text-ink-950"
+                            ? "bg-brand-300 text-on-brand"
                             : "border-2 border-brand-300/70 text-brand-300/70 hover:bg-brand-300/10"
                         }`}
                       >
@@ -772,7 +772,7 @@ function FinishScreen({
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-ink-950 px-6 py-10">
       <div className="mx-auto max-w-sm text-center">
-        <div className="mx-auto mb-4 grid h-20 w-20 place-items-center rounded-full bg-brand-300 text-ink-950">
+        <div className="mx-auto mb-4 grid h-20 w-20 place-items-center rounded-full bg-brand-300 text-on-brand">
           <Check width={40} height={40} strokeWidth={3} />
         </div>
         <p className="text-lg font-bold">Treino concluído!</p>
@@ -886,7 +886,7 @@ function RpePicker({ clientId }: { clientId: string }) {
               aria-label={`${n} de 10, ${rpeHint(n)}`}
               onClick={() => choose(n)}
               className={`h-11 rounded-lg border text-sm font-bold ${
-                active ? `${tone} border-transparent text-ink-950` : "border-ink-700 text-zinc-300 hover:bg-ink-800"
+                active ? `${tone} border-transparent text-on-brand` : "border-ink-700 text-zinc-300 hover:bg-ink-800"
               }`}
             >
               {n}

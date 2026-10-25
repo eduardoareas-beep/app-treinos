@@ -152,7 +152,7 @@ export default function AnamneseTab({
                 onClick={() => setParqAnswer(i, true)}
                 className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                   parq[i]
-                    ? "bg-amber-500 text-ink-950"
+                    ? "bg-amber-500 text-on-brand"
                     : "border border-ink-700 bg-ink-850 text-zinc-400 hover:bg-ink-800"
                 }`}
               >
@@ -163,7 +163,7 @@ export default function AnamneseTab({
                 onClick={() => setParqAnswer(i, false)}
                 className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                   !parq[i]
-                    ? "bg-brand-300 text-ink-950"
+                    ? "bg-brand-300 text-on-brand"
                     : "border border-ink-700 bg-ink-850 text-zinc-400 hover:bg-ink-800"
                 }`}
               >

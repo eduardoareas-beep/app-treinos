@@ -181,7 +181,7 @@ export const Swap = (p: P) => (
 export function Logo({ className = "" }: { className?: string }) {
   return (
     <span className={`inline-flex items-center gap-2 font-bold ${className}`}>
-      <span className="grid h-8 w-8 place-items-center rounded-xl bg-brand-300 text-ink-950">
+      <span className="grid h-8 w-8 place-items-center rounded-xl bg-brand-300 text-on-brand">
         <Dumbbell width={18} height={18} strokeWidth={2.4} />
       </span>
       <span className="tracking-tight">
@@ -190,3 +190,16 @@ export function Logo({ className = "" }: { className?: string }) {
     </span>
   );
 }
+
+export const Sun = (p: P) => (
+  <svg {...base(p)}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+  </svg>
+);
+
+export const Moon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+  </svg>
+);

@@ -42,7 +42,7 @@ export default function FichaPrint({
         </button>
       </div>
 
-      <div className="mx-auto mt-4 max-w-3xl rounded-2xl bg-white p-8 text-zinc-900 shadow-lg">
+      <div data-tema="papel" className="mx-auto mt-4 max-w-3xl rounded-2xl bg-white p-8 text-zinc-900 shadow-lg">
         <div className="flex items-center justify-between border-b border-zinc-200 pb-4">
           <div>
             <p className="text-lg font-bold tracking-tight">

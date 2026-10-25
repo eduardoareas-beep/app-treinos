@@ -7,7 +7,7 @@ import { STATUS_INFO } from "@/lib/adherence";
 
 // Mesmas cores do STATUS_INFO, em hex para o SVG.
 const FILL: Record<PortfolioStatus, string> = {
-  em_dia: "#c3f53c",
+  em_dia: "var(--chart-brand)",
   atencao: "#fcd34d",
   em_risco: "#fb923c",
   sumido: "#ef4444",
@@ -60,11 +60,11 @@ export default function WeeklyAdherenceChart({ weeks }: { weeks: PortfolioWeek[]
           const gy = PAD_T + t * plotH;
           return (
             <g key={t}>
-              <line x1={PAD_L} y1={gy} x2={W - PAD_R} y2={gy} stroke="#262b33" strokeWidth={1} />
-              <text x={PAD_L - 4} y={gy + 3} fill="#6b7280" fontSize={8} textAnchor="end">
+              <line x1={PAD_L} y1={gy} x2={W - PAD_R} y2={gy} className="stroke-ink-700" strokeWidth={1} />
+              <text x={PAD_L - 4} y={gy + 3} className="fill-zinc-500" fontSize={8} textAnchor="end">
                 {Math.round(maxTotal * (1 - t))}
               </text>
-              <text x={W - PAD_R + 4} y={gy + 3} fill="#6b7280" fontSize={8}>
+              <text x={W - PAD_R + 4} y={gy + 3} className="fill-zinc-500" fontSize={8}>
                 {Math.round(100 * (1 - t))}%
               </text>
             </g>
@@ -78,7 +78,7 @@ export default function WeeklyAdherenceChart({ weeks }: { weeks: PortfolioWeek[]
               {/* área de toque da semana inteira */}
               <rect x={PAD_L + slot * i} y={PAD_T} width={slot} height={plotH} fill="transparent" />
               {i === selected && (
-                <rect x={PAD_L + slot * i + 1} y={PAD_T} width={slot - 2} height={plotH} fill="#ffffff" opacity={0.04} rx={3} />
+                <rect x={PAD_L + slot * i + 1} y={PAD_T} width={slot - 2} height={plotH} className="fill-zinc-100" opacity={0.06} rx={3} />
               )}
               {PORTFOLIO_STATUSES.map((st) => {
                 const n = w.counts[st];
@@ -93,14 +93,14 @@ export default function WeeklyAdherenceChart({ weeks }: { weeks: PortfolioWeek[]
                     y={y1}
                     width={barW}
                     height={Math.max(0, y0 - y1 - 1)}
-                    fill={FILL[st]}
+                    style={{ fill: FILL[st] }}
                     opacity={w.partial ? 0.55 : 0.85}
                     rx={2}
                   />
                 );
               })}
               {(i % 2 === weeks.length % 2 || i === weeks.length - 1) && (
-                <text x={xMid(i)} y={H - 6} fill="#6b7280" fontSize={7.5} textAnchor="middle">
+                <text x={xMid(i)} y={H - 6} className="fill-zinc-500" fontSize={7.5} textAnchor="middle">
                   {w.partial ? "agora" : formatShort(w.weekStart)}
                 </text>
               )}
@@ -109,11 +109,11 @@ export default function WeeklyAdherenceChart({ weeks }: { weeks: PortfolioWeek[]
         })}
 
         {linePts.includes(" ") && (
-          <polyline points={linePts} fill="none" stroke="#e4e4e7" strokeWidth={1.8} strokeLinejoin="round" pointerEvents="none" />
+          <polyline points={linePts} fill="none" className="stroke-zinc-200" strokeWidth={1.8} strokeLinejoin="round" pointerEvents="none" />
         )}
         {weeks.map((w, i) =>
           w.pctEmDia == null ? null : (
-            <circle key={w.weekStart} cx={xMid(i)} cy={yPct(w.pctEmDia)} r={2.5} fill="#e4e4e7" pointerEvents="none" />
+            <circle key={w.weekStart} cx={xMid(i)} cy={yPct(w.pctEmDia)} r={2.5} className="fill-zinc-200" pointerEvents="none" />
           ),
         )}
       </svg>

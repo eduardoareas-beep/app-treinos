@@ -144,7 +144,7 @@ export default function AlunoDetail({
             onClick={() => setTab(t.id)}
             className={`flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
               tab === t.id
-                ? "bg-brand-300 text-ink-950"
+                ? "bg-brand-300 text-on-brand"
                 : "text-zinc-400 hover:bg-ink-800 hover:text-zinc-200"
             }`}
           >

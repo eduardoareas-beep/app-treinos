@@ -69,7 +69,7 @@ export default function DraftEditor<T extends DraftWorkout>({
       {draft.days.map((day, di) => (
         <div key={di} className="card p-4">
           <div className="flex items-center gap-3">
-            <span className="grid h-9 w-9 place-items-center rounded-full bg-brand-300 text-sm font-bold text-ink-950">
+            <span className="grid h-9 w-9 place-items-center rounded-full bg-brand-300 text-sm font-bold text-on-brand">
               {day.label}
             </span>
             <input
