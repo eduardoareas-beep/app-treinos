@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireAluno } from "@/lib/auth";
 import ClaimForm from "@/components/ClaimForm";
+import { PrecacheDays } from "@/components/OfflineManager";
 import { ChevronRight, Flame, TrendUp } from "@/components/Icons";
 import { addDays, formatShort, todayISO, toISODate, WEEKDAYS_LONG, WEEKDAYS_SHORT, weekdayOf } from "@/lib/dates";
 import { currentWorkout, getToday, plannedDays, weekNumber, type LogLite } from "@/lib/schedule";
@@ -88,6 +89,7 @@ export default async function TreinoPage() {
 
   return (
     <div className="space-y-6">
+      <PrecacheDays urls={days.map((d) => `/treino/${d.id}`)} />
       <div>
         <h1 className="text-xl font-bold">Bora treinar, {firstName}</h1>
         {workout ? (

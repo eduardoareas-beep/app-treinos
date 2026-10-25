@@ -70,8 +70,10 @@ export default async function TreinoDayPage({
   const wanted = new Set(
     items.map((i) => exerciseKey({ exercise_id: i.exercise_id, exercise_name: i.name })),
   );
-  const lastSession: Record<string, string> = {};
-  const lastRows: Record<string, SessionSet[]> = {};
+  // As 2 últimas sessões de cada exercício: a sugestão de carga precisa delas
+  // (2 treinos seguidos abaixo da meta reduzem a carga).
+  const sessionsByKey: Record<string, string[]> = {};
+  const rowsBySession: Record<string, SessionSet[]> = {};
   const bestByKey: Record<string, number> = {};
   for (const row of (setsData ?? []) as SessionSet[]) {
     const key = exerciseKey(row);
@@ -79,14 +81,20 @@ export default async function TreinoDayPage({
     if (row.load_kg != null) {
       bestByKey[key] = Math.max(bestByKey[key] ?? 0, Number(row.load_kg));
     }
-    lastSession[key] ??= row.session_id;
-    if (lastSession[key] === row.session_id) (lastRows[key] ??= []).push(row);
+    const ids = (sessionsByKey[key] ??= []);
+    if (!ids.includes(row.session_id)) {
+      if (ids.length >= 2) continue;
+      ids.push(row.session_id);
+    }
+    (rowsBySession[`${key}|${row.session_id}`] ??= []).push(row);
   }
-  const lastByKey: Record<string, PrevSets> = {};
-  for (const [key, list] of Object.entries(lastRows)) {
-    lastByKey[key] = list
-      .sort((a, b) => a.set_index - b.set_index)
-      .map((r) => ({ reps: r.reps, load_kg: r.load_kg == null ? null : Number(r.load_kg) }));
+  const recentByKey: Record<string, PrevSets[]> = {};
+  for (const [key, ids] of Object.entries(sessionsByKey)) {
+    recentByKey[key] = ids.map((id) =>
+      rowsBySession[`${key}|${id}`]
+        .sort((a, b) => a.set_index - b.set_index)
+        .map((r) => ({ reps: r.reps, load_kg: r.load_kg == null ? null : Number(r.load_kg) })),
+    );
   }
 
   return (
@@ -95,7 +103,7 @@ export default async function TreinoDayPage({
       items={items}
       studentId={student.id}
       scheduledDate={scheduledDate}
-      lastByKey={lastByKey}
+      recentByKey={recentByKey}
       bestByKey={bestByKey}
     />
   );

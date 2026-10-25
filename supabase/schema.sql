@@ -1099,3 +1099,78 @@ do $$ begin
   alter table public.workout_items add constraint workout_items_kind_check
     check (kind in ('strength', 'tabata', 'amrap', 'emom', 'fortime', 'run'));
 exception when duplicate_object then null; end $$;
+
+-- =====================================================================
+--  FASE 6 — treino sem internet (fila de envio idempotente)
+--           e progressão de carga / ciclos / modelos do personal
+-- =====================================================================
+
+-- ---------- Sem internet ----------
+-- Cada treino concluído no aparelho leva um id gerado lá; reenviar a mesma
+-- sessão (queda de conexão depois do envio) não cria um segundo registro.
+alter table public.session_logs add column if not exists client_id uuid;
+create unique index if not exists session_logs_client_id_key on public.session_logs (client_id);
+
+drop function if exists public.finish_session(uuid, uuid, date, timestamptz, jsonb, jsonb);
+create or replace function public.finish_session(
+  p_student_id     uuid,
+  p_day_id         uuid,
+  p_scheduled_date date,
+  p_started_at     timestamptz,
+  p_detail         jsonb,
+  p_sets           jsonb,
+  p_client_id      uuid default null,
+  p_completed_at   timestamptz default null
+) returns uuid
+language plpgsql
+security invoker set search_path = public
+as $$
+declare
+  v_id uuid;
+  -- Horário real da conclusão (gravado no aparelho), no máximo 7 dias atrás
+  v_at timestamptz := least(coalesce(p_completed_at, now()), now());
+begin
+  if v_at < now() - interval '7 days' then
+    v_at := now();
+  end if;
+
+  if p_client_id is not null then
+    select id into v_id from public.session_logs where client_id = p_client_id;
+    if v_id is not null then
+      return v_id;
+    end if;
+  end if;
+
+  insert into public.session_logs
+    (student_id, day_id, scheduled_date, started_at, detail, client_id, completed_at)
+  values
+    (p_student_id, p_day_id, p_scheduled_date, p_started_at, p_detail, p_client_id, v_at)
+  on conflict (client_id) do nothing
+  returning id into v_id;
+
+  -- Corrida entre dois envios simultâneos: o outro já gravou
+  if v_id is null then
+    select id into v_id from public.session_logs where client_id = p_client_id;
+    return v_id;
+  end if;
+
+  insert into public.session_sets
+    (session_id, student_id, exercise_id, exercise_name, set_index, reps, load_kg, done, performed_at)
+  select v_id, p_student_id,
+         nullif(s ->> 'exercise_id', '')::uuid,
+         s ->> 'exercise_name',
+         (s ->> 'set_index')::smallint,
+         nullif(s ->> 'reps', '')::smallint,
+         nullif(s ->> 'load_kg', '')::numeric,
+         coalesce((s ->> 'done')::boolean, true),
+         v_at
+    from jsonb_array_elements(coalesce(p_sets, '[]'::jsonb)) s;
+
+  return v_id;
+end;
+$$;
+
+-- ---------- Progressão de carga ----------
+-- {"type": "double" | "linear" | "none", "step_kg": 2.5}; padrão dupla progressão
+alter table public.workout_items
+  add column if not exists progression jsonb not null default '{"type": "double"}';

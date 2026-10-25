@@ -4,6 +4,7 @@ import { Chat, Logo } from "@/components/Icons";
 import LogoutButton from "@/components/LogoutButton";
 import NotificationBell from "@/components/NotificationBell";
 import UnreadBadge from "@/components/UnreadBadge";
+import OfflineManager from "@/components/OfflineManager";
 
 export default async function TreinoLayout({
   children,
@@ -37,6 +38,9 @@ export default async function TreinoLayout({
           </div>
         </div>
       </header>
+      <div className="mx-auto max-w-2xl">
+        <OfflineManager />
+      </div>
       <main className="mx-auto max-w-2xl px-5 py-6">{children}</main>
     </div>
   );

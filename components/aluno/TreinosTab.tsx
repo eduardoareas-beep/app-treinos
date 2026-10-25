@@ -247,6 +247,7 @@ export default function TreinosTab({
           notes: item.notes,
           kind: item.kind,
           config: item.config,
+          progression: item.progression,
           order_index: item.order_index,
         }));
 

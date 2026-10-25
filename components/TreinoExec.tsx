@@ -5,6 +5,8 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { dispatchPush } from "@/lib/dispatchPush";
+import { suggestLoad, type Suggestion } from "@/lib/progression";
+import { clearDraft, enqueueSession, isNetworkError, loadDraft, saveDraft, type FinishArgs } from "@/lib/offline";
 import { Check, Clock } from "@/components/Icons";
 import ExerciseThumb from "@/components/ExerciseThumb";
 import ExerciseDemo from "@/components/ExerciseDemo";
@@ -49,18 +51,32 @@ export default function TreinoExec({
   items,
   studentId,
   scheduledDate,
-  lastByKey,
+  recentByKey,
   bestByKey,
 }: {
   day: WorkoutDay;
   items: WorkoutItem[];
   studentId: string;
   scheduledDate: string | null;
-  lastByKey: Record<string, PrevSets>;
+  recentByKey: Record<string, PrevSets[]>; // últimas sessões, mais recente primeiro
   bestByKey: Record<string, number>;
 }) {
+  const keyOf = (item: WorkoutItem) => exerciseKey({ exercise_id: item.exercise_id, exercise_name: item.name });
+  const lastByKey: Record<string, PrevSets> = Object.fromEntries(
+    Object.entries(recentByKey).map(([k, sessions]) => [k, sessions[0] ?? []]),
+  );
+
+  // Sugestão de carga por exercício de musculação (regra de progressão do item)
+  const suggestions = useMemo(() => {
+    const out: Record<string, Suggestion> = {};
+    for (const item of items) {
+      if (!isBlock(item)) out[item.id] = suggestLoad(item, recentByKey[keyOf(item)] ?? []);
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, recentByKey]);
   const router = useRouter();
-  const [startedAt] = useState(() => new Date().toISOString());
+  const [startedAt, setStartedAt] = useState(() => new Date().toISOString());
 
   // Quantas séries cada item tem, e o total geral.
   const totals = useMemo(() => {
@@ -75,19 +91,21 @@ export default function TreinoExec({
     return { perItem, totalSets };
   }, [items]);
 
-  // Uma linha por série, pré-preenchida com o que o aluno fez da última vez
-  // (ou com o prescrito na ficha).
+  // Uma linha por série, pré-preenchida com a sugestão de carga, ou com o que
+  // o aluno fez da última vez, ou com o prescrito na ficha.
   const [rows, setRows] = useState<Record<string, SetRow[]>>(() => {
     const initial: Record<string, SetRow[]> = {};
     items.forEach((item) => {
-      const prev = lastByKey[exerciseKey({ exercise_id: item.exercise_id, exercise_name: item.name })] ?? [];
+      const prev = lastByKey[keyOf(item)] ?? [];
+      const sug = suggestions[item.id];
+      const changes = sug && (sug.kind === "up" || sug.kind === "down");
       const prescribedReps = firstNumber(item.reps);
       const prescribedLoad = firstNumber(item.load);
       initial[item.id] = Array.from({ length: totals.perItem[item.id] ?? 1 }, (_, i) => {
         const p = prev[i] ?? prev[prev.length - 1];
         return {
-          reps: numOrEmpty(p?.reps ?? prescribedReps),
-          load: numOrEmpty(p?.load_kg ?? prescribedLoad),
+          reps: numOrEmpty(changes ? sug.reps : p?.reps ?? prescribedReps),
+          load: numOrEmpty(changes ? sug.load : p?.load_kg ?? prescribedLoad),
           done: false,
         };
       });
@@ -125,9 +143,37 @@ export default function TreinoExec({
     return () => clearInterval(id);
   }, [restEndAt]);
 
+  // Rascunho salvo no aparelho: oferece continuar depois de fechar/recarregar
+  const [pendingDraft, setPendingDraft] = useState<ReturnType<typeof loadDraft<Record<string, SetRow[]>>>>(null);
+  const [draftReady, setDraftReady] = useState(false);
+  useEffect(() => {
+    setPendingDraft(loadDraft<Record<string, SetRow[]>>(day.id));
+    setDraftReady(true);
+  }, [day.id]);
+
+  const touched =
+    Object.values(rows).some((list) => list.some((r) => r.done)) || Object.keys(blockResults).length > 0;
+  useEffect(() => {
+    if (!draftReady || pendingDraft || !touched) return;
+    saveDraft(day.id, { startedAt, rows, blockResults });
+  }, [draftReady, pendingDraft, touched, day.id, startedAt, rows, blockResults]);
+
+  function resumeDraft() {
+    if (!pendingDraft) return;
+    setRows((prev) => ({ ...prev, ...pendingDraft.rows }));
+    setBlockResults(pendingDraft.blockResults ?? {});
+    setStartedAt(pendingDraft.startedAt);
+    setPendingDraft(null);
+  }
+
+  function discardDraft() {
+    clearDraft(day.id);
+    setPendingDraft(null);
+  }
+
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{
-    sessionId: string;
+    sessionId: string | null; // null: ficou na fila do aparelho (sem internet)
     durationMin: number;
     records: { name: string; load: number; prev: number }[];
   } | null>(null);
@@ -194,12 +240,15 @@ export default function TreinoExec({
       }
       const list = rows[item.id] ?? [];
       const loads = list.filter((r) => r.done).map((r) => parseNum(r.load)).filter((n): n is number => n != null);
+      const sug = suggestions[item.id];
       return {
         item_id: item.id,
         name: item.name,
         sets_done: list.filter((r) => r.done).length,
         sets_total: totals.perItem[item.id] ?? 1,
         load: loads.length ? `${fmtKg(Math.max(...loads))} kg` : item.load,
+        suggested_kg: sug && sug.kind !== "none" ? sug.load : null,
+        done_kg: loads.length ? Math.max(...loads) : null,
       };
     });
 
@@ -217,22 +266,39 @@ export default function TreinoExec({
         })),
     );
 
-    const supabase = createClient();
-    const { data: sessionId, error: rpcError } = await supabase.rpc("finish_session", {
+    // client_id deixa o envio idempotente: a fila pode reenviar sem duplicar
+    const args: FinishArgs = {
       p_student_id: studentId,
       p_day_id: day.id,
       p_scheduled_date: scheduledDate,
       p_started_at: startedAt,
       p_detail: detail,
       p_sets: sets,
-    });
+      p_client_id: crypto.randomUUID(),
+      p_completed_at: new Date().toISOString(),
+    };
 
-    setSubmitting(false);
-
-    if (rpcError || !sessionId) {
-      setError("Não foi possível salvar o treino. Verifique a conexão e tente de novo.");
-      return;
+    let sessionId: string | null = null;
+    if (navigator.onLine) {
+      const { data, error: rpcError } = await createClient().rpc("finish_session", args);
+      if (rpcError && !isNetworkError(rpcError)) {
+        setSubmitting(false);
+        setError("Não foi possível salvar o treino. Tente de novo.");
+        return;
+      }
+      sessionId = (data as string | null) ?? null;
     }
+    if (!sessionId) {
+      try {
+        await enqueueSession(args);
+      } catch {
+        setSubmitting(false);
+        setError("Sem internet e não foi possível guardar o treino no aparelho. Tente de novo.");
+        return;
+      }
+    }
+    clearDraft(day.id);
+    setSubmitting(false);
 
     // Recordes: maior carga da sessão acima do maior valor anterior.
     const records = items.flatMap((item) => {
@@ -243,10 +309,10 @@ export default function TreinoExec({
       return max > prev ? [{ name: item.name, load: max, prev }] : [];
     });
 
-    dispatchPush();
+    if (sessionId) dispatchPush();
 
     setResult({
-      sessionId: sessionId as string,
+      sessionId,
       durationMin: Math.max(1, Math.round((Date.now() - new Date(startedAt).getTime()) / 60000)),
       records,
     });
@@ -271,6 +337,24 @@ export default function TreinoExec({
 
   return (
     <div>
+      {pendingDraft && (
+        <div className="card mb-4 border-brand-300/40 p-4">
+          <p className="text-sm font-semibold">Continuar o treino de hoje?</p>
+          <p className="mt-0.5 text-xs text-zinc-400">
+            Você começou às{" "}
+            {new Date(pendingDraft.startedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} e o
+            progresso ficou salvo no aparelho.
+          </p>
+          <div className="mt-3 flex gap-2">
+            <button type="button" onClick={resumeDraft} className="btn-primary flex-1">
+              Continuar
+            </button>
+            <button type="button" onClick={discardDraft} className="btn-ghost flex-1">
+              Começar de novo
+            </button>
+          </div>
+        </div>
+      )}
       <div className="mb-6 flex items-center gap-3.5">
         <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-brand-300 text-lg font-bold text-ink-950">
           {day.label}
@@ -389,6 +473,7 @@ export default function TreinoExec({
                   </p>
                 ) : null;
               })()}
+              <SuggestionChip suggestion={suggestions[item.id]} />
 
               <div className="space-y-2 pt-1">
                 <div className="grid grid-cols-[2.75rem_1fr_1fr] gap-2 px-0.5 text-[11px] font-medium uppercase tracking-wide text-zinc-500">
@@ -495,7 +580,7 @@ function FinishScreen({
   studentId: string;
   doneSets: number;
   totalSets: number;
-  result: { sessionId: string; durationMin: number; records: { name: string; load: number; prev: number }[] };
+  result: { sessionId: string | null; durationMin: number; records: { name: string; load: number; prev: number }[] };
   onClose: () => void;
 }) {
   const [comment, setComment] = useState("");
@@ -533,7 +618,7 @@ function FinishScreen({
       thread_id: threadId,
       sender_id: user?.id,
       body,
-      session_log_id: result.sessionId,
+      session_log_id: result.sessionId!,
       meta,
     });
     setSending(false);
@@ -568,6 +653,14 @@ function FinishScreen({
           </div>
         )}
 
+        {!result.sessionId ? (
+          <div className="card mt-6 border-amber-900/50 p-4 text-left">
+            <p className="text-sm font-semibold text-amber-200">Treino salvo no aparelho</p>
+            <p className="mt-1 text-sm text-zinc-400">
+              Vamos enviar ao seu personal quando a internet voltar. Não precisa fazer nada.
+            </p>
+          </div>
+        ) : (
         <div className="card mt-6 p-4 text-left">
           {sent ? (
             <p className="text-sm text-zinc-300">Comentário enviado ao seu personal ✓</p>
@@ -596,6 +689,7 @@ function FinishScreen({
             </>
           )}
         </div>
+        )}
 
         <EnablePush
           className="mt-4"
@@ -607,5 +701,35 @@ function FinishScreen({
         </button>
       </div>
     </div>
+  );
+}
+
+// Chip da sugestão de carga; tocar mostra o motivo.
+function SuggestionChip({ suggestion: s }: { suggestion?: Suggestion }) {
+  const [open, setOpen] = useState(false);
+  if (!s || s.kind === "none" || s.load == null) return null;
+  const icon = s.kind === "up" ? "↑" : s.kind === "down" ? "↓" : "=";
+  const tone =
+    s.kind === "up"
+      ? "border-brand-300/50 text-brand-300"
+      : s.kind === "down"
+        ? "border-amber-400/50 text-amber-300"
+        : "border-ink-700 text-zinc-300";
+  return (
+    <button
+      type="button"
+      onClick={() => setOpen((o) => !o)}
+      className={`inline-flex flex-wrap items-center gap-1 rounded-lg border px-2 py-1 text-left text-xs ${tone}`}
+    >
+      <span className="font-semibold">
+        {icon} {fmtKg(s.load)} kg{s.reps && s.kind !== "same" ? ` × ${s.reps}` : ""}
+      </span>
+      {s.reason && <span className="text-zinc-400">({s.reason})</span>}
+      {open && (
+        <span className="basis-full pt-1 text-zinc-400">
+          Sugestão automática pela regra de progressão da sua ficha. Você pode usar outra carga.
+        </span>
+      )}
+    </button>
   );
 }

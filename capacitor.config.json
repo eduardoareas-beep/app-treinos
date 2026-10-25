@@ -10,6 +10,7 @@
   "ios": {
     "contentInset": "never",
     "backgroundColor": "#0a0b0d",
-    "scheme": "Treino"
+    "scheme": "Treino",
+    "limitsNavigationsToAppBoundDomains": true
   }
 }
