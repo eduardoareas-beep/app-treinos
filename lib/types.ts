@@ -22,6 +22,7 @@ export type Student = {
   sex: Sex | null; // usado no cálculo de % gordura por dobras cutâneas
   birth_date: string | null; // ISO date — idem
   weekly_target: number | null; // meta de treinos por semana (adesão)
+  last_seen_at?: string | null; // último acesso do aluno ao app (risco de churn)
   created_at: string;
 };
 
@@ -141,6 +142,7 @@ export type SessionLog = {
   scheduled_date: string | null; // dia planejado que este treino cumpriu
   started_at: string | null;
   detail: SessionDetailItem[] | null;
+  rpe?: number | null; // esforço percebido 1–10 (Borg CR10), dado pelo aluno no fim
 };
 
 // Uma série registrada (tabela session_sets)

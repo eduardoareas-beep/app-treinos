@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { dispatchPush } from "@/lib/dispatchPush";
 import { suggestLoad, type Suggestion } from "@/lib/progression";
-import { clearDraft, enqueueSession, isNetworkError, loadDraft, saveDraft, type FinishArgs } from "@/lib/offline";
+import { clearDraft, enqueueSession, isNetworkError, loadDraft, rateSession, saveDraft, type FinishArgs } from "@/lib/offline";
 import { Check, Clock, Close, Swap as SwapIcon } from "@/components/Icons";
 import ExerciseThumb from "@/components/ExerciseThumb";
 import ExerciseDemo from "@/components/ExerciseDemo";
@@ -240,6 +240,7 @@ export default function TreinoExec({
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{
     sessionId: string | null; // null: ficou na fila do aparelho (sem internet)
+    clientId: string; // identifica o treino mesmo antes de chegar ao servidor
     durationMin: number;
     records: { name: string; load: number; prev: number }[];
   } | null>(null);
@@ -386,6 +387,7 @@ export default function TreinoExec({
 
     setResult({
       sessionId,
+      clientId: args.p_client_id,
       durationMin: Math.max(1, Math.round((Date.now() - new Date(startedAt).getTime()) / 60000)),
       records,
     });
@@ -712,7 +714,12 @@ function FinishScreen({
   studentId: string;
   doneSets: number;
   totalSets: number;
-  result: { sessionId: string | null; durationMin: number; records: { name: string; load: number; prev: number }[] };
+  result: {
+    sessionId: string | null;
+    clientId: string;
+    durationMin: number;
+    records: { name: string; load: number; prev: number }[];
+  };
   onClose: () => void;
 }) {
   const [comment, setComment] = useState("");
@@ -785,6 +792,8 @@ function FinishScreen({
           </div>
         )}
 
+        <RpePicker clientId={result.clientId} />
+
         {!result.sessionId ? (
           <div className="card mt-6 border-amber-900/50 p-4 text-left">
             <p className="text-sm font-semibold text-amber-200">Treino salvo no aparelho</p>
@@ -832,6 +841,71 @@ function FinishScreen({
           Voltar ao início
         </button>
       </div>
+    </div>
+  );
+}
+
+// Esforço percebido (Borg CR10). Opcional: um toque grava, dá para trocar.
+// docs/specs-churn-rpe.md, item 1.
+const RPE_LABELS: Record<number, string> = { 1: "Leve", 5: "Moderado", 9: "Máximo" };
+
+function rpeHint(n: number) {
+  if (n <= 2) return "Leve";
+  if (n <= 4) return "Tranquilo";
+  if (n <= 6) return "Moderado";
+  if (n <= 8) return "Pesado";
+  return "Máximo";
+}
+
+function RpePicker({ clientId }: { clientId: string }) {
+  const [value, setValue] = useState<number | null>(null);
+  const [status, setStatus] = useState<"idle" | "saving" | "ok" | "error">("idle");
+
+  async function choose(n: number) {
+    setValue(n);
+    setStatus("saving");
+    const res = await rateSession(createClient(), clientId, n).catch(() => "error" as const);
+    setStatus(res === "error" ? "error" : "ok");
+  }
+
+  return (
+    <div className="card mt-6 p-4 text-left">
+      <p className="label" id="rpe-label">
+        Quanto esforço foi esse treino?
+      </p>
+      <div role="radiogroup" aria-labelledby="rpe-label" className="grid grid-cols-10 gap-1">
+        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => {
+          const active = value === n;
+          const tone = n >= 9 ? "bg-red-500/80" : n >= 7 ? "bg-orange-400/80" : n >= 5 ? "bg-amber-300/80" : "bg-brand-300/80";
+          return (
+            <button
+              key={n}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              aria-label={`${n} de 10, ${rpeHint(n)}`}
+              onClick={() => choose(n)}
+              className={`h-11 rounded-lg border text-sm font-bold ${
+                active ? `${tone} border-transparent text-ink-950` : "border-ink-700 text-zinc-300 hover:bg-ink-800"
+              }`}
+            >
+              {n}
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-1.5 grid grid-cols-10 text-[10px] text-zinc-500">
+        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+          <span key={n} className="whitespace-nowrap">
+            {RPE_LABELS[n] ?? ""}
+          </span>
+        ))}
+      </div>
+      <p className="mt-2 min-h-[1rem] text-xs" aria-live="polite">
+        {status === "ok" && value != null && <span className="text-zinc-400">{rpeHint(value)} · enviado ao seu personal ✓</span>}
+        {status === "saving" && <span className="text-zinc-500">Salvando…</span>}
+        {status === "error" && <span className="text-red-400">Não foi possível salvar a nota. Toque de novo.</span>}
+      </p>
     </div>
   );
 }

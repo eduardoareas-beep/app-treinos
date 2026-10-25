@@ -12,7 +12,13 @@ export default async function TreinoLayout({
   children: React.ReactNode;
 }) {
   // Garante papel "aluno" (middleware já protege a rota, isso reforça o papel certo).
-  await requireAluno();
+  const { supabase } = await requireAluno();
+  // Último acesso, usado no risco de churn. A função grava no máximo 1x por hora;
+  // falha aqui nunca bloqueia a tela.
+  await supabase.rpc("touch_last_seen").then(
+    () => undefined,
+    () => undefined,
+  );
 
   return (
     <div className="min-h-screen">

@@ -7,27 +7,35 @@ import type { Student } from "@/lib/types";
 import { Users, Plus } from "@/components/Icons";
 import { sortByAttention, STATUS_INFO, type Adherence, type AdherenceStatus } from "@/lib/adherence";
 import ApplyTemplateDialog from "@/components/ApplyTemplateDialog";
+import { CHURN_INFO, sortByRisk, type ChurnLevel, type ChurnRisk } from "@/lib/churn";
 
-type SortKey = "recentes" | "status" | "adesao" | "ultimo";
+type SortKey = "recentes" | "status" | "adesao" | "ultimo" | "risco";
 
 export default function AlunosClient({
   personalId,
   initialStudents,
   adherence,
   initialStatus,
+  risk,
+  initialRisk,
 }: {
   personalId: string;
   initialStudents: Student[];
   adherence: Record<string, Adherence>;
   initialStatus: AdherenceStatus | null;
+  risk: Record<string, ChurnRisk>;
+  initialRisk: ChurnLevel | null;
 }) {
   const [students, setStudents] = useState<Student[]>(initialStudents);
   const [statusFilter, setStatusFilter] = useState<AdherenceStatus | null>(initialStatus);
-  const [sortKey, setSortKey] = useState<SortKey>(initialStatus ? "status" : "recentes");
+  const [riskFilter, setRiskFilter] = useState<ChurnLevel | null>(initialRisk);
+  const [sortKey, setSortKey] = useState<SortKey>(initialRisk ? "risco" : initialStatus ? "status" : "recentes");
 
   const visible = students
     .filter((s) => !statusFilter || adherence[s.id]?.status === statusFilter)
+    .filter((s) => !riskFilter || risk[s.id]?.level === riskFilter)
     .sort((a, b) => {
+      if (sortKey === "risco") return sortByRisk(risk[a.id], risk[b.id]) || b.created_at.localeCompare(a.created_at);
       const A = adherence[a.id];
       const B = adherence[b.id];
       if (sortKey === "recentes" || !A || !B) return b.created_at.localeCompare(a.created_at);
@@ -202,8 +210,11 @@ export default function AlunosClient({
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setStatusFilter(null)}
-            className={`chip ${statusFilter == null ? "border-brand-300 text-brand-300" : ""}`}
+            onClick={() => {
+              setStatusFilter(null);
+              setRiskFilter(null);
+            }}
+            className={`chip ${statusFilter == null && riskFilter == null ? "border-brand-300 text-brand-300" : ""}`}
           >
             Todos
           </button>
@@ -218,6 +229,17 @@ export default function AlunosClient({
               {STATUS_INFO[st].label}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => {
+              setRiskFilter(riskFilter === "alto" ? null : "alto");
+              if (riskFilter !== "alto") setSortKey("risco");
+            }}
+            className={`chip gap-1.5 ${riskFilter === "alto" ? "border-brand-300 text-brand-300" : ""}`}
+          >
+            <span className={`h-2 w-2 rounded-full ${CHURN_INFO.alto.color}`} />
+            {CHURN_INFO.alto.label}
+          </button>
           <select
             aria-label="Ordenar"
             className="input ml-auto w-auto py-1.5 text-xs"
@@ -228,14 +250,17 @@ export default function AlunosClient({
             <option value="status">Precisa de atenção</option>
             <option value="adesao">Menor adesão</option>
             <option value="ultimo">Mais tempo sem treinar</option>
+            <option value="risco">Maior risco de churn</option>
           </select>
         </div>
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {visible.length === 0 && (
-            <p className="text-sm text-zinc-400">Nenhum aluno com esse status.</p>
+            <p className="text-sm text-zinc-400">Nenhum aluno com esse filtro.</p>
           )}
           {visible.map((student) => {
             const a = adherence[student.id];
+            const r = risk[student.id];
+            const showRisk = r && r.level !== "baixo";
             return (
             <Link
               key={student.id}
@@ -249,7 +274,15 @@ export default function AlunosClient({
                 <p className="truncate font-semibold text-zinc-100">
                   {student.full_name}
                 </p>
-                <p className="truncate text-sm text-zinc-400">
+                <p
+                  className="truncate text-sm text-zinc-400"
+                  title={showRisk ? r.reasons.join(" · ") : undefined}
+                >
+                  {showRisk && (
+                    <span className={r.level === "alto" ? "text-red-300" : "text-amber-200"}>
+                      {`Risco ${r.score} · `}
+                    </span>
+                  )}
                   {a
                     ? `${a.rate != null ? `${Math.round(a.rate * 100)}% · ` : ""}${
                         a.daysSince == null ? "nunca treinou" : `último há ${a.daysSince}d`

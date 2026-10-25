@@ -40,7 +40,7 @@ export type Adherence = {
 
 export type DayState = "done" | "missed" | "extra" | "planned" | "rest";
 
-type LogRow = LogLite & { student_id: string };
+export type LogRow = LogLite & { student_id: string };
 
 const localDate = (ts: string) => toISODate(new Date(ts));
 
