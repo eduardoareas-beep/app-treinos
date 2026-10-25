@@ -12,6 +12,7 @@ const DEFAULTS: NotificationPrefs = {
   student_finished: false,
   weekly_digest: true,
   quiet_hours: true,
+  billing: true,
 };
 
 const OPTIONS: { key: keyof NotificationPrefs; label: string; hint: string; roles: Role[] }[] = [
@@ -34,6 +35,12 @@ const OPTIONS: { key: keyof NotificationPrefs; label: string; hint: string; role
     label: "Resumo semanal",
     hint: "Segunda às 7h: alunos em risco ou sumidos.",
     roles: ["personal"],
+  },
+  {
+    key: "billing",
+    label: "Cobranças",
+    hint: "Vencimento, atraso e pagamentos das mensalidades.",
+    roles: ["aluno", "personal"],
   },
   {
     key: "quiet_hours",

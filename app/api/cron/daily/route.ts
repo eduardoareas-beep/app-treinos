@@ -3,11 +3,12 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { pushConfigured, sendPending } from "@/lib/push";
 import { computeAdherence } from "@/lib/adherence";
 import { addDays, todayISO, toISODate, weekdayOf } from "@/lib/dates";
+import { runBilling } from "@/lib/billingCron";
 import { currentWorkout, plannedDays, type LogLite } from "@/lib/schedule";
 import type { ScheduleEntry, Student, Workout, WorkoutDay } from "@/lib/types";
 
 // Roda 1x por dia às 7h (Brasil) — ver vercel.json.
-// Lembrete de treino, início de nova fase e (às segundas) resumo de adesão.
+// Lembrete de treino, início de nova fase, (às segundas) resumo de adesão e cobrança.
 export const dynamic = "force-dynamic";
 
 type Prefs = { user_id: string; workout_reminder: boolean; new_workout: boolean; weekly_digest: boolean };
@@ -127,6 +128,17 @@ export async function GET(request: NextRequest) {
     });
   }
 
+  // Cobrança: gera as mensalidades manuais do ciclo e monta a régua de lembretes.
+  // Uma falha aqui não derruba o resto do cron.
+  let billingCreated = 0;
+  try {
+    const billing = await runBilling(admin, today);
+    billingCreated = billing.created;
+    rows.push(...billing.reminders);
+  } catch (e) {
+    console.error("cron billing falhou", e instanceof Error ? e.message : "erro");
+  }
+
   if (rows.length) {
     await admin.from("notifications").upsert(rows, { onConflict: "dedupe_key", ignoreDuplicates: true });
   }
@@ -143,5 +155,5 @@ export async function GET(request: NextRequest) {
   }
 
   const push = pushConfigured() ? await sendPending(admin) : { skipped: "push não configurado" };
-  return NextResponse.json({ created: rows.length, importsRemoved: oldImports?.length ?? 0, push });
+  return NextResponse.json({ created: rows.length, billingCreated, importsRemoved: oldImports?.length ?? 0, push });
 }

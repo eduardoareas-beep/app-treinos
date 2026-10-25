@@ -1,0 +1,72 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { paymentRow, type AppPaymentStatus, type AsaasPayment } from "@/lib/asaas";
+import { formatBRL } from "@/lib/billing";
+
+type Ctx = { personalId: string; subscriptionRowId: string; studentId: string; description: string };
+
+/**
+ * Espelha uma cobrança do Asaas em `payments` (upsert por provider_payment_id) e
+ * avisa o personal quando ela passa a paga. Idempotente: repetir não duplica nem reavisa.
+ */
+export async function mirrorPayment(admin: SupabaseClient, p: AsaasPayment, event: string, ctx: Ctx) {
+  const { data: existing } = await admin
+    .from("payments")
+    .select("id, status, paid")
+    .eq("provider_payment_id", p.id)
+    .maybeSingle();
+  const row = paymentRow(p, event, (existing?.status as AppPaymentStatus | undefined) ?? null);
+
+  const { data: saved, error } = await admin
+    .from("payments")
+    .upsert(
+      {
+        ...row,
+        personal_id: ctx.personalId,
+        student_id: ctx.studentId,
+        subscription_id: ctx.subscriptionRowId,
+        description: p.description || ctx.description,
+        provider: "asaas",
+        provider_payment_id: p.id,
+        // created_at/amount/due_date vêm do payload; sem eles o insert falha e o evento é reprocessado
+        amount: row.amount ?? p.value ?? 0,
+        due_date: row.due_date ?? p.dueDate,
+      },
+      { onConflict: "provider_payment_id" },
+    )
+    .select("id, amount, paid")
+    .single();
+  if (error || !saved) throw new Error("falha ao gravar cobrança");
+
+  const becamePaid = row.paid && !existing?.paid;
+  if (becamePaid) {
+    const { data: s } = await admin.from("students").select("full_name").eq("id", ctx.studentId).maybeSingle();
+    await admin.from("notifications").upsert(
+      {
+        user_id: ctx.personalId,
+        type: "billing_personal",
+        title: `${(s?.full_name ?? "Aluno").split(" ")[0]} pagou ${formatBRL(Number(saved.amount))}`,
+        body: ctx.description,
+        url: "/painel/financeiro",
+        dedupe_key: `pagamento:${saved.id}:pago`,
+      },
+      { onConflict: "dedupe_key", ignoreDuplicates: true },
+    );
+  }
+  if (!existing && !row.paid) {
+    const { data: s } = await admin.from("students").select("user_id").eq("id", ctx.studentId).maybeSingle();
+    if (s?.user_id) {
+      await admin.from("notifications").upsert(
+        {
+          user_id: s.user_id,
+          type: "billing",
+          title: "Mensalidade disponível",
+          body: `${formatBRL(Number(saved.amount))} com vencimento em ${String(row.due_date ?? p.dueDate).split("-").reverse().join("/")}.`,
+          url: "/treino/pagamentos",
+          dedupe_key: `pagamento:${saved.id}:criada`,
+        },
+        { onConflict: "dedupe_key", ignoreDuplicates: true },
+      );
+    }
+  }
+  return saved.id as string;
+}

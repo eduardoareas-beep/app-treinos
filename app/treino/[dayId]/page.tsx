@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireAluno } from "@/lib/auth";
+import BillingBlock from "@/components/BillingBlock";
 import TreinoExec, { type PrevSets } from "@/components/TreinoExec";
 import { addDays, todayISO } from "@/lib/dates";
 import { exerciseKey } from "@/lib/progress";
@@ -22,7 +23,7 @@ export default async function TreinoDayPage({
   const { supabase, user } = await requireAluno();
 
   // Rodada 1: dia (com a ficha embutida), exercícios e o cadastro do aluno
-  const [{ data: dayData }, { data: itemsData }, { data: studentData }] = await Promise.all([
+  const [{ data: dayData }, { data: itemsData }, { data: studentData }, billing] = await Promise.all([
     supabase.from("workout_days").select("*, workouts!inner(*)").eq("id", params.dayId).maybeSingle(),
     supabase
       .from("workout_items")
@@ -30,6 +31,11 @@ export default async function TreinoDayPage({
       .eq("day_id", params.dayId)
       .order("order_index", { ascending: true }),
     supabase.from("students").select("*").eq("user_id", user.id).limit(1).maybeSingle(),
+    // Política de atraso: "bloqueado" trava a execução do treino (o histórico continua visível)
+    supabase.rpc("my_billing_status").then(
+      (r) => r.data as string | null,
+      () => null,
+    ),
   ]);
 
   if (!dayData) notFound();
@@ -39,6 +45,8 @@ export default async function TreinoDayPage({
   const student = studentData as Student | null;
   // A ficha precisa ser deste aluno (o RLS já filtra; isto evita abrir a de outro cadastro)
   if (!student || workout.student_id !== student.id) notFound();
+
+  if (billing === "bloqueado") return <BillingBlock />;
 
   const items = (itemsData as WorkoutItem[] | null) ?? [];
 
