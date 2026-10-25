@@ -9,6 +9,8 @@ import { Check, Clock } from "@/components/Icons";
 import ExerciseThumb from "@/components/ExerciseThumb";
 import ExerciseDemo from "@/components/ExerciseDemo";
 import EnablePush from "@/components/EnablePush";
+import BlockTimer from "@/components/BlockTimer";
+import { KIND_LABEL, describeBlock, isBlock } from "@/lib/blocks";
 import { exerciseKey, firstNumber, fmtKg, formatSets } from "@/lib/progress";
 import type { SessionDetailItem, SessionMeta, WorkoutDay, WorkoutItem } from "@/lib/types";
 
@@ -65,7 +67,8 @@ export default function TreinoExec({
     const perItem: Record<string, number> = {};
     let totalSets = 0;
     items.forEach((item) => {
-      const t = parseSetsTotal(item.sets);
+      // Bloco com timer (Tabata, AMRAP...) conta como 1 etapa
+      const t = isBlock(item) ? 1 : parseSetsTotal(item.sets);
       perItem[item.id] = t;
       totalSets += t;
     });
@@ -93,6 +96,12 @@ export default function TreinoExec({
   });
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const hasBlocks = items.some(isBlock);
+  const unit = hasBlocks ? "etapas" : "séries";
+
+  // Resultado de cada bloco com timer (ex.: "5 rounds") e o bloco aberto no timer
+  const [blockResults, setBlockResults] = useState<Record<string, string>>({});
+  const [timerItem, setTimerItem] = useState<WorkoutItem | null>(null);
 
   // Timer de descanso, baseado num timestamp de término (robusto a aba em segundo plano).
   const [restItemId, setRestItemId] = useState<string | null>(null);
@@ -126,7 +135,8 @@ export default function TreinoExec({
 
   const totalSets = totals.totalSets;
   const doneSets = items.reduce(
-    (sum, item) => sum + (rows[item.id] ?? []).filter((r) => r.done).length,
+    (sum, item) =>
+      sum + (isBlock(item) ? (blockResults[item.id] ? 1 : 0) : (rows[item.id] ?? []).filter((r) => r.done).length),
     0,
   );
   const progressPct = totalSets > 0 ? Math.round((doneSets / totalSets) * 100) : 0;
@@ -170,6 +180,18 @@ export default function TreinoExec({
     setSubmitting(true);
 
     const detail: SessionDetailItem[] = items.map((item) => {
+      if (isBlock(item)) {
+        const result = blockResults[item.id] ?? null;
+        return {
+          item_id: item.id,
+          name: item.name,
+          sets_done: result ? 1 : 0,
+          sets_total: 1,
+          load: null,
+          kind: item.kind,
+          result,
+        };
+      }
       const list = rows[item.id] ?? [];
       const loads = list.filter((r) => r.done).map((r) => parseNum(r.load)).filter((n): n is number => n != null);
       return {
@@ -181,7 +203,7 @@ export default function TreinoExec({
       };
     });
 
-    const sets = items.flatMap((item) =>
+    const sets = items.filter((item) => !isBlock(item)).flatMap((item) =>
       (rows[item.id] ?? [])
         .map((r, i) => ({ r, i }))
         .filter(({ r }) => r.done)
@@ -237,6 +259,7 @@ export default function TreinoExec({
         studentId={studentId}
         doneSets={doneSets}
         totalSets={totalSets}
+        unit={unit}
         result={result}
         onClose={() => {
           router.push("/treino");
@@ -255,7 +278,7 @@ export default function TreinoExec({
         <div className="min-w-0 flex-1">
           <h1 className="text-lg font-bold">{day.title || `Treino ${day.label}`}</h1>
           <p className="text-sm text-zinc-400">
-            {doneSets}/{totalSets} séries
+            {doneSets}/{totalSets} {unit}
           </p>
         </div>
       </div>
@@ -275,6 +298,37 @@ export default function TreinoExec({
         )}
 
         {items.map((item) => {
+          if (isBlock(item)) {
+            const result = blockResults[item.id];
+            return (
+              <div key={item.id} className={`card space-y-3 p-4 ${result ? "border-brand-300/40" : ""}`}>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-semibold">{item.name}</p>
+                    <span className="chip">{KIND_LABEL[item.kind]}</span>
+                  </div>
+                  <p className="mt-1 text-sm text-zinc-300">{describeBlock(item.kind, item.config ?? {})}</p>
+                  {item.notes && <p className="mt-1.5 whitespace-pre-line text-xs text-zinc-400">{item.notes}</p>}
+                </div>
+                {result ? (
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-300">
+                      <Check width={16} height={16} />
+                      {result}
+                    </p>
+                    <button type="button" onClick={() => setTimerItem(item)} className="btn-ghost px-3 py-2 text-xs">
+                      Refazer
+                    </button>
+                  </div>
+                ) : (
+                  <button type="button" onClick={() => setTimerItem(item)} className="btn-primary w-full">
+                    <Clock width={16} height={16} />
+                    Abrir timer
+                  </button>
+                )}
+              </div>
+            );
+          }
           const hasMedia = Boolean(item.media_url || item.image_url || item.image2_url);
           const total = totals.perItem[item.id] ?? 1;
 
@@ -383,6 +437,17 @@ export default function TreinoExec({
         })}
       </div>
 
+      {timerItem && (
+        <BlockTimer
+          item={timerItem}
+          onClose={() => setTimerItem(null)}
+          onSave={(result) => {
+            setBlockResults((prev) => ({ ...prev, [timerItem.id]: result }));
+            setTimerItem(null);
+          }}
+        />
+      )}
+
       <div className="fixed bottom-0 left-1/2 z-20 w-full max-w-2xl -translate-x-1/2 space-y-2 border-t border-ink-700 bg-ink-950/95 p-4 backdrop-blur">
         {restItemId && (
           <div className="card flex items-center justify-between gap-3 p-3">
@@ -421,9 +486,11 @@ function FinishScreen({
   studentId,
   doneSets,
   totalSets,
+  unit,
   result,
   onClose,
 }: {
+  unit: string;
   day: WorkoutDay;
   studentId: string;
   doneSets: number;
@@ -486,7 +553,7 @@ function FinishScreen({
         </div>
         <p className="text-lg font-bold">Treino concluído!</p>
         <p className="mt-1 text-sm text-zinc-400">
-          {doneSets} de {totalSets} séries · {result.durationMin} min
+          {doneSets} de {totalSets} {unit} · {result.durationMin} min
         </p>
 
         {result.records.length > 0 && (

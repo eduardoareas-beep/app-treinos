@@ -245,6 +245,8 @@ export default function TreinosTab({
           load: item.load,
           rest_seconds: item.rest_seconds,
           notes: item.notes,
+          kind: item.kind,
+          config: item.config,
           order_index: item.order_index,
         }));
 

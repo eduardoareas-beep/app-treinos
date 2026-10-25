@@ -2,87 +2,58 @@
 
 import { useMemo, useState, type ChangeEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
-import type { Assessment, Sex, Student } from "@/lib/types";
+import type { Assessment, PostureGrade, PostureKey, Sex, SkinfoldProtocol, Student } from "@/lib/types";
 import { SKINFOLD_FIELDS } from "@/lib/types";
-import { pollock7BodyFat, ageFromBirthDate } from "@/lib/bodyfat";
+import { PROTOCOLS, PROTOCOL_KEYS, ageFromBirthDate, cooperVo2, estimateBodyFat } from "@/lib/bodyfat";
+import { BIO_FIELDS, CIRCUMFERENCE_FIELDS, POSTURE_GRADES, POSTURE_ITEMS, bmi, fmtNum } from "@/lib/assessment";
 import { uploadProgressPhoto } from "@/lib/supabase/storage";
-import LineChart from "@/components/LineChart";
-import { Plus, Trash } from "@/components/Icons";
-
-const CIRCUMFERENCE_FIELDS: { key: keyof Assessment; label: string }[] = [
-  { key: "neck", label: "Pescoço" },
-  { key: "shoulder", label: "Ombro" },
-  { key: "chest", label: "Peito" },
-  { key: "waist", label: "Cintura" },
-  { key: "abdomen", label: "Abdômen" },
-  { key: "hip", label: "Quadril" },
-  { key: "arm", label: "Braço" },
-  { key: "thigh", label: "Coxa" },
-  { key: "calf", label: "Panturrilha" },
-];
+import AssessmentCharts from "@/components/avaliacoes/AssessmentCharts";
+import AssessmentCard from "@/components/avaliacoes/AssessmentCard";
+import { Plus } from "@/components/Icons";
 
 function todayISO() {
   return new Date().toISOString().slice(0, 10);
 }
 
-function formatShortDate(iso: string) {
-  const [, m, d] = iso.split("-");
-  return `${d}/${m}`;
-}
-
-function toNumberOrNull(v: string): number | null {
-  if (v.trim() === "") return null;
+function toNumberOrNull(v: string | undefined): number | null {
+  if (!v || v.trim() === "") return null;
   const n = Number(v.replace(",", "."));
   return Number.isFinite(n) ? n : null;
 }
 
+// Campos numéricos do formulário, guardados como texto enquanto o personal digita.
+const NUMERIC_KEYS = [
+  "weight",
+  "height",
+  "body_fat",
+  ...CIRCUMFERENCE_FIELDS.map((f) => f.key),
+  ...SKINFOLD_FIELDS.map((f) => f.key),
+  ...BIO_FIELDS.map((f) => f.key),
+  "vo2max",
+  "cooper_distance_m",
+] as (keyof Assessment)[];
+
 type FormState = {
   date: string;
-  weight: string;
-  height: string;
-  body_fat: string;
-  neck: string;
-  shoulder: string;
-  chest: string;
-  waist: string;
-  abdomen: string;
-  hip: string;
-  arm: string;
-  thigh: string;
-  calf: string;
-  fold_triceps: string;
-  fold_subscapular: string;
-  fold_suprailiac: string;
-  fold_abdominal: string;
-  fold_chest: string;
-  fold_midaxillary: string;
-  fold_thigh: string;
+  values: Partial<Record<keyof Assessment, string>>;
+  protocol: SkinfoldProtocol;
+  vo2Method: "cooper" | "manual";
+  posture: Partial<Record<PostureKey, PostureGrade>>;
+  postureNotes: string;
   notes: string;
 };
 
-const EMPTY_FORM: FormState = {
-  date: todayISO(),
-  weight: "",
-  height: "",
-  body_fat: "",
-  neck: "",
-  shoulder: "",
-  chest: "",
-  waist: "",
-  abdomen: "",
-  hip: "",
-  arm: "",
-  thigh: "",
-  calf: "",
-  fold_triceps: "",
-  fold_subscapular: "",
-  fold_suprailiac: "",
-  fold_abdominal: "",
-  fold_chest: "",
-  fold_midaxillary: "",
-  fold_thigh: "",
-  notes: "",
-};
+function emptyForm(protocol: SkinfoldProtocol): FormState {
+  return {
+    date: todayISO(),
+    values: {},
+    protocol,
+    vo2Method: "cooper",
+    posture: {},
+    postureNotes: "",
+    notes: "",
+  };
+}
 
 export default function AvaliacoesTab({
   studentId,
@@ -99,8 +70,11 @@ export default function AvaliacoesTab({
   const [assessments, setAssessments] = useState<Assessment[]>(
     [...initialAssessments].sort((a, b) => a.date.localeCompare(b.date)),
   );
+  // Novo formulário começa no último protocolo usado com este aluno
+  const lastProtocol =
+    [...assessments].reverse().find((a) => a.protocol)?.protocol ?? "pollock7";
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [form, setForm] = useState<FormState>(() => emptyForm(lastProtocol));
   const [photos, setPhotos] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -110,33 +84,41 @@ export default function AvaliacoesTab({
   const [savingStudentInfo, setSavingStudentInfo] = useState(false);
 
   const missingBioData = !localStudent.sex || !localStudent.birth_date;
-
   const latest = assessments.length > 0 ? assessments[assessments.length - 1] : null;
-  const latestBmi =
-    latest?.weight && latest?.height
-      ? latest.weight / Math.pow(latest.height / 100, 2)
-      : null;
+  const latestBmi = bmi(latest);
 
-  const skinfoldSum = useMemo(() => {
-    return SKINFOLD_FIELDS.reduce((sum, f) => {
-      const v = toNumberOrNull(form[f.key as keyof FormState] as string);
-      return sum + (v ?? 0);
-    }, 0);
-  }, [form]);
+  const num = (key: keyof Assessment) => toNumberOrNull(form.values[key]);
 
-  const allSkinfoldsFilled = SKINFOLD_FIELDS.every(
-    (f) => toNumberOrNull(form[f.key as keyof FormState] as string) !== null,
-  );
+  // Dobras do protocolo escolhido; sem sexo cadastrado, mostra as dos dois sexos.
+  const protocolFolds = useMemo(() => {
+    const p = PROTOCOLS[form.protocol];
+    const keys = localStudent.sex ? p.folds[localStudent.sex] : Array.from(new Set([...p.folds.M, ...p.folds.F]));
+    return SKINFOLD_FIELDS.filter((f) => keys.includes(f.key as never));
+  }, [form.protocol, localStudent.sex]);
+
+  const skinfoldSum = protocolFolds.reduce((sum, f) => sum + (num(f.key) ?? 0), 0);
 
   const estimatedBodyFat = useMemo(() => {
-    if (!allSkinfoldsFilled) return null;
     if (!localStudent.sex || !localStudent.birth_date) return null;
+    const folds = Object.fromEntries(SKINFOLD_FIELDS.map((f) => [f.key, toNumberOrNull(form.values[f.key])]));
     const age = ageFromBirthDate(localStudent.birth_date, form.date);
-    return pollock7BodyFat(skinfoldSum, age, localStudent.sex);
-  }, [allSkinfoldsFilled, localStudent.sex, localStudent.birth_date, form.date, skinfoldSum]);
+    return estimateBodyFat(form.protocol, folds, localStudent.sex, age);
+  }, [form.values, form.protocol, form.date, localStudent.sex, localStudent.birth_date]);
 
-  function updateField(key: keyof FormState, value: string) {
-    setForm((prev) => ({ ...prev, [key]: value }));
+  const cooperDistance = num("cooper_distance_m");
+  const cooperResult = cooperDistance && cooperDistance > 505 ? cooperVo2(cooperDistance) : null;
+
+  function setValue(key: keyof Assessment, value: string) {
+    setForm((prev) => ({ ...prev, values: { ...prev.values, [key]: value } }));
+  }
+
+  function setPosture(key: PostureKey, grade: PostureGrade | "") {
+    setForm((prev) => {
+      const posture = { ...prev.posture };
+      if (grade) posture[key] = grade;
+      else delete posture[key];
+      return { ...prev, posture };
+    });
   }
 
   async function saveStudentInfo() {
@@ -182,47 +164,32 @@ export default function AvaliacoesTab({
     e.target.value = "";
   }
 
-  function useEstimatedBodyFat() {
-    if (estimatedBodyFat === null) return;
-    updateField("body_fat", String(estimatedBodyFat));
-  }
-
   async function handleSaveAssessment() {
     setSaving(true);
     const supabase = createClient();
 
+    const numeric = Object.fromEntries(NUMERIC_KEYS.map((k) => [k, num(k)]));
+    const hasFolds = protocolFolds.some((f) => num(f.key) != null);
+    const vo2max = form.vo2Method === "cooper" ? cooperResult : num("vo2max");
+
     const payload = {
+      ...numeric,
       student_id: studentId,
       personal_id: personalId,
       date: form.date,
-      weight: toNumberOrNull(form.weight),
-      height: toNumberOrNull(form.height),
-      body_fat: toNumberOrNull(form.body_fat),
-      neck: toNumberOrNull(form.neck),
-      shoulder: toNumberOrNull(form.shoulder),
-      chest: toNumberOrNull(form.chest),
-      waist: toNumberOrNull(form.waist),
-      abdomen: toNumberOrNull(form.abdomen),
-      hip: toNumberOrNull(form.hip),
-      arm: toNumberOrNull(form.arm),
-      thigh: toNumberOrNull(form.thigh),
-      calf: toNumberOrNull(form.calf),
-      fold_triceps: toNumberOrNull(form.fold_triceps),
-      fold_subscapular: toNumberOrNull(form.fold_subscapular),
-      fold_suprailiac: toNumberOrNull(form.fold_suprailiac),
-      fold_abdominal: toNumberOrNull(form.fold_abdominal),
-      fold_chest: toNumberOrNull(form.fold_chest),
-      fold_midaxillary: toNumberOrNull(form.fold_midaxillary),
-      fold_thigh: toNumberOrNull(form.fold_thigh),
+      protocol: hasFolds ? form.protocol : null,
+      vo2max,
+      vo2_method: vo2max == null ? null : form.vo2Method,
+      cooper_distance_m: form.vo2Method === "cooper" && vo2max != null ? cooperDistance : null,
+      bio_bmr: num("bio_bmr") == null ? null : Math.round(num("bio_bmr")!),
+      bio_metabolic_age: num("bio_metabolic_age") == null ? null : Math.round(num("bio_metabolic_age")!),
+      posture: form.posture,
+      posture_notes: form.postureNotes.trim() || null,
       notes: form.notes.trim() === "" ? null : form.notes,
       photos,
     };
 
-    const { data, error } = await supabase
-      .from("assessments")
-      .insert(payload)
-      .select()
-      .single();
+    const { data, error } = await supabase.from("assessments").insert(payload).select().single();
 
     setSaving(false);
 
@@ -231,10 +198,8 @@ export default function AvaliacoesTab({
       return;
     }
 
-    setAssessments((prev) =>
-      [...prev, data as Assessment].sort((a, b) => a.date.localeCompare(b.date)),
-    );
-    setForm(EMPTY_FORM);
+    setAssessments((prev) => [...prev, data as Assessment].sort((a, b) => a.date.localeCompare(b.date)));
+    setForm(emptyForm(form.protocol));
     setPhotos([]);
     setShowForm(false);
   }
@@ -253,34 +218,19 @@ export default function AvaliacoesTab({
     setAssessments((prev) => prev.filter((a) => a.id !== id));
   }
 
-  const weightChart = assessments
-    .filter((a) => a.weight !== null)
-    .map((a) => ({ label: formatShortDate(a.date), value: a.weight as number }));
-  const bodyFatChart = assessments
-    .filter((a) => a.body_fat !== null)
-    .map((a) => ({ label: formatShortDate(a.date), value: a.body_fat as number }));
-  const waistChart = assessments
-    .filter((a) => a.waist !== null)
-    .map((a) => ({ label: formatShortDate(a.date), value: a.waist as number }));
-  const foldSumChart = assessments
-    .map((a) => {
-      const vals = [
-        a.fold_triceps,
-        a.fold_subscapular,
-        a.fold_suprailiac,
-        a.fold_abdominal,
-        a.fold_chest,
-        a.fold_midaxillary,
-        a.fold_thigh,
-      ];
-      const anyFilled = vals.some((v) => v !== null);
-      if (!anyFilled) return null;
-      const sum = vals.reduce((s: number, v) => s + (v ?? 0), 0);
-      return { label: formatShortDate(a.date), value: sum };
-    })
-    .filter((v): v is { label: string; value: number } => v !== null);
-
   const history = [...assessments].reverse();
+
+  const numberInput = (key: keyof Assessment, label: string, inputMode: "decimal" | "numeric" = "decimal") => (
+    <div key={key}>
+      <label className="label">{label}</label>
+      <input
+        className="input"
+        inputMode={inputMode}
+        value={form.values[key] ?? ""}
+        onChange={(e) => setValue(key, e.target.value)}
+      />
+    </div>
+  );
 
   return (
     <div>
@@ -293,11 +243,7 @@ export default function AvaliacoesTab({
           <div className="mt-3 flex flex-wrap items-end gap-3">
             <div>
               <label className="label">Sexo</label>
-              <select
-                className="input"
-                value={sexInput}
-                onChange={(e) => setSexInput(e.target.value as Sex)}
-              >
+              <select className="input" value={sexInput} onChange={(e) => setSexInput(e.target.value as Sex)}>
                 <option value="M">Masculino</option>
                 <option value="F">Feminino</option>
               </select>
@@ -311,12 +257,7 @@ export default function AvaliacoesTab({
                 onChange={(e) => setBirthDateInput(e.target.value)}
               />
             </div>
-            <button
-              type="button"
-              onClick={saveStudentInfo}
-              disabled={savingStudentInfo}
-              className="btn-primary"
-            >
+            <button type="button" onClick={saveStudentInfo} disabled={savingStudentInfo} className="btn-primary">
               {savingStudentInfo ? "Salvando..." : "Salvar"}
             </button>
           </div>
@@ -326,26 +267,23 @@ export default function AvaliacoesTab({
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="card p-4">
           <p className="label">Peso (última avaliação)</p>
-          <p className="text-2xl font-bold text-zinc-100">
-            {latest?.weight ? `${latest.weight} kg` : "—"}
-          </p>
+          <p className="text-2xl font-bold text-zinc-100">{latest?.weight ? `${fmtNum(latest.weight)} kg` : "—"}</p>
         </div>
         <div className="card p-4">
           <p className="label">% de gordura</p>
-          <p className="text-2xl font-bold text-zinc-100">
-            {latest?.body_fat ? `${latest.body_fat}%` : "—"}
-          </p>
+          <p className="text-2xl font-bold text-zinc-100">{latest?.body_fat ? `${fmtNum(latest.body_fat)}%` : "—"}</p>
         </div>
         <div className="card p-4">
           <p className="label">IMC</p>
-          <p className="text-2xl font-bold text-zinc-100">
-            {latestBmi ? latestBmi.toFixed(1) : "—"}
-          </p>
+          <p className="text-2xl font-bold text-zinc-100">{latestBmi ? fmtNum(latestBmi) : "—"}</p>
         </div>
       </div>
 
       <div className="mt-4 flex items-center justify-between">
-        <h2 className="text-lg font-bold tracking-tight">Avaliações físicas</h2>
+        <div>
+          <h2 className="text-lg font-bold tracking-tight">Avaliações físicas</h2>
+          <p className="text-xs text-zinc-500">O aluno vê as avaliações em “Minhas avaliações”.</p>
+        </div>
         <button type="button" onClick={() => setShowForm((s) => !s)} className="btn-primary">
           <Plus width={18} height={18} />
           Nova avaliação
@@ -360,102 +298,140 @@ export default function AvaliacoesTab({
               type="date"
               className="input max-w-xs"
               value={form.date}
-              onChange={(e) => updateField("date", e.target.value)}
+              onChange={(e) => setForm((prev) => ({ ...prev, date: e.target.value }))}
             />
           </div>
 
-          <h3 className="mt-5 text-sm font-bold uppercase tracking-wide text-zinc-300">
-            Dados antropométricos
-          </h3>
+          <SectionTitle>Dados antropométricos</SectionTitle>
           <div className="mt-2 grid gap-3 sm:grid-cols-3">
-            <div>
-              <label className="label">Peso (kg)</label>
-              <input
-                className="input"
-                inputMode="decimal"
-                value={form.weight}
-                onChange={(e) => updateField("weight", e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="label">Altura (cm)</label>
-              <input
-                className="input"
-                inputMode="decimal"
-                value={form.height}
-                onChange={(e) => updateField("height", e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="label">% gordura (manual)</label>
-              <input
-                className="input"
-                inputMode="decimal"
-                value={form.body_fat}
-                onChange={(e) => updateField("body_fat", e.target.value)}
-              />
-            </div>
+            {numberInput("weight", "Peso (kg)")}
+            {numberInput("height", "Altura (cm)")}
+            {numberInput("body_fat", "% gordura")}
           </div>
 
-          <h3 className="mt-5 text-sm font-bold uppercase tracking-wide text-zinc-300">
-            Circunferências (cm)
-          </h3>
+          <SectionTitle>Circunferências (cm)</SectionTitle>
           <div className="mt-2 grid gap-3 sm:grid-cols-3">
-            {CIRCUMFERENCE_FIELDS.map((f) => (
-              <div key={f.key as string}>
-                <label className="label">{f.label}</label>
-                <input
-                  className="input"
-                  inputMode="decimal"
-                  value={form[f.key as keyof FormState] as string}
-                  onChange={(e) => updateField(f.key as keyof FormState, e.target.value)}
-                />
-              </div>
-            ))}
+            {CIRCUMFERENCE_FIELDS.map((f) => numberInput(f.key, f.label))}
           </div>
 
-          <h3 className="mt-5 text-sm font-bold uppercase tracking-wide text-zinc-300">
-            Dobras cutâneas (mm) — protocolo Jackson & Pollock 7 dobras
-          </h3>
-          <div className="mt-2 grid gap-3 sm:grid-cols-3">
-            {SKINFOLD_FIELDS.map((f) => (
-              <div key={f.key as string}>
-                <label className="label">{f.label}</label>
-                <input
-                  className="input"
-                  inputMode="decimal"
-                  value={form[f.key as keyof FormState] as string}
-                  onChange={(e) => updateField(f.key as keyof FormState, e.target.value)}
-                />
-              </div>
-            ))}
+          <SectionTitle>Dobras cutâneas (mm)</SectionTitle>
+          <div className="mt-2 max-w-md">
+            <label className="label">Protocolo</label>
+            <select
+              className="input"
+              value={form.protocol}
+              onChange={(e) => setForm((prev) => ({ ...prev, protocol: e.target.value as SkinfoldProtocol }))}
+            >
+              {PROTOCOL_KEYS.map((k) => (
+                <option key={k} value={k}>
+                  {PROTOCOLS[k].label}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-xs text-zinc-500">{PROTOCOLS[form.protocol].hint}</p>
+          </div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            {protocolFolds.map((f) => numberInput(f.key, f.label))}
           </div>
           <p className="mt-2 text-sm text-zinc-400">
-            Soma das dobras: <span className="font-semibold text-zinc-200">{skinfoldSum.toFixed(1)} mm</span>
+            Soma das dobras: <span className="font-semibold text-zinc-200">{fmtNum(skinfoldSum)} mm</span>
           </p>
           {estimatedBodyFat !== null && (
-            <div className="mt-2 flex items-center gap-3 rounded-xl border border-brand-300/30 bg-brand-300/10 p-3">
-              <p className="text-sm text-zinc-200">
-                % gordura estimada: <span className="font-bold text-brand-300">{estimatedBodyFat}%</span>
-              </p>
-              <button type="button" onClick={useEstimatedBodyFat} className="btn-ghost">
-                Usar este valor
-              </button>
-            </div>
+            <UseValue
+              text={
+                <>
+                  % gordura estimada: <span className="font-bold text-brand-300">{fmtNum(estimatedBodyFat)}%</span>
+                </>
+              }
+              onUse={() => setValue("body_fat", String(estimatedBodyFat))}
+            />
           )}
 
-          <h3 className="mt-5 text-sm font-bold uppercase tracking-wide text-zinc-300">
-            Observações
-          </h3>
+          <details className="mt-5 rounded-xl border border-ink-700 p-3">
+            <summary className="cursor-pointer text-sm font-bold uppercase tracking-wide text-zinc-300">
+              Bioimpedância
+            </summary>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              {BIO_FIELDS.map((f) =>
+                numberInput(f.key, `${f.label} (${f.unit})`, f.integer ? "numeric" : "decimal"),
+              )}
+            </div>
+            {num("bio_fat_pct") != null && (
+              <UseValue
+                text={<>Usar o % de gordura da balança como % da avaliação</>}
+                onUse={() => setValue("body_fat", form.values.bio_fat_pct ?? "")}
+              />
+            )}
+          </details>
+
+          <details className="mt-3 rounded-xl border border-ink-700 p-3">
+            <summary className="cursor-pointer text-sm font-bold uppercase tracking-wide text-zinc-300">
+              VO2máx
+            </summary>
+            <div className="mt-3 flex gap-2">
+              {(["cooper", "manual"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setForm((prev) => ({ ...prev, vo2Method: m }))}
+                  className={form.vo2Method === m ? "btn-primary px-3 py-1.5 text-xs" : "btn-ghost px-3 py-1.5 text-xs"}
+                >
+                  {m === "cooper" ? "Teste de Cooper (12 min)" : "Informar valor"}
+                </button>
+              ))}
+            </div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              {form.vo2Method === "cooper"
+                ? numberInput("cooper_distance_m", "Distância em 12 min (m)", "numeric")
+                : numberInput("vo2max", "VO2máx (ml/kg/min)")}
+            </div>
+            {form.vo2Method === "cooper" && cooperResult != null && (
+              <p className="mt-2 text-sm text-zinc-300">
+                VO2máx estimado: <span className="font-bold text-brand-300">{fmtNum(cooperResult)} ml/kg/min</span>
+              </p>
+            )}
+          </details>
+
+          <details className="mt-3 rounded-xl border border-ink-700 p-3">
+            <summary className="cursor-pointer text-sm font-bold uppercase tracking-wide text-zinc-300">
+              Avaliação postural
+            </summary>
+            <div className="mt-3 grid gap-x-4 gap-y-2 sm:grid-cols-2">
+              {POSTURE_ITEMS.map((p) => (
+                <div key={p.key} className="flex items-center justify-between gap-2">
+                  <span className="text-sm text-zinc-300">{p.label}</span>
+                  <select
+                    className="input w-36 py-1.5 text-sm"
+                    aria-label={p.label}
+                    value={form.posture[p.key] ?? ""}
+                    onChange={(e) => setPosture(p.key, e.target.value as PostureGrade | "")}
+                  >
+                    <option value="">—</option>
+                    {POSTURE_GRADES.map((g) => (
+                      <option key={g} value={g}>
+                        {g}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ))}
+            </div>
+            <label className="label mt-3">Observações posturais</label>
+            <textarea
+              className="input min-h-[60px]"
+              value={form.postureNotes}
+              onChange={(e) => setForm((prev) => ({ ...prev, postureNotes: e.target.value }))}
+            />
+          </details>
+
+          <SectionTitle>Observações</SectionTitle>
           <textarea
             className="input mt-2 min-h-[80px]"
             value={form.notes}
-            onChange={(e) => updateField("notes", e.target.value)}
+            onChange={(e) => setForm((prev) => ({ ...prev, notes: e.target.value }))}
           />
 
-          <h3 className="mt-5 text-sm font-bold uppercase tracking-wide text-zinc-300">
-            Fotos de progresso
-          </h3>
+          <SectionTitle>Fotos de progresso</SectionTitle>
           <input
             type="file"
             accept="image/*"
@@ -469,12 +445,7 @@ export default function AvaliacoesTab({
             <div className="mt-2 flex flex-wrap gap-2">
               {photos.map((url, i) => (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  key={i}
-                  src={url}
-                  alt="Foto de progresso"
-                  className="h-16 w-16 rounded-lg object-cover"
-                />
+                <img key={i} src={url} alt="Foto de progresso" className="h-16 w-16 rounded-lg object-cover" />
               ))}
             </div>
           )}
@@ -483,98 +454,42 @@ export default function AvaliacoesTab({
             <button type="button" onClick={() => setShowForm(false)} className="btn-ghost">
               Cancelar
             </button>
-            <button
-              type="button"
-              onClick={handleSaveAssessment}
-              disabled={saving}
-              className="btn-primary"
-            >
+            <button type="button" onClick={handleSaveAssessment} disabled={saving} className="btn-primary">
               {saving ? "Salvando..." : "Salvar avaliação"}
             </button>
           </div>
         </div>
       )}
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-2">
-        <div className="card p-4">
-          <p className="label">Peso (kg)</p>
-          <LineChart data={weightChart} unit="kg" />
-        </div>
-        <div className="card p-4">
-          <p className="label">% de gordura</p>
-          <LineChart data={bodyFatChart} unit="%" color="#f59e0b" />
-        </div>
-        <div className="card p-4">
-          <p className="label">Cintura (cm)</p>
-          <LineChart data={waistChart} unit="cm" color="#38bdf8" />
-        </div>
-        <div className="card p-4">
-          <p className="label">Soma das dobras (mm)</p>
-          <LineChart data={foldSumChart} unit="mm" color="#f472b6" />
-        </div>
+      <div className="mt-6">
+        <AssessmentCharts assessments={assessments} />
       </div>
 
       <h2 className="mt-6 text-lg font-bold tracking-tight">Histórico</h2>
       {history.length === 0 ? (
-        <div className="card mt-4 p-10 text-center text-sm text-zinc-400">
-          Nenhuma avaliação registrada ainda.
-        </div>
+        <div className="card mt-4 p-10 text-center text-sm text-zinc-400">Nenhuma avaliação registrada ainda.</div>
       ) : (
         <div className="mt-4 space-y-3">
-          {history.map((a) => {
-            const foldVals = [
-              a.fold_triceps,
-              a.fold_subscapular,
-              a.fold_suprailiac,
-              a.fold_abdominal,
-              a.fold_chest,
-              a.fold_midaxillary,
-              a.fold_thigh,
-            ];
-            const foldSum = foldVals.some((v) => v !== null)
-              ? foldVals.reduce((s: number, v) => s + (v ?? 0), 0)
-              : null;
-
-            return (
-              <div key={a.id} className="card p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="font-semibold text-zinc-100">
-                    {a.date.split("-").reverse().join("/")}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteAssessment(a.id)}
-                    className="grid h-8 w-8 place-items-center rounded-lg border border-ink-700 text-zinc-400 hover:bg-ink-800 hover:text-red-400"
-                    aria-label="Excluir avaliação"
-                  >
-                    <Trash width={14} height={14} />
-                  </button>
-                </div>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {a.weight !== null && <span className="chip">Peso: {a.weight} kg</span>}
-                  {a.body_fat !== null && <span className="chip">% gordura: {a.body_fat}%</span>}
-                  {a.waist !== null && <span className="chip">Cintura: {a.waist} cm</span>}
-                  {foldSum !== null && <span className="chip">Dobras: {foldSum.toFixed(1)} mm</span>}
-                </div>
-                {a.notes && <p className="mt-2 text-sm text-zinc-400">{a.notes}</p>}
-                {a.photos.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {a.photos.map((url, i) => (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        key={i}
-                        src={url}
-                        alt="Foto de progresso"
-                        className="h-16 w-16 rounded-lg object-cover"
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+          {history.map((a) => (
+            <AssessmentCard key={a.id} assessment={a} onDelete={handleDeleteAssessment} />
+          ))}
         </div>
       )}
+    </div>
+  );
+}
+
+function SectionTitle({ children }: { children: React.ReactNode }) {
+  return <h3 className="mt-5 text-sm font-bold uppercase tracking-wide text-zinc-300">{children}</h3>;
+}
+
+function UseValue({ text, onUse }: { text: React.ReactNode; onUse: () => void }) {
+  return (
+    <div className="mt-2 flex items-center gap-3 rounded-xl border border-brand-300/30 bg-brand-300/10 p-3">
+      <p className="text-sm text-zinc-200">{text}</p>
+      <button type="button" onClick={onUse} className="btn-ghost">
+        Usar este valor
+      </button>
     </div>
   );
 }

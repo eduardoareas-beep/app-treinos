@@ -83,7 +83,34 @@ export type WorkoutItem = {
   rest_seconds: number | null;
   notes: string | null;
   order_index: number;
+  kind: ItemKind;
+  config: BlockConfig;
   created_at: string;
+};
+
+// Tipo do item da ficha: musculação (séries) ou um bloco com timer.
+export type ItemKind = "strength" | "tabata" | "amrap" | "emom" | "fortime" | "run";
+
+export type RunZone = 1 | 2 | 3 | 4 | 5;
+
+// Configuração dos blocos (jsonb). Só os campos do tipo do item são usados.
+export type BlockConfig = {
+  // tabata
+  work_s?: number;
+  rest_s?: number;
+  rounds?: number;
+  // amrap / emom / fortime / corrida contínua
+  minutes?: number;
+  // emom
+  interval_s?: number;
+  // corrida
+  run_mode?: "continuo" | "intervalado";
+  zone?: RunZone;
+  warmup_min?: number;
+  cooldown_min?: number;
+  reps?: number; // tiros
+  distance_m?: number; // por tiro (se não usar tempo)
+  // work_s (tempo por tiro) e rest_s (descanso entre tiros) reaproveitam os campos do tabata
 };
 
 export type SessionDetailItem = {
@@ -92,6 +119,9 @@ export type SessionDetailItem = {
   sets_done: number;
   sets_total: number;
   load: string | null;
+  // Blocos com timer: resultado em texto (ex.: "5 rounds", "12:34", "6/6 tiros")
+  kind?: ItemKind;
+  result?: string | null;
 };
 
 export type SessionLog = {
@@ -213,10 +243,45 @@ export type Assessment = {
   fold_chest: number | null;
   fold_midaxillary: number | null;
   fold_thigh: number | null;
+  fold_calf: number | null; // panturrilha medial (Petroski)
+  protocol: SkinfoldProtocol | null;
+  // bioimpedância
+  bio_fat_pct: number | null;
+  bio_muscle_kg: number | null;
+  bio_water_pct: number | null;
+  bio_visceral: number | null;
+  bio_bmr: number | null;
+  bio_metabolic_age: number | null;
+  // VO2máx (ml/kg/min)
+  vo2max: number | null;
+  vo2_method: "cooper" | "manual" | null;
+  cooper_distance_m: number | null;
+  // avaliação postural
+  posture: Partial<Record<PostureKey, PostureGrade>>;
+  posture_notes: string | null;
   notes: string | null;
   photos: string[]; // URLs assinadas do Supabase Storage
   created_at: string;
 };
+
+export type SkinfoldProtocol = "pollock7" | "pollock3" | "guedes" | "petroski";
+
+export type PostureGrade = "leve" | "moderado" | "acentuado";
+
+export type PostureKey =
+  | "cabeca_anteriorizada"
+  | "ombros_protusos"
+  | "desnivel_ombros"
+  | "hipercifose"
+  | "hiperlordose"
+  | "retificacao_lombar"
+  | "escoliose"
+  | "desnivel_pelvico"
+  | "joelho_valgo"
+  | "joelho_varo"
+  | "joelho_hiperextensao"
+  | "pe_plano"
+  | "pe_cavo";
 
 export const SKINFOLD_FIELDS: { key: keyof Assessment; label: string }[] = [
   { key: "fold_chest", label: "Peitoral" },
@@ -226,6 +291,7 @@ export const SKINFOLD_FIELDS: { key: keyof Assessment; label: string }[] = [
   { key: "fold_abdominal", label: "Abdominal" },
   { key: "fold_suprailiac", label: "Suprailíaca" },
   { key: "fold_thigh", label: "Coxa" },
+  { key: "fold_calf", label: "Panturrilha medial" },
 ];
 
 // ---- Anamnese / PAR-Q ----
