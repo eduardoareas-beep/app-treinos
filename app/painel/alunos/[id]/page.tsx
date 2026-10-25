@@ -22,7 +22,7 @@ export default async function AlunoPage({
 }: {
   params: { id: string };
 }) {
-  const { supabase, user } = await requirePersonal();
+  const { supabase, user, profile } = await requirePersonal();
 
   const since = `${addDays(todayISO(), -84)}T00:00:00Z`;
 
@@ -39,6 +39,7 @@ export default async function AlunoPage({
     { data: days },
     { data: library },
     { data: itemGroups },
+    { data: invite },
   ] = await Promise.all([
     supabase.from("students").select("*").eq("id", params.id).eq("personal_id", user.id).maybeSingle(),
     supabase
@@ -68,6 +69,13 @@ export default async function AlunoPage({
       .from("workout_items")
       .select("name, muscle_group, workout_days!inner(workouts!inner(student_id))")
       .eq("workout_days.workouts.student_id", params.id),
+    supabase
+      .from("student_invites")
+      .select("used_at, revoked_at, expires_at")
+      .eq("student_id", params.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ]);
 
   if (!student) notFound();
@@ -96,6 +104,8 @@ export default async function AlunoPage({
         }),
       )}
       student={student as Student}
+      personalName={profile?.full_name ?? null}
+      invite={invite ?? null}
       initialWorkouts={(workouts ?? []) as Workout[]}
       initialAssessments={(assessments ?? []) as Assessment[]}
       initialAnamnese={(anamnese ?? null) as Anamnese | null}

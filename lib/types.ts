@@ -4,6 +4,7 @@ export type Profile = {
   id: string;
   role: Role;
   full_name: string | null;
+  onboarding_dismissed_at?: string | null; // checklist do painel dispensado
   created_at: string;
 };
 

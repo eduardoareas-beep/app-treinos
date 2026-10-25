@@ -1,0 +1,111 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import InviteLinks from "@/components/InviteLinks";
+import { inviteState, inviteUrl, type InviteState } from "@/lib/invites";
+import type { Student } from "@/lib/types";
+
+export type InviteInfo = { used_at: string | null; revoked_at: string | null; expires_at: string };
+
+const date = (iso: string) => new Date(iso).toLocaleDateString("pt-BR");
+
+/** Cartão do aluno: gerar/revogar link de convite, WhatsApp, QR code e desvincular. */
+export default function InviteCard({
+  student,
+  personalName,
+  invite,
+}: {
+  student: Student;
+  personalName: string | null;
+  invite: InviteInfo | null;
+}) {
+  const router = useRouter();
+  const [url, setUrl] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const state: InviteState | null = invite ? inviteState(invite) : null;
+  const linked = !!student.user_id;
+
+  async function generate() {
+    setBusy(true);
+    setError(null);
+    const supabase = createClient();
+    const { data, error: rpcErr } = await supabase.rpc("create_student_invites", { p_student_ids: [student.id] });
+    setBusy(false);
+    const token = (data as { token: string }[] | null)?.[0]?.token;
+    if (rpcErr || !token) return setError("Não foi possível gerar o link.");
+    setUrl(inviteUrl(window.location.origin, token));
+    router.refresh();
+  }
+
+  async function revoke() {
+    if (!confirm("Cancelar o link? Quem o receber não conseguirá mais usar.")) return;
+    setBusy(true);
+    const supabase = createClient();
+    await supabase.rpc("revoke_student_invites", { p_student_id: student.id });
+    setBusy(false);
+    setUrl(null);
+    router.refresh();
+  }
+
+  async function unlink() {
+    if (!confirm(`Desvincular ${student.full_name}? A pessoa perde o acesso a esta ficha e o aluno ganha um novo código de convite.`)) return;
+    setBusy(true);
+    const supabase = createClient();
+    const { error: rpcErr } = await supabase.rpc("unlink_student", { p_student_id: student.id });
+    setBusy(false);
+    if (rpcErr) return setError("Não foi possível desvincular.");
+    router.refresh();
+  }
+
+  return (
+    <div className="card mt-4 space-y-3 p-5">
+      <div className="flex items-center justify-between gap-3">
+        <p className="font-semibold">Convite por link</p>
+        {linked ? (
+          <span className="chip border-brand-300 text-brand-300">
+            Vinculado{state === "usado" && invite?.used_at ? ` em ${date(invite.used_at)}` : ""}
+          </span>
+        ) : state === "ativo" ? (
+          <span className="chip">Ativo até {date(invite!.expires_at)}</span>
+        ) : state ? (
+          <span className="chip text-amber-200">{state === "usado" ? "Usado" : state === "revogado" ? "Cancelado" : "Vencido"}</span>
+        ) : null}
+      </div>
+
+      {linked ? (
+        <>
+          <p className="text-sm text-zinc-400">Este aluno já tem conta. Se o link foi usado por outra pessoa, desvincule.</p>
+          <button type="button" onClick={unlink} disabled={busy} className="btn-ghost">
+            Desvincular
+          </button>
+        </>
+      ) : (
+        <>
+          {url ? (
+            <InviteLinks url={url} studentName={student.full_name} phone={student.phone} personalName={personalName} />
+          ) : (
+            <p className="text-sm text-zinc-400">
+              O aluno abre o link, cria a conta com os dados já preenchidos e fica vinculado. O link vale 14 dias e só pode ser usado uma vez.
+              {state === "ativo" && " Por segurança, o link anterior não pode ser exibido de novo: gere um novo para reenviar."}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={generate} disabled={busy} className={url ? "btn-ghost" : "btn-primary"}>
+              {busy ? "Gerando…" : state === "ativo" || url ? "Gerar novo link" : "Gerar link de convite"}
+            </button>
+            {(state === "ativo" || url) && (
+              <button type="button" onClick={revoke} disabled={busy} className="btn-ghost">
+                Cancelar link
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      {error && <p className="text-sm text-red-400">{error}</p>}
+    </div>
+  );
+}

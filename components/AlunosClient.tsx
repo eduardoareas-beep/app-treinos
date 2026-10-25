@@ -18,6 +18,7 @@ export default function AlunosClient({
   initialStatus,
   risk,
   initialRisk,
+  initialNew = false,
 }: {
   personalId: string;
   initialStudents: Student[];
@@ -25,6 +26,7 @@ export default function AlunosClient({
   initialStatus: AdherenceStatus | null;
   risk: Record<string, ChurnRisk>;
   initialRisk: ChurnLevel | null;
+  initialNew?: boolean;
 }) {
   const [students, setStudents] = useState<Student[]>(initialStudents);
   const [statusFilter, setStatusFilter] = useState<AdherenceStatus | null>(initialStatus);
@@ -43,7 +45,7 @@ export default function AlunosClient({
       if (sortKey === "adesao") return (A.rate ?? 2) - (B.rate ?? 2);
       return (B.daysSince ?? 999) - (A.daysSince ?? 999);
     });
-  const [showForm, setShowForm] = useState(false);
+  const [showForm, setShowForm] = useState(initialNew);
   const [applying, setApplying] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -104,7 +106,10 @@ export default function AlunosClient({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/painel/importar" className="btn-ghost">
+          <Link href="/painel/importar?aba=alunos" className="btn-ghost">
+            Importar planilha
+          </Link>
+          <Link href="/painel/importar?aba=fichas" className="btn-ghost">
             Importar fichas
           </Link>
           <button type="button" onClick={() => setApplying(true)} className="btn-ghost">
@@ -196,14 +201,19 @@ export default function AlunosClient({
             Adicione seu primeiro cliente para começar a montar fichas de
             treino.
           </p>
-          <button
-            type="button"
-            onClick={() => setShowForm(true)}
-            className="btn-primary mt-2"
-          >
-            <Plus width={18} height={18} />
-            Novo aluno
-          </button>
+          <div className="mt-2 flex flex-wrap justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowForm(true)}
+              className="btn-primary"
+            >
+              <Plus width={18} height={18} />
+              Novo aluno
+            </button>
+            <Link href="/painel/importar?aba=alunos" className="btn-ghost">
+              Importar planilha
+            </Link>
+          </div>
         </div>
       ) : (
         <>

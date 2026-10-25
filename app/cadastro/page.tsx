@@ -1,15 +1,30 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Logo } from "@/components/Icons";
 import type { Role } from "@/lib/types";
 import PasswordInput from "@/components/PasswordInput";
+import { INVITE_ERRORS, isTokenShape } from "@/lib/invites";
+
+type InvitePreview = { status: string; personal_name?: string; student_name?: string; student_email?: string | null };
+
+const BLOCKED = "Muitas tentativas. Aguarde 15 minutos e tente de novo.";
 
 export default function CadastroPage() {
+  return (
+    <Suspense>
+      <Cadastro />
+    </Suspense>
+  );
+}
+
+function Cadastro() {
   const router = useRouter();
+  const inviteToken = useSearchParams().get("convite");
+  const [invite, setInvite] = useState<InvitePreview | null>(null);
 
   const [tab, setTab] = useState<Role>("personal");
   const [fullName, setFullName] = useState("");
@@ -19,6 +34,28 @@ export default function CadastroPage() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // Link de convite: busca o nome do personal e pré-preenche nome e e-mail.
+  useEffect(() => {
+    if (!inviteToken) return;
+    if (!isTokenShape(inviteToken)) {
+      setInvite({ status: "invalid" });
+      return;
+    }
+    createClient()
+      .rpc("get_invite_preview", { p_token: inviteToken })
+      .then(({ data }) => {
+        const p = (data ?? { status: "invalid" }) as InvitePreview;
+        setInvite(p);
+        if (p.status === "ok") {
+          setTab("aluno");
+          setFullName(p.student_name ?? "");
+          setEmail(p.student_email ?? "");
+        }
+      });
+  }, [inviteToken]);
+
+  const viaLink = invite?.status === "ok";
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -55,19 +92,27 @@ export default function CadastroPage() {
     }
 
     if (!data.session) {
-      setInfo("Conta criada! Confirme seu e-mail antes de entrar.");
+      setInfo(
+        viaLink
+          ? "Conta criada! Confirme seu e-mail, entre e abra o link do convite de novo para vincular."
+          : "Conta criada! Confirme seu e-mail antes de entrar.",
+      );
       setLoading(false);
       return;
     }
 
     if (tab === "aluno") {
-      const { error: claimError } = await supabase.rpc("claim_student", {
-        code: code.trim(),
-      });
+      const { data: claimed, error: claimError } = viaLink
+        ? await supabase.rpc("claim_student_by_token", { p_token: inviteToken })
+        : await supabase.rpc("claim_student", { code: code.trim() });
 
-      if (claimError) {
+      if (claimError || !claimed?.id) {
         setInfo(
-          "Conta criada, mas o código é inválido ou já foi usado. Você pode vincular depois.",
+          claimError?.message.includes("tentativas")
+            ? `Conta criada, mas ${BLOCKED.toLowerCase()}`
+            : viaLink
+              ? "Conta criada, mas não foi possível usar o link. Peça um novo ao seu personal."
+              : "Conta criada, mas o código é inválido ou já foi usado. Você pode vincular depois.",
         );
       }
 
@@ -90,10 +135,16 @@ export default function CadastroPage() {
         <div className="card p-6">
           <h1 className="mb-1 text-lg font-bold">Criar conta</h1>
           <p className="mb-5 text-sm text-zinc-400">
-            Comece a usar o Treino. em poucos segundos.
+            {viaLink
+              ? `${invite?.personal_name} convidou você para o Treino.`
+              : "Comece a usar o Treino. em poucos segundos."}
           </p>
 
-          <div className="mb-5 grid grid-cols-2 gap-1 rounded-xl border border-ink-700 bg-ink-850 p-1">
+          {invite && !viaLink && (
+            <p className="mb-5 text-sm text-red-400">{INVITE_ERRORS[invite.status] ?? INVITE_ERRORS.invalid}</p>
+          )}
+
+          <div className={`mb-5 ${viaLink ? "hidden" : ""} grid grid-cols-2 gap-1 rounded-xl border border-ink-700 bg-ink-850 p-1`}>
             <button
               type="button"
               onClick={() => setTab("personal")}
@@ -164,7 +215,7 @@ export default function CadastroPage() {
               />
             </div>
 
-            {tab === "aluno" && (
+            {tab === "aluno" && !viaLink && (
               <div>
                 <label className="label" htmlFor="code">
                   Código do convite
