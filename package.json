@@ -9,7 +9,9 @@
     "lint": "next lint",
     "ios:sync": "cap sync ios",
     "ios:open": "cap open ios",
-    "test": "tsx --test lib/*.test.ts"
+    "test": "tsx --test lib/*.test.ts",
+    "catalog:build": "tsx scripts/catalog/build.ts",
+    "catalog:import": "tsx scripts/catalog/import.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

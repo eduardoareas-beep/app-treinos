@@ -1414,3 +1414,185 @@ alter table public.ai_usage add constraint ai_usage_feature_check
   check (feature in ('generate_workout', 'import_workout', 'substitute_exercise'));
 create index if not exists ai_usage_student_idx on public.ai_usage (student_id, created_at desc)
   where student_id is not null;
+
+-- =====================================================================
+--  BIBLIOTECA GLOBAL DE EXERCÍCIOS (docs/specs-proximas-features.md, item 3)
+-- =====================================================================
+-- Catálogo único e somente leitura (escrita só pela service role, via
+-- `npm run catalog:import`). `exercises` segue por personal e guarda os
+-- exercícios criados por ele e as personalizações (catalog_id preenchido).
+create extension if not exists pg_trgm;
+
+-- Minúsculas e sem acento, IMMUTABLE (usável em índice). Sem depender de unaccent.
+create or replace function public.norm_text(t text)
+returns text
+language sql immutable parallel safe
+as $$
+  select translate(lower(coalesce(t, '')),
+    'áàâãäéèêëíìîïóòôõöúùûüçñ', 'aaaaaeeeeiiiiooooouuuucn');
+$$;
+
+create table if not exists public.exercise_catalog (
+  id            uuid primary key default gen_random_uuid(),
+  name          text not null,
+  aliases       text[] not null default '{}',
+  muscle_group  text not null,
+  secondary     text[] not null default '{}',
+  equipment     text,
+  level         text check (level in ('iniciante', 'intermediario', 'avancado')),
+  mechanic      text check (mechanic in ('composto', 'isolado')),
+  instructions  text,
+  images        text[] not null default '{}',
+  video_url     text,
+  source        text not null,
+  source_id     text,
+  license       text not null,
+  reviewed      boolean not null default false,
+  search_text   text not null default '',
+  created_at    timestamptz not null default now()
+);
+
+-- Chave de idempotência da importação: (source, source_id)
+create unique index if not exists exercise_catalog_source_uidx
+  on public.exercise_catalog (source, source_id);
+
+-- Texto de busca (nome + apelidos, sem acento), mantido por trigger
+create or replace function public.exercise_catalog_set_search()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.search_text := public.norm_text(new.name || ' ' || array_to_string(new.aliases, ' '));
+  return new;
+end;
+$$;
+drop trigger if exists exercise_catalog_search_trg on public.exercise_catalog;
+create trigger exercise_catalog_search_trg
+  before insert or update of name, aliases on public.exercise_catalog
+  for each row execute function public.exercise_catalog_set_search();
+
+create index if not exists exercise_catalog_search_idx
+  on public.exercise_catalog using gin (search_text gin_trgm_ops);
+create index if not exists exercise_catalog_group_idx
+  on public.exercise_catalog (muscle_group) where reviewed;
+
+alter table public.exercise_catalog enable row level security;
+-- Leitura para qualquer usuário logado, só do que foi revisado. Sem políticas de
+-- escrita: só a service role (que ignora a RLS) altera o catálogo.
+drop policy if exists exercise_catalog_read on public.exercise_catalog;
+create policy exercise_catalog_read on public.exercise_catalog
+  for select to authenticated using (reviewed);
+
+alter table public.exercises
+  add column if not exists catalog_id uuid references public.exercise_catalog (id) on delete set null;
+alter table public.workout_items
+  add column if not exists catalog_id uuid references public.exercise_catalog (id) on delete set null;
+create index if not exists exercises_catalog_idx on public.exercises (catalog_id) where catalog_id is not null;
+create index if not exists workout_items_catalog_idx on public.workout_items (catalog_id) where catalog_id is not null;
+
+-- Busca por nome/apelido, sem acento e tolerante a erro leve de digitação.
+-- Ordem: nome exato, começa com, contém, depois por similaridade.
+create or replace function public.search_exercise_catalog(
+  q text default '',
+  p_group text default null,
+  p_equipment text default null,
+  p_level text default null,
+  p_limit int default 40,
+  p_offset int default 0
+)
+returns setof public.exercise_catalog
+language sql stable
+as $$
+  with n as (select public.norm_text(trim(q)) as t)
+  select c.*
+  from public.exercise_catalog c, n
+  where c.reviewed
+    and (p_group is null or c.muscle_group = p_group)
+    and (p_equipment is null or c.equipment = p_equipment)
+    and (p_level is null or c.level = p_level)
+    and (n.t = ''
+         or c.search_text like '%' || n.t || '%'
+         or word_similarity(n.t, c.search_text) >= 0.45)
+  order by
+    case
+      when n.t = '' then 0
+      when public.norm_text(c.name) = n.t then 3
+      when c.search_text like n.t || '%' then 2
+      when c.search_text like '%' || n.t || '%' then 1
+      else 0
+    end desc,
+    word_similarity(n.t, c.search_text) desc,
+    c.name
+  limit least(greatest(p_limit, 1), 200)
+  offset greatest(p_offset, 0);
+$$;
+grant execute on function public.search_exercise_catalog(text, text, text, text, int, int) to authenticated;
+
+-- Denúncia "exercício errado": fila de revisão (lida só pelo servidor)
+create table if not exists public.exercise_reports (
+  id           uuid primary key default gen_random_uuid(),
+  catalog_id   uuid not null references public.exercise_catalog (id) on delete cascade,
+  reporter_id  uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  reason       text not null check (char_length(reason) between 3 and 500),
+  status       text not null default 'aberta' check (status in ('aberta', 'resolvida', 'descartada')),
+  created_at   timestamptz not null default now()
+);
+create index if not exists exercise_reports_status_idx on public.exercise_reports (status, created_at);
+alter table public.exercise_reports enable row level security;
+drop policy if exists exercise_reports_insert on public.exercise_reports;
+create policy exercise_reports_insert on public.exercise_reports
+  for insert to authenticated with check (reporter_id = auth.uid());
+drop policy if exists exercise_reports_own_select on public.exercise_reports;
+create policy exercise_reports_own_select on public.exercise_reports
+  for select to authenticated using (reporter_id = auth.uid());
+
+-- Vídeos enviados pelo personal (MP4 curto, até 3 MB). Caminho: {personal_id}/{arquivo}
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('exercise-media', 'exercise-media', false, 3145728, array['video/mp4'])
+on conflict (id) do update
+  set file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists exercise_media_personal_all on storage.objects;
+create policy exercise_media_personal_all on storage.objects
+  for all using (
+    bucket_id = 'exercise-media' and (storage.foldername(name))[1] = auth.uid()::text
+  )
+  with check (
+    bucket_id = 'exercise-media' and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+-- Migra os exercícios já carregados do seed para o catálogo, só os que casam 1:1
+-- por nome/apelido (sem acento). Não apaga nem altera nome/mídia de ninguém: apenas
+-- preenche catalog_id (em exercises e nos itens de ficha que apontam para eles).
+-- Roda ao fim de `npm run catalog:import`; pode ser repetida.
+create or replace function public.link_seed_exercises_to_catalog()
+returns table (exercises_linked int, items_linked int)
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_ex int;
+  v_it int;
+begin
+  with names as (
+    select c.id, public.norm_text(c.name) as n from public.exercise_catalog c where c.reviewed
+    union all
+    select c.id, public.norm_text(a) from public.exercise_catalog c, unnest(c.aliases) a where c.reviewed
+  ), uniq as (
+    select n, (array_agg(distinct id))[1] as id
+    from names group by n having count(distinct id) = 1
+  )
+  update public.exercises e set catalog_id = u.id
+  from uniq u
+  where e.catalog_id is null and public.norm_text(e.name) = u.n;
+  get diagnostics v_ex = row_count;
+
+  update public.workout_items wi set catalog_id = e.catalog_id
+  from public.exercises e
+  where wi.exercise_id = e.id and wi.catalog_id is null and e.catalog_id is not null;
+  get diagnostics v_it = row_count;
+
+  return query select v_ex, v_it;
+end;
+$$;
+revoke all on function public.link_seed_exercises_to_catalog() from public, anon, authenticated;

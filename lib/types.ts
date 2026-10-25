@@ -35,6 +35,7 @@ export type Exercise = {
   image2_url: string | null; // posição final (para animar o movimento)
   media_url: string | null; // vídeo (ex: YouTube)
   instructions: string | null;
+  catalog_id?: string | null; // personalização de um item de exercise_catalog
   created_at: string;
 };
 
@@ -73,6 +74,7 @@ export type WorkoutItem = {
   id: string;
   day_id: string;
   exercise_id: string | null;
+  catalog_id?: string | null; // exercício do catálogo global usado sem copiar
   name: string;
   muscle_group: string | null;
   image_url: string | null;

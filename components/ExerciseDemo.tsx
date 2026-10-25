@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { isDirectVideo } from "@/lib/exerciseCatalog";
 
 /**
  * ExerciseDemo — botão de texto que abre um modal com foto(s)/vídeo de
@@ -15,6 +16,10 @@ import { useEffect, useMemo, useState } from "react";
  *   video?: string | null;
  *   label?: string;        // texto do botão, default "ver demonstração"
  *   className?: string;    // classes do botão-texto
+ *
+ * `video` pode ser YouTube (embed) ou um MP4 (vídeo enviado pelo personal).
+ * O MP4 só é baixado depois de um toque em "Tocar vídeo" (nada de preload):
+ * no celular, fora do wifi, o modal mostra a foto e não gasta dados sozinho.
  *
  * Retorna null se não há image nem video (nada para demonstrar).
  */
@@ -36,8 +41,10 @@ export default function ExerciseDemo({
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"photos" | "video">(image ? "photos" : "video");
   const [frame, setFrame] = useState(0);
+  const [playing, setPlaying] = useState(false);
 
-  const embedUrl = useMemo(() => (video ? toYoutubeEmbed(video) : null), [video]);
+  const direct = !!video && isDirectVideo(video);
+  const embedUrl = useMemo(() => (video && !direct ? toYoutubeEmbed(video) : null), [video, direct]);
 
   // Alterna entre image e image2 a cada ~850ms enquanto o modal está aberto
   // e estamos no modo fotos, criando um efeito de "movimento animado".
@@ -58,7 +65,10 @@ export default function ExerciseDemo({
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setPlaying(false);
+          setOpen(true);
+        }}
         className={className}
       >
         {label}
@@ -99,7 +109,31 @@ export default function ExerciseDemo({
 
               {mode === "video" && video && (
                 <>
-                  {embedUrl ? (
+                  {direct ? (
+                    playing ? (
+                      <video
+                        src={video}
+                        poster={image ?? undefined}
+                        controls
+                        autoPlay
+                        playsInline
+                        preload="none"
+                        className="mx-auto max-h-80 w-full rounded-lg bg-black object-contain"
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setPlaying(true)}
+                        className="relative mx-auto grid min-h-40 w-full place-items-center overflow-hidden rounded-lg border border-ink-700 bg-ink-900"
+                      >
+                        {image && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={image} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-contain opacity-60" />
+                        )}
+                        <span className="btn-primary relative">▶ Tocar vídeo</span>
+                      </button>
+                    )
+                  ) : embedUrl ? (
                     <div className="aspect-video w-full overflow-hidden rounded-lg">
                       <iframe
                         src={embedUrl}

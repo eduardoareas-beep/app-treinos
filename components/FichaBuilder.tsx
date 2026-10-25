@@ -10,6 +10,8 @@ import ScheduleEditor from "@/components/ScheduleEditor";
 import CyclePlanner from "@/components/CyclePlanner";
 import ExerciseThumb from "@/components/ExerciseThumb";
 import ExerciseDemo from "@/components/ExerciseDemo";
+import ExercisePicker from "@/components/ExercisePicker";
+import { itemFromCatalog, itemFromExercise, type PickerOption } from "@/lib/exerciseCatalog";
 import { ChevronLeft, ChevronRight, More, Plus, Print, Trash } from "@/components/Icons";
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -305,6 +307,8 @@ function DayCard({
   onItemAdded: (item: WorkoutItem) => void;
 }) {
   const [newExerciseName, setNewExerciseName] = useState("");
+  // Exercício escolhido no seletor (meu ou do catálogo). Sem escolha, vale o nome digitado.
+  const [picked, setPicked] = useState<PickerOption | null>(null);
   const [newKind, setNewKind] = useState<ItemKind>("strength");
   const [addingItem, setAddingItem] = useState(false);
   // Exercícios abertos para edição (fechados mostram só o resumo)
@@ -316,7 +320,6 @@ function DayCard({
       else next.add(id);
       return next;
     });
-  const datalistId = `exercise-library-${day.id}`;
 
   async function handleAddExercise(e: FormEvent) {
     e.preventDefault();
@@ -326,18 +329,29 @@ function DayCard({
     if (!name) return;
 
     const match = block ? undefined : library.find((ex) => ex.name.trim() === name);
+    // Catálogo usa a foto do próprio catálogo, sem criar cópia; "meu" e nome digitado seguem como antes.
+    const chosen = block
+      ? null
+      : picked && picked.exercise.name === name
+        ? picked.kind === "catalog"
+          ? itemFromCatalog(picked.exercise)
+          : itemFromExercise(picked.exercise)
+        : match
+          ? itemFromExercise(match)
+          : null;
 
     setAddingItem(true);
     const { data, error } = await supabase
       .from("workout_items")
       .insert({
         day_id: day.id,
-        exercise_id: match?.id ?? null,
+        exercise_id: chosen?.exercise_id ?? null,
+        catalog_id: chosen?.catalog_id ?? null,
         name,
-        muscle_group: match?.muscle_group ?? null,
-        image_url: match?.image_url ?? null,
-        image2_url: match?.image2_url ?? null,
-        media_url: match?.media_url ?? null,
+        muscle_group: chosen?.muscle_group ?? null,
+        image_url: chosen?.image_url ?? null,
+        image2_url: chosen?.image2_url ?? null,
+        media_url: chosen?.media_url ?? null,
         sets: block ? null : "3",
         reps: block ? null : "12",
         kind: newKind,
@@ -357,6 +371,7 @@ function DayCard({
     // O novo já abre para ajustar séries/reps
     setExpanded((prev) => new Set(prev).add((data as WorkoutItem).id));
     setNewExerciseName("");
+    setPicked(null);
   }
 
   return (
@@ -422,18 +437,24 @@ function DayCard({
             </option>
           ))}
         </select>
-        <input
-          list={newKind === "strength" ? datalistId : undefined}
-          value={newExerciseName}
-          onChange={(e) => setNewExerciseName(e.target.value)}
-          placeholder={newKind === "strength" ? "Nome do exercício" : `Nome do bloco (opcional, ex.: ${KIND_LABEL[newKind]} de pernas)`}
-          className="input min-w-0 flex-1"
-        />
-        <datalist id={datalistId}>
-          {library.map((ex) => (
-            <option key={ex.id} value={ex.name} />
-          ))}
-        </datalist>
+        {newKind === "strength" ? (
+          <ExercisePicker
+            supabase={supabase}
+            library={library}
+            value={newExerciseName}
+            onValueChange={setNewExerciseName}
+            onPick={setPicked}
+            placeholder="Buscar exercício (nome ou apelido)"
+            className="order-first basis-full sm:order-none sm:basis-0"
+          />
+        ) : (
+          <input
+            value={newExerciseName}
+            onChange={(e) => setNewExerciseName(e.target.value)}
+            placeholder={`Nome do bloco (opcional, ex.: ${KIND_LABEL[newKind]} de pernas)`}
+            className="input min-w-0 flex-1"
+          />
+        )}
         <button type="submit" disabled={addingItem} className="btn-ghost shrink-0">
           <Plus width={16} height={16} />
           Adicionar
