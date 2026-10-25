@@ -4,6 +4,7 @@ import TreinoExec, { type PrevSets } from "@/components/TreinoExec";
 import { addDays, todayISO } from "@/lib/dates";
 import { exerciseKey } from "@/lib/progress";
 import { resolveScheduledDate, type LogLite } from "@/lib/schedule";
+import type { LibraryExercise } from "@/lib/swap";
 import type {
   ScheduleEntry,
   SessionSet,
@@ -42,7 +43,7 @@ export default async function TreinoDayPage({
   const items = (itemsData as WorkoutItem[] | null) ?? [];
 
   const today = todayISO();
-  const [{ data: scheduleData }, { data: logsData }, { data: setsData }] = await Promise.all([
+  const [{ data: scheduleData }, { data: logsData }, { data: setsData }, { data: libraryData }] = await Promise.all([
     supabase.from("workout_schedule").select("*").eq("workout_id", workout.id),
     supabase
       .from("session_logs")
@@ -56,6 +57,12 @@ export default async function TreinoDayPage({
       .eq("done", true)
       .order("performed_at", { ascending: false })
       .limit(2000),
+    // Biblioteca do personal, para o aluno trocar exercício (funciona offline)
+    supabase
+      .from("exercises")
+      .select("id, name, muscle_group, image_url, image2_url, media_url")
+      .eq("personal_id", workout.personal_id)
+      .order("name"),
   ]);
 
   const scheduledDate = resolveScheduledDate(
@@ -101,6 +108,7 @@ export default async function TreinoDayPage({
     <TreinoExec
       day={day}
       items={items}
+      library={(libraryData ?? []) as LibraryExercise[]}
       studentId={student.id}
       scheduledDate={scheduledDate}
       recentByKey={recentByKey}

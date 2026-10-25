@@ -5,6 +5,8 @@ import { createClient } from "@/lib/supabase/client";
 import { formatShort, WEEKDAYS_SHORT } from "@/lib/dates";
 import { buildSeries, formatSets } from "@/lib/progress";
 import { STATUS_INFO, type Adherence, type DayState } from "@/lib/adherence";
+import { addDays, todayISO } from "@/lib/dates";
+import { SWAP_REASONS, summarizeSwaps } from "@/lib/swap";
 import type { SessionLog, SessionSet, Student, WorkoutDay } from "@/lib/types";
 
 const STATE_STYLE: Record<DayState, string> = {
@@ -65,6 +67,10 @@ export default function FrequenciaTab({
   for (let i = 0; i < heatmap.length; i += 7) weeks.push(heatmap.slice(i, i + 7));
 
   const recent = [...logs].sort((a, b) => b.completed_at.localeCompare(a.completed_at)).slice(0, 20);
+
+  // Trocas de exercício feitas pelo aluno (docs/specs-troca-exercicio.md, item 5)
+  const since30 = `${addDays(todayISO(), -30)}T00:00:00Z`;
+  const swaps30 = summarizeSwaps(logs.filter((l) => l.completed_at >= since30).flatMap((l) => l.detail ?? []));
 
   return (
     <div className="space-y-4">
@@ -163,6 +169,34 @@ export default function FrequenciaTab({
         </div>
       </div>
 
+      {swaps30.length > 0 && (
+        <div className="card p-4">
+          <p className="font-semibold">Trocas nos últimos 30 dias</p>
+          <p className="text-xs text-zinc-500">Exercícios da ficha que o aluno trocou durante o treino</p>
+          <ul className="mt-2 divide-y divide-ink-700">
+            {swaps30.map((s) => (
+              <li key={s.original} className="py-2 text-sm">
+                <p>
+                  <span className="font-semibold text-zinc-100">{s.original}</span>{" "}
+                  <span className="text-zinc-400">trocado {s.count}×</span>
+                </p>
+                <p className="text-xs text-zinc-400">
+                  {(Object.entries(s.reasons) as [keyof typeof SWAP_REASONS, number][])
+                    .map(([r, n]) => (
+                      <span key={r} className={r === "desconforto" ? "text-red-300" : ""}>
+                        {SWAP_REASONS[r].toLowerCase()} {n}×
+                      </span>
+                    ))
+                    .reduce<React.ReactNode[]>((acc, el, i) => (i ? [...acc, " · ", el] : [el]), [])}
+                  {" → "}
+                  {s.to.join(", ")}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div className="card p-4">
         <p className="font-semibold">Últimos treinos</p>
         {recent.length === 0 ? (
@@ -181,6 +215,7 @@ export default function FrequenciaTab({
               const series = open === log.id ? buildSeries(sessionSets[log.id] ?? []) : [];
               // Resultados de blocos com timer (Tabata, AMRAP, corrida...)
               const blocks = (log.detail ?? []).filter((d) => d.kind && d.kind !== "strength" && d.result);
+              const swapped = (log.detail ?? []).filter((d) => d.swapped_from);
               return (
                 <li key={log.id} className="py-2.5">
                   <button
@@ -204,6 +239,11 @@ export default function FrequenciaTab({
                             {` · esforço ${log.rpe}/10`}
                           </span>
                         )}
+                        {swapped.length > 0 && (
+                          <span className={swapped.some((d) => d.swap_reason === "desconforto") ? "text-red-300" : ""}>
+                            {` · ${swapped.length} troca${swapped.length === 1 ? "" : "s"}`}
+                          </span>
+                        )}
                       </p>
                     </div>
                   </button>
@@ -211,6 +251,12 @@ export default function FrequenciaTab({
                     <div className="mt-2 space-y-1 pl-12 text-xs text-zinc-400">
                       {!sessionSets[log.id] && <p>Carregando…</p>}
                       {sessionSets[log.id] && series.length === 0 && blocks.length === 0 && <p>Sem séries registradas.</p>}
+                      {swapped.map((d) => (
+                        <p key={`swap-${d.item_id}`} className={d.swap_reason === "desconforto" ? "text-red-300" : ""}>
+                          ⇄ {d.swapped_from} → <span className="text-zinc-200">{d.name}</span>
+                          {d.swap_reason ? ` (${SWAP_REASONS[d.swap_reason].toLowerCase()})` : ""}
+                        </p>
+                      ))}
                       {blocks.map((b) => (
                         <p key={b.item_id}>
                           <span className="text-zinc-200">{b.name}:</span> {b.result}

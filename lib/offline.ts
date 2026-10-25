@@ -1,6 +1,7 @@
 "use client";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Swap } from "@/lib/swap";
 
 // Treino sem internet (docs/specs-progressao-offline-saude.md, item 5):
 // fila de treinos concluídos no IndexedDB e rascunho do treino em andamento.
@@ -197,6 +198,7 @@ export type WorkoutDraft<Rows> = {
   startedAt: string;
   rows: Rows;
   blockResults: Record<string, string>;
+  swaps?: Record<string, Swap>; // trocas de exercício feitas neste treino
   savedAt: number;
 };
 
