@@ -3,8 +3,7 @@
 import { useMemo, useState } from "react";
 import LineChart from "@/components/LineChart";
 import { TrendUp } from "@/components/Icons";
-import { buildSeries, fmtKg, formatSets, type SessionPoint } from "@/lib/progress";
-import type { SessionSet } from "@/lib/types";
+import { fmtKg, formatSets, type ExerciseSeries, type SessionPoint } from "@/lib/progress";
 
 type Metric = "maxLoad" | "volume" | "est1rm" | "totalReps";
 type Period = "3m" | "6m" | "1a" | "tudo";
@@ -28,8 +27,8 @@ function valueOf(p: SessionPoint, m: Metric): number | null {
 }
 
 /** Evolução de carga/volume por exercício. Usado pelo personal e pelo aluno. */
-export default function ProgressoView({ sets }: { sets: SessionSet[] }) {
-  const series = useMemo(() => buildSeries(sets), [sets]);
+// series: calculadas no servidor (compactSeries), não as séries cruas.
+export default function ProgressoView({ series }: { series: ExerciseSeries[] }) {
   const [selected, setSelected] = useState<string | null>(series[0]?.key ?? null);
   const [metric, setMetric] = useState<Metric>("maxLoad");
   const [period, setPeriod] = useState<Period>("6m");

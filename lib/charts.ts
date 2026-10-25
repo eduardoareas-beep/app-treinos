@@ -115,24 +115,36 @@ export type MuscleBalance = {
   pairs: BalancePair[];
 };
 
-export function muscleBalance(
+// Séries feitas por dia e grupo muscular. É o que vai para o navegador: poucas
+// linhas, em vez de todas as séries do aluno.
+export type GroupDayCount = { date: string; group: string; n: number };
+
+export function groupCountsByDay(
   sets: Pick<SessionSet, "exercise_id" | "exercise_name" | "done" | "performed_at">[],
   groupOf: (s: Pick<SessionSet, "exercise_id" | "exercise_name">) => string,
-  today = todayISO(),
-  days = 28,
-): MuscleBalance {
+): GroupDayCount[] {
+  const counts = new Map<string, number>();
+  for (const s of sets) {
+    if (!s.done) continue;
+    const key = `${localDate(s.performed_at)}|${groupOf(s)}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return Array.from(counts.entries()).map(([key, n]) => {
+    const [date, group] = key.split("|");
+    return { date, group, n };
+  });
+}
+
+export function muscleBalance(counts: GroupDayCount[], today = todayISO(), days = 28): MuscleBalance {
   const start = addDays(today, -(days - 1));
   const prevStart = addDays(start, -days);
   const cur = new Map<string, number>();
   const prev = new Map<string, number>();
 
-  for (const s of sets) {
-    if (!s.done) continue;
-    const d = localDate(s.performed_at);
+  for (const { date: d, group: g, n } of counts) {
     if (d > today || d < prevStart) continue;
     const target = d >= start ? cur : prev;
-    const g = groupOf(s);
-    target.set(g, (target.get(g) ?? 0) + 1);
+    target.set(g, (target.get(g) ?? 0) + n);
   }
 
   const groups = Array.from(new Set(Array.from(cur.keys()).concat(Array.from(prev.keys()))))

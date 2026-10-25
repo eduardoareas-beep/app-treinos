@@ -2,8 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { BALANCE_MIN_SETS, makeGroupResolver, muscleBalance, type GroupSource } from "@/lib/charts";
-import type { SessionSet } from "@/lib/types";
+import { BALANCE_MIN_SETS, muscleBalance, type GroupDayCount } from "@/lib/charts";
 
 const PERIODS = [
   { weeks: 4, label: "4 semanas" },
@@ -13,17 +12,14 @@ const PERIODS = [
 // Séries feitas por grupo muscular, com a marca do período anterior e os pares
 // antagonistas. Alertas e a nota de "Outros" só aparecem para o personal.
 export default function MuscleBalanceChart({
-  sets,
-  groups,
+  counts,
   forPersonal = false,
 }: {
-  sets: SessionSet[];
-  groups: GroupSource;
+  counts: GroupDayCount[]; // séries por dia e grupo, calculadas no servidor
   forPersonal?: boolean;
 }) {
   const [weeks, setWeeks] = useState(4);
-  const groupOf = useMemo(() => makeGroupResolver(groups), [groups]);
-  const data = useMemo(() => muscleBalance(sets, groupOf, undefined, weeks * 7), [sets, groupOf, weeks]);
+  const data = useMemo(() => muscleBalance(counts, undefined, weeks * 7), [counts, weeks]);
   const max = Math.max(1, ...data.groups.map((g) => Math.max(g.sets, g.prev)));
 
   return (

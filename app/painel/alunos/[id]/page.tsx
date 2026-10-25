@@ -14,6 +14,8 @@ import AlunoDetail from "@/components/AlunoDetail";
 import { buildHeatmap, computeAdherence } from "@/lib/adherence";
 import { addDays, todayISO } from "@/lib/dates";
 import { withoutJoin } from "@/lib/withoutJoin";
+import { groupCountsByDay, makeGroupResolver } from "@/lib/charts";
+import { buildSeries, compactSeries } from "@/lib/progress";
 
 export default async function AlunoPage({
   params,
@@ -54,7 +56,7 @@ export default async function AlunoPage({
       .order("completed_at", { ascending: false }),
     supabase
       .from("session_sets")
-      .select("*")
+      .select("session_id, exercise_id, exercise_name, set_index, reps, load_kg, done, performed_at")
       .eq("student_id", params.id)
       .order("performed_at", { ascending: true })
       .limit(5000),
@@ -72,6 +74,8 @@ export default async function AlunoPage({
 
   const workoutList = (workouts ?? []) as Workout[];
   const scheduleList = withoutJoin(schedule, "workouts") as ScheduleEntry[];
+  // As séries ficam no servidor; o navegador recebe só os pontos dos gráficos
+  const setList = (sets ?? []) as SessionSet[];
   const logList = (logs ?? []) as SessionLog[];
   const adherence = computeAdherence(student as Student, workoutList, scheduleList, logList);
   const heatmap = buildHeatmap(workoutList, scheduleList, logList);
@@ -81,13 +85,16 @@ export default async function AlunoPage({
       adherence={adherence}
       heatmap={heatmap}
       logs={logList}
-      sets={(sets ?? []) as SessionSet[]}
       days={withoutJoin(days, "workouts") as WorkoutDay[]}
       personalId={user.id}
-      muscleGroups={{
-        library: library ?? [],
-        items: (itemGroups ?? []).map((i) => ({ name: i.name, muscle_group: i.muscle_group })),
-      }}
+      series={compactSeries(buildSeries(setList))}
+      groupCounts={groupCountsByDay(
+        setList,
+        makeGroupResolver({
+          library: library ?? [],
+          items: (itemGroups ?? []).map((i) => ({ name: i.name, muscle_group: i.muscle_group })),
+        }),
+      )}
       student={student as Student}
       initialWorkouts={(workouts ?? []) as Workout[]}
       initialAssessments={(assessments ?? []) as Assessment[]}

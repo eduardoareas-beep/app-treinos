@@ -6,7 +6,6 @@ import type {
   Anamnese,
   Assessment,
   SessionLog,
-  SessionSet,
   Student,
   Workout,
   WorkoutDay,
@@ -16,7 +15,8 @@ import FrequenciaTab from "@/components/aluno/FrequenciaTab";
 import ProgressoView from "@/components/ProgressoView";
 import MuscleBalanceChart from "@/components/charts/MuscleBalanceChart";
 import SuggestionStats from "@/components/aluno/SuggestionStats";
-import type { GroupSource } from "@/lib/charts";
+import type { GroupDayCount } from "@/lib/charts";
+import type { ExerciseSeries } from "@/lib/progress";
 import type { Adherence, DayState } from "@/lib/adherence";
 import TreinosTab from "@/components/aluno/TreinosTab";
 import AvaliacoesTab from "@/components/aluno/AvaliacoesTab";
@@ -26,7 +26,8 @@ type Tab = "treinos" | "frequencia" | "evolucao" | "avaliacoes" | "anamnese";
 
 export default function AlunoDetail({
   personalId,
-  muscleGroups,
+  series,
+  groupCounts,
   student,
   initialWorkouts,
   initialAssessments,
@@ -34,16 +35,15 @@ export default function AlunoDetail({
   adherence,
   heatmap,
   logs,
-  sets,
   days,
 }: {
   adherence: Adherence;
   heatmap: { date: string; state: DayState; future: boolean }[];
   logs: SessionLog[];
-  sets: SessionSet[];
   days: WorkoutDay[];
   personalId: string;
-  muscleGroups: GroupSource;
+  series: ExerciseSeries[]; // evolução por exercício, calculada no servidor
+  groupCounts: GroupDayCount[]; // séries por dia e grupo muscular
   student: Student;
   initialWorkouts: Workout[];
   initialAssessments: Assessment[];
@@ -168,15 +168,14 @@ export default function AlunoDetail({
             adherence={adherence}
             heatmap={heatmap}
             logs={logs}
-            sets={sets}
             days={days}
           />
         )}
         {tab === "evolucao" && (
           <div className="space-y-4">
-            <MuscleBalanceChart sets={sets} groups={muscleGroups} forPersonal />
+            <MuscleBalanceChart counts={groupCounts} forPersonal />
             <SuggestionStats logs={logs} />
-            <ProgressoView sets={sets} />
+            <ProgressoView series={series} />
           </div>
         )}
         {tab === "avaliacoes" && (

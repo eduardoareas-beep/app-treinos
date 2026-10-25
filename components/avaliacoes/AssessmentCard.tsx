@@ -102,7 +102,7 @@ export default function AssessmentCard({
           {a.photos.map((url, i) => (
             <a key={i} href={url} target="_blank" rel="noreferrer">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={url} alt="Foto de progresso" className="h-16 w-16 rounded-lg object-cover" />
+              <img src={url} alt="Foto de progresso" loading="lazy" decoding="async" className="h-16 w-16 rounded-lg object-cover" />
             </a>
           ))}
         </div>

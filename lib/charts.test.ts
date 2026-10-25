@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeGroupResolver, mondayOf, muscleBalance, weeklyPortfolio, weeklyStreak } from "@/lib/charts";
+import { groupCountsByDay, makeGroupResolver, mondayOf, muscleBalance, weeklyPortfolio, weeklyStreak } from "@/lib/charts";
 import { computeAdherence } from "@/lib/adherence";
 import { addDays } from "@/lib/dates";
 import type { ScheduleEntry, Student, Workout } from "@/lib/types";
@@ -124,7 +124,7 @@ test("equilíbrio: soma das barras = séries feitas no período", () => {
     set("e1", "Supino", addDays(TODAY, -40)), // período anterior
     set("e1", "Supino", addDays(TODAY, -80)), // fora dos dois períodos
   ];
-  const b = muscleBalance(sets, groupOf, TODAY, 28);
+  const b = muscleBalance(groupCountsByDay(sets, groupOf), TODAY, 28);
   assert.equal(b.total, 16);
   assert.equal(b.groups.reduce((n, g) => n + g.sets, 0), b.total);
   assert.deepEqual(
@@ -160,9 +160,9 @@ test("equilíbrio: alerta só com lado maior ≥ 8 e razão > 2", () => {
     ...Array.from({ length: peito }, () => ({ exercise_id: "p", exercise_name: "", done: true, performed_at: at(TODAY) })),
     ...Array.from({ length: costas }, () => ({ exercise_id: "c", exercise_name: "", done: true, performed_at: at(TODAY) })),
   ];
-  assert.equal(muscleBalance(make(7, 1), groupOf, TODAY).pairs[0].alert, null); // maior < 8
-  assert.equal(muscleBalance(make(8, 4), groupOf, TODAY).pairs[0].alert, null); // razão = 2
-  assert.notEqual(muscleBalance(make(9, 4), groupOf, TODAY).pairs[0].alert, null);
+  assert.equal(muscleBalance(groupCountsByDay(make(7, 1), groupOf), TODAY).pairs[0].alert, null); // maior < 8
+  assert.equal(muscleBalance(groupCountsByDay(make(8, 4), groupOf), TODAY).pairs[0].alert, null); // razão = 2
+  assert.notEqual(muscleBalance(groupCountsByDay(make(9, 4), groupOf), TODAY).pairs[0].alert, null);
 });
 
 test("sequência: semana atual incompleta não zera", () => {

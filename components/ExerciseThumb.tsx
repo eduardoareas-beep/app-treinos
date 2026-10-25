@@ -50,8 +50,10 @@ export default function ExerciseThumb({
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={imageUrl}
+        src={thumbUrl(imageUrl)}
         alt={name ?? muscleGroup ?? "Exercício"}
+        loading="lazy"
+        decoding="async"
         className={`${className} ${rounded} shrink-0 border border-ink-700 object-cover`}
       />
     );
@@ -72,4 +74,11 @@ export default function ExerciseThumb({
       )}
     </div>
   );
+}
+
+// Fotos da biblioteca pública (/exercises/<nome>/<n>.jpg) têm uma miniatura de
+// 160 px ao lado (<n>-thumb.jpg, ~6 kB em vez de ~60 kB). Fotos enviadas pelo
+// personal (Storage) seguem como estão.
+export function thumbUrl(src: string) {
+  return src.startsWith("/exercises/") ? src.replace(/\/(\d+)\.jpg$/, "/$1-thumb.jpg") : src;
 }
