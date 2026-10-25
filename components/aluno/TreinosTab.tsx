@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -36,6 +36,46 @@ export default function TreinosTab({
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [showTemplates, setShowTemplates] = useState(false);
   const [applyingTemplateId, setApplyingTemplateId] = useState<string | null>(null);
+  // Modelos salvos pelo personal (aparecem antes dos modelos prontos)
+  const [myTemplates, setMyTemplates] = useState<{ id: string; name: string; goal: string | null; days: unknown[] }[] | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (!showTemplates || myTemplates) return;
+    createClient()
+      .from("workout_templates")
+      .select("id, name, goal, days")
+      .order("created_at", { ascending: false })
+      .then(({ data }) => setMyTemplates(data ?? []));
+  }, [showTemplates, myTemplates]);
+
+  async function handleUseMyTemplate(templateId: string) {
+    setApplyingTemplateId(templateId);
+    const supabase = createClient();
+    const { error } = await supabase.rpc("apply_template", {
+      p_template_id: templateId,
+      p_student_ids: [studentId],
+      p_start_date: null,
+      p_deactivate_current: false,
+    });
+    if (error) {
+      setApplyingTemplateId(null);
+      alert(error.message);
+      return;
+    }
+    // A ficha nova é a mais recente do aluno
+    const { data: created } = await supabase
+      .from("workouts")
+      .select("id")
+      .eq("student_id", studentId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    setApplyingTemplateId(null);
+    dispatchPush();
+    router.push(created ? `/painel/alunos/${studentId}/ficha/${created.id}` : `/painel/alunos/${studentId}`);
+  }
 
   async function handleNewWorkout() {
     setCreating(true);
@@ -298,6 +338,25 @@ export default function TreinosTab({
 
       {showTemplates && (
         <div className="card mt-4 grid gap-3 p-4 sm:grid-cols-2">
+          {(myTemplates ?? []).map((template) => (
+            <div key={template.id} className="rounded-xl border border-brand-300/30 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-semibold text-zinc-100">{template.name}</p>
+                <span className="chip">Meu modelo</span>
+              </div>
+              <p className="mt-1 text-sm text-zinc-400">
+                {template.goal ?? "Sem objetivo"} · {template.days.length} dia{template.days.length === 1 ? "" : "s"}
+              </p>
+              <button
+                type="button"
+                onClick={() => handleUseMyTemplate(template.id)}
+                disabled={applyingTemplateId !== null}
+                className="btn-primary mt-3 w-full"
+              >
+                {applyingTemplateId === template.id ? "Aplicando..." : "Usar este modelo"}
+              </button>
+            </div>
+          ))}
           {TEMPLATES.map((template) => (
             <div key={template.id} className="rounded-xl border border-ink-700 p-4">
               <div className="flex items-center justify-between gap-2">

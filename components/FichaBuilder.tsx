@@ -7,6 +7,7 @@ import type { BlockConfig, Exercise, ItemKind, ScheduleEntry, Workout, WorkoutDa
 import { BLOCK_KINDS, DEFAULT_CONFIG, KIND_LABEL, ZONES, describeBlock, isBlock } from "@/lib/blocks";
 import { PROGRESSION_LABEL, defaultStep, type Progression, type ProgressionType } from "@/lib/progression";
 import ScheduleEditor from "@/components/ScheduleEditor";
+import CyclePlanner from "@/components/CyclePlanner";
 import ExerciseThumb from "@/components/ExerciseThumb";
 import ExerciseDemo from "@/components/ExerciseDemo";
 import { ChevronLeft, Plus, Print, Trash } from "@/components/Icons";
@@ -44,6 +45,17 @@ export default function FichaBuilder({
   const [days, setDays] = useState<WorkoutDay[]>(initialDays);
   const [items, setItems] = useState<WorkoutItem[]>(initialItems);
   const [addingDay, setAddingDay] = useState(false);
+  const [planning, setPlanning] = useState(false);
+  const [savingTemplate, setSavingTemplate] = useState(false);
+
+  async function handleSaveTemplate() {
+    const name = prompt("Nome do modelo", workout.name);
+    if (name == null) return;
+    setSavingTemplate(true);
+    const { error } = await supabase.rpc("save_workout_template", { p_workout_id: workoutId, p_name: name });
+    setSavingTemplate(false);
+    alert(error ? error.message : "Modelo salvo. Ele aparece em “Usar modelo” e em “Aplicar modelo” na lista de alunos.");
+  }
 
   async function handleWorkoutBlur(field: "name" | "goal", value: string) {
     const parsed = field === "goal" && value.trim() === "" ? null : value;
@@ -161,15 +173,24 @@ export default function FichaBuilder({
           Voltar ao aluno
         </Link>
 
-        <Link
-          href={`/painel/alunos/${studentId}/ficha/${workoutId}/imprimir`}
-          target="_blank"
-          className="btn-ghost"
-        >
-          <Print width={16} height={16} />
-          PDF
-        </Link>
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" onClick={() => setPlanning(true)} className="btn-ghost">
+            Planejar ciclo
+          </button>
+          <button type="button" onClick={handleSaveTemplate} disabled={savingTemplate} className="btn-ghost">
+            {savingTemplate ? "Salvando..." : "Salvar como modelo"}
+          </button>
+          <Link
+            href={`/painel/alunos/${studentId}/ficha/${workoutId}/imprimir`}
+            target="_blank"
+            className="btn-ghost"
+          >
+            <Print width={16} height={16} />
+            PDF
+          </Link>
+        </div>
       </div>
+      {planning && <CyclePlanner workout={workout} studentId={studentId} onClose={() => setPlanning(false)} />}
 
       <div className="card mt-4 p-5">
         <input
