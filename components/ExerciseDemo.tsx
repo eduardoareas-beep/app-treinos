@@ -89,6 +89,8 @@ export default function ExerciseDemo({
               {mode === "photos" && currentImage && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
+                  loading="lazy"
+                  decoding="async"
                   src={currentImage}
                   alt={name}
                   className="mx-auto max-h-80 w-full rounded-lg object-contain"

@@ -6,7 +6,8 @@ import MuscleBalanceChart from "@/components/charts/MuscleBalanceChart";
 import ConsistencyCalendar from "@/components/charts/ConsistencyCalendar";
 import { ChevronLeft } from "@/components/Icons";
 import { buildHeatmap, DEFAULT_WEEKLY_TARGET } from "@/lib/adherence";
-import { weeklyStreak } from "@/lib/charts";
+import { groupCountsByDay, makeGroupResolver, weeklyStreak } from "@/lib/charts";
+import { buildSeries, compactSeries } from "@/lib/progress";
 import { addDays, toISODate, todayISO } from "@/lib/dates";
 import type { LogLite } from "@/lib/schedule";
 import type { ScheduleEntry, SessionSet, Workout, WorkoutDay } from "@/lib/types";
@@ -26,14 +27,13 @@ export default async function ProgressoPage() {
     { data: workouts },
     { data: schedule },
     { data: logs },
-    { data: days },
     { data: library },
     { data: items },
   ] = await Promise.all([
     supabase.from("students").select("id, weekly_target").eq("user_id", user.id).limit(1),
     supabase
       .from("session_sets")
-      .select("*, students!inner(user_id)")
+      .select("session_id, exercise_id, exercise_name, set_index, reps, load_kg, done, performed_at, students!inner(user_id)")
       .eq("students.user_id", user.id)
       .order("performed_at", { ascending: true })
       .limit(5000),
@@ -42,15 +42,12 @@ export default async function ProgressoPage() {
       .from("workout_schedule")
       .select("*, workouts!inner(students!inner(user_id))")
       .eq("workouts.students.user_id", user.id),
+    // O nome do dia vem junto (antes era uma consulta separada)
     supabase
       .from("session_logs")
-      .select("day_id, completed_at, scheduled_date, students!inner(user_id)")
+      .select("day_id, completed_at, scheduled_date, students!inner(user_id), workout_days(label, title)")
       .eq("students.user_id", user.id)
       .gte("completed_at", since),
-    supabase
-      .from("workout_days")
-      .select("id, label, title, workouts!inner(students!inner(user_id))")
-      .eq("workouts.students.user_id", user.id),
     // O RLS limita à biblioteca do personal do aluno e aos itens das fichas dele
     supabase.from("exercises").select("id, name, muscle_group"),
     supabase.from("workout_items").select("name, muscle_group"),
@@ -58,21 +55,25 @@ export default async function ProgressoPage() {
   const student = students?.[0];
   if (!student) redirect("/treino");
 
-  const setList = withoutJoin(sets, "students") as SessionSet[];
+  const setList = withoutJoin(sets, "students") as unknown as SessionSet[];
   const workoutList = withoutJoin(workouts, "students") as Workout[];
   const scheduleList = withoutJoin(schedule, "workouts") as ScheduleEntry[];
-  const logList = withoutJoin(logs, "students") as LogLite[];
+  const logRows = (logs ?? []) as unknown as (LogLite & { workout_days: Pick<WorkoutDay, "label" | "title"> | null })[];
+  const logList = logRows.map(({ day_id, completed_at, scheduled_date }) => ({ day_id, completed_at, scheduled_date }));
   const target = student.weekly_target ?? DEFAULT_WEEKLY_TARGET;
 
   const cells = buildHeatmap(workoutList, scheduleList, logList, CALENDAR_WEEKS, today, 1);
   const streak = weeklyStreak(logList, workoutList, scheduleList, target, today, CALENDAR_WEEKS);
   // Data → "Treino B" para o toque no calendário
-  const dayById = new Map(((days ?? []) as Pick<WorkoutDay, "id" | "label" | "title">[]).map((d) => [d.id, d]));
   const trained: Record<string, string> = {};
-  for (const l of logList) {
-    const day = l.day_id ? dayById.get(l.day_id) : undefined;
+  for (const l of logRows) {
+    const day = l.workout_days;
     trained[toISODate(new Date(l.completed_at))] = day ? day.title || `Treino ${day.label}` : "Treino feito";
   }
+
+  // Gráficos calculados aqui: o navegador recebe pontos e contagens, não as séries
+  const series = compactSeries(buildSeries(setList));
+  const groupCounts = groupCountsByDay(setList, makeGroupResolver({ library: library ?? [], items: items ?? [] }));
 
   return (
     <div className="space-y-4">
@@ -87,8 +88,8 @@ export default async function ProgressoPage() {
         streak={streak}
         targetIsDefault={student.weekly_target == null}
       />
-      <MuscleBalanceChart sets={setList} groups={{ library: library ?? [], items: items ?? [] }} />
-      <ProgressoView sets={setList} />
+      <MuscleBalanceChart counts={groupCounts} />
+      <ProgressoView series={series} />
     </div>
   );
 }

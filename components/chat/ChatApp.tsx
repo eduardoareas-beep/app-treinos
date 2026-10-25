@@ -371,6 +371,8 @@ export default function ChatApp({
                                 <img
                                   src={m.attachment_url}
                                   alt="Imagem enviada"
+                                  loading="lazy"
+                                  decoding="async"
                                   className="mb-1 max-h-64 rounded-xl object-cover"
                                 />
                               </a>

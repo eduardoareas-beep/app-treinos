@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatShort, WEEKDAYS_SHORT } from "@/lib/dates";
 import { buildSeries, formatSets } from "@/lib/progress";
@@ -28,18 +28,27 @@ export default function FrequenciaTab({
   adherence,
   heatmap,
   logs,
-  sets,
   days,
 }: {
   student: Student;
   adherence: Adherence;
   heatmap: { date: string; state: DayState; future: boolean }[];
   logs: SessionLog[];
-  sets: SessionSet[];
   days: WorkoutDay[];
 }) {
   const [target, setTarget] = useState<number | null>(student.weekly_target);
   const [open, setOpen] = useState<string | null>(null);
+  // Séries de cada treino buscadas só quando o personal abre o treino
+  const [sessionSets, setSessionSets] = useState<Record<string, SessionSet[]>>({});
+
+  useEffect(() => {
+    if (!open || sessionSets[open]) return;
+    createClient()
+      .from("session_sets")
+      .select("*")
+      .eq("session_id", open)
+      .then(({ data }) => setSessionSets((prev) => ({ ...prev, [open]: (data ?? []) as SessionSet[] })));
+  }, [open, sessionSets]);
   const dayById = new Map(days.map((d) => [d.id, d]));
 
   async function saveTarget(value: number | null) {
@@ -169,7 +178,7 @@ export default function FrequenciaTab({
                     (new Date(log.completed_at).getTime() - new Date(log.started_at).getTime()) / 60000,
                   )
                 : null;
-              const series = open === log.id ? buildSeries(sets.filter((s) => s.session_id === log.id)) : [];
+              const series = open === log.id ? buildSeries(sessionSets[log.id] ?? []) : [];
               // Resultados de blocos com timer (Tabata, AMRAP, corrida...)
               const blocks = (log.detail ?? []).filter((d) => d.kind && d.kind !== "strength" && d.result);
               return (
@@ -195,7 +204,8 @@ export default function FrequenciaTab({
                   </button>
                   {open === log.id && (
                     <div className="mt-2 space-y-1 pl-12 text-xs text-zinc-400">
-                      {series.length === 0 && blocks.length === 0 && <p>Sem séries registradas.</p>}
+                      {!sessionSets[log.id] && <p>Carregando…</p>}
+                      {sessionSets[log.id] && series.length === 0 && blocks.length === 0 && <p>Sem séries registradas.</p>}
                       {blocks.map((b) => (
                         <p key={b.item_id}>
                           <span className="text-zinc-200">{b.name}:</span> {b.result}

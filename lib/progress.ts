@@ -94,6 +94,15 @@ export function buildSeries(rows: SessionSet[]): ExerciseSeries[] {
   return out;
 }
 
+// Para enviar ao navegador: as séries detalhadas só ficam no último ponto de
+// cada exercício ("Último treino"); os gráficos usam só os números do ponto.
+export function compactSeries(series: ExerciseSeries[]): ExerciseSeries[] {
+  return series.map((s) => ({
+    ...s,
+    points: s.points.map((p, i) => (i === s.points.length - 1 ? p : { ...p, sets: [] })),
+  }));
+}
+
 export function formatSets(sets: { reps: number | null; load_kg: number | null }[]) {
   if (sets.length === 0) return "";
   const loads = sets.map((s) => s.load_kg);
