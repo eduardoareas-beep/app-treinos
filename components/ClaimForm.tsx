@@ -17,12 +17,16 @@ export default function ClaimForm() {
     setLoading(true);
 
     const supabase = createClient();
-    const { error: claimError } = await supabase.rpc("claim_student", {
+    const { data, error: claimError } = await supabase.rpc("claim_student", {
       code: code.trim(),
     });
 
-    if (claimError) {
-      setError("Código inválido ou já utilizado.");
+    if (claimError || !data?.id) {
+      setError(
+        claimError?.message.includes("tentativas")
+          ? "Muitas tentativas. Aguarde 15 minutos e tente de novo."
+          : "Código inválido ou já utilizado.",
+      );
       setLoading(false);
       return;
     }
