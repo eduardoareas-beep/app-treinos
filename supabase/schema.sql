@@ -1583,3 +1583,290 @@ create table if not exists public.webhook_events (
 alter table public.webhook_events enable row level security; -- só service role
 revoke all on public.webhook_events from anon, authenticated;
 
+--  ONBOARDING, IMPORTAR ALUNOS E CONVITE POR LINK (docs/specs-proximas-features.md, seção 4)
+-- =====================================================================
+alter table public.profiles add column if not exists onboarding_dismissed_at timestamptz;
+-- Lote de uma importação de planilha; permite desfazer em 24 h.
+alter table public.students add column if not exists import_batch uuid;
+create index if not exists students_import_batch_idx on public.students (import_batch)
+  where import_batch is not null;
+
+-- ---------- CONVITES POR LINK ----------
+-- Guarda só o hash (sha256) do token; o token em si vai apenas no link.
+create table if not exists public.student_invites (
+  id          uuid primary key default gen_random_uuid(),
+  student_id  uuid not null references public.students (id) on delete cascade,
+  personal_id uuid not null references public.profiles (id) on delete cascade,
+  token_hash  text not null unique,
+  expires_at  timestamptz not null default now() + interval '14 days',
+  used_at     timestamptz,
+  revoked_at  timestamptz,
+  created_at  timestamptz not null default now()
+);
+create index if not exists student_invites_student_idx on public.student_invites (student_id, created_at desc);
+alter table public.student_invites enable row level security;
+
+drop policy if exists invites_personal_select on public.student_invites;
+create policy invites_personal_select on public.student_invites
+  for select using (personal_id = auth.uid());
+-- Sem policy de insert/update/delete: tudo passa pelas funções abaixo.
+
+-- ---------- LIMITE DE TENTATIVAS ----------
+create table if not exists public.claim_attempts (
+  id          bigserial primary key,
+  user_id     uuid references auth.users (id) on delete cascade,
+  ip          inet,
+  ok          boolean not null,
+  created_at  timestamptz not null default now()
+);
+create index if not exists claim_attempts_user_idx on public.claim_attempts (user_id, created_at desc);
+create index if not exists claim_attempts_ip_idx on public.claim_attempts (ip, created_at desc);
+alter table public.claim_attempts enable row level security;
+-- Sem policies: só as funções security definer leem e gravam.
+
+-- IP do cliente, como o PostgREST repassa nos cabeçalhos (null se indisponível).
+create or replace function public.claim_client_ip()
+returns inet
+language plpgsql stable
+as $$
+declare
+  v text;
+begin
+  v := nullif(trim(split_part(
+         coalesce(current_setting('request.headers', true)::json ->> 'x-forwarded-for', ''), ',', 1)), '');
+  return v::inet;
+exception when others then
+  return null;
+end;
+$$;
+
+-- Bloqueia por 15 min depois de 10 erros do usuário (ou 30 do mesmo IP,
+-- que é mais folgado porque várias pessoas dividem o mesmo IP).
+create or replace function public.claim_assert_not_blocked()
+returns void
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_ip inet := public.claim_client_ip();
+begin
+  if (select count(*) from public.claim_attempts
+       where user_id = auth.uid() and not ok
+         and created_at > now() - interval '15 minutes') >= 10
+     or (v_ip is not null and (select count(*) from public.claim_attempts
+       where ip = v_ip and not ok
+         and created_at > now() - interval '15 minutes') >= 30)
+  then
+    raise exception 'Muitas tentativas. Tente de novo em 15 minutos.' using errcode = 'P0001';
+  end if;
+end;
+$$;
+
+create or replace function public.claim_log_attempt(p_ok boolean)
+returns void
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  insert into public.claim_attempts (user_id, ip, ok)
+  values (auth.uid(), public.claim_client_ip(), p_ok);
+  -- faxina: o histórico só importa por 15 min
+  delete from public.claim_attempts where created_at < now() - interval '1 day';
+end;
+$$;
+
+-- claim_student por código, agora com limite de tentativas. Erro de código
+-- devolve uma linha vazia (id nulo) em vez de exceção: a exceção desfaria o
+-- registro da tentativa. Não revela se o código existe.
+create or replace function public.claim_student(code text)
+returns public.students
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  s public.students;
+begin
+  if auth.uid() is null then
+    raise exception 'Não autenticado';
+  end if;
+  perform public.claim_assert_not_blocked();
+
+  update public.students
+     set user_id = auth.uid()
+   where upper(invite_code) = upper(trim(code))
+     and user_id is null
+     and not exists (select 1 from public.students x where x.personal_id = auth.uid())
+  returning * into s;
+
+  if s.id is null then
+    perform public.claim_log_attempt(false);
+    return s;
+  end if;
+
+  perform public.claim_log_attempt(true);
+  update public.profiles set role = 'aluno' where id = auth.uid();
+  return s;
+end;
+$$;
+
+-- Estado de um link, sem exigir login (a página /convite/<token> é pública).
+-- Só devolve nomes quando o link está válido.
+create or replace function public.get_invite_preview(p_token text)
+returns json
+language plpgsql stable
+security definer set search_path = public, extensions
+as $$
+declare
+  i public.student_invites;
+  s public.students;
+  v_personal text;
+begin
+  select * into i from public.student_invites
+   where token_hash = encode(digest(coalesce(p_token, ''), 'sha256'), 'hex');
+  if i.id is null then return json_build_object('status', 'invalid'); end if;
+  if i.revoked_at is not null then return json_build_object('status', 'revoked'); end if;
+  if i.used_at is not null then return json_build_object('status', 'used'); end if;
+  if i.expires_at < now() then return json_build_object('status', 'expired'); end if;
+
+  select * into s from public.students where id = i.student_id;
+  if s.user_id is not null then return json_build_object('status', 'used'); end if;
+  select full_name into v_personal from public.profiles where id = i.personal_id;
+
+  return json_build_object(
+    'status', 'ok',
+    'personal_name', coalesce(v_personal, 'Seu personal'),
+    'student_name', s.full_name,
+    'student_email', s.email
+  );
+end;
+$$;
+grant execute on function public.get_invite_preview(text) to anon, authenticated;
+
+-- Vincula o usuário logado ao aluno do link (uso único). Erros de link
+-- (inexistente, usado, vencido, revogado) contam como tentativa errada e
+-- devolvem linha vazia, como claim_student.
+create or replace function public.claim_student_by_token(p_token text)
+returns public.students
+language plpgsql
+security definer set search_path = public, extensions
+as $$
+declare
+  i public.student_invites;
+  s public.students;
+begin
+  if auth.uid() is null then
+    raise exception 'Não autenticado';
+  end if;
+  perform public.claim_assert_not_blocked();
+
+  select * into i from public.student_invites
+   where token_hash = encode(digest(coalesce(p_token, ''), 'sha256'), 'hex')
+     and used_at is null and revoked_at is null and expires_at > now()
+   for update;
+
+  if i.id is not null then
+    update public.students set user_id = auth.uid()
+     where id = i.student_id and user_id is null
+       and not exists (select 1 from public.students x where x.personal_id = auth.uid())
+    returning * into s;
+  end if;
+
+  if s.id is null then
+    perform public.claim_log_attempt(false);
+    return s;
+  end if;
+
+  update public.student_invites set used_at = now() where id = i.id;
+  perform public.claim_log_attempt(true);
+  update public.profiles set role = 'aluno' where id = auth.uid();
+  return s;
+end;
+$$;
+
+-- Gera links (um por aluno), revogando os que ainda estavam ativos. Devolve o
+-- token em texto só aqui: depois só existe o hash.
+create or replace function public.create_student_invites(p_student_ids uuid[])
+returns table (student_id uuid, token text)
+language plpgsql
+security definer set search_path = public, extensions
+as $$
+declare
+  v_id uuid;
+  v_token text;
+begin
+  if not exists (select 1 from public.profiles where id = auth.uid() and role = 'personal') then
+    raise exception 'Apenas personais geram convites';
+  end if;
+  if coalesce(array_length(p_student_ids, 1), 0) > 500 then
+    raise exception 'No máximo 500 convites por vez';
+  end if;
+
+  foreach v_id in array p_student_ids loop
+    -- só alunos meus e ainda sem vínculo
+    if exists (select 1 from public.students s
+                where s.id = v_id and s.personal_id = auth.uid() and s.user_id is null) then
+      update public.student_invites i set revoked_at = now()
+       where i.student_id = v_id and i.used_at is null and i.revoked_at is null;
+
+      v_token := translate(encode(gen_random_bytes(18), 'base64'), '+/', '-_');
+      insert into public.student_invites (student_id, personal_id, token_hash)
+      values (v_id, auth.uid(), encode(digest(v_token, 'sha256'), 'hex'));
+
+      student_id := v_id;
+      token := v_token;
+      return next;
+    end if;
+  end loop;
+end;
+$$;
+
+create or replace function public.revoke_student_invites(p_student_id uuid)
+returns void
+language sql
+security definer set search_path = public
+as $$
+  update public.student_invites i set revoked_at = now()
+   where i.student_id = p_student_id and i.personal_id = auth.uid()
+     and i.used_at is null and i.revoked_at is null;
+$$;
+
+-- O personal desvincula um aluno (ex.: link usado pela pessoa errada). O
+-- aluno volta a ficar sem conta ligada e ganha novo código de convite.
+create or replace function public.unlink_student(p_student_id uuid)
+returns void
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  update public.students
+     set user_id = null,
+         invite_code = upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 6))
+   where id = p_student_id and personal_id = auth.uid() and user_id is not null;
+end;
+$$;
+
+-- Desfazer importação: só em até 24 h e só quem ainda não foi vinculado.
+create or replace function public.undo_import_batch(p_batch uuid)
+returns integer
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  n integer;
+begin
+  delete from public.students
+   where import_batch = p_batch and personal_id = auth.uid()
+     and user_id is null
+     and created_at > now() - interval '24 hours';
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+
+revoke execute on function public.claim_assert_not_blocked() from public, anon, authenticated;
+revoke execute on function public.claim_log_attempt(boolean) from public, anon, authenticated;
+revoke execute on function public.create_student_invites(uuid[]) from public, anon;
+revoke execute on function public.revoke_student_invites(uuid) from public, anon;
+revoke execute on function public.unlink_student(uuid) from public, anon;
+revoke execute on function public.undo_import_batch(uuid) from public, anon;
+revoke execute on function public.claim_student_by_token(text) from public, anon;
