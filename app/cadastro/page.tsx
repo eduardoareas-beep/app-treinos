@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Logo } from "@/components/Icons";
 import type { Role } from "@/lib/types";
+import PasswordInput from "@/components/PasswordInput";
 
 export default function CadastroPage() {
   const router = useRouter();
@@ -152,9 +153,8 @@ export default function CadastroPage() {
               <label className="label" htmlFor="password">
                 Senha
               </label>
-              <input
+              <PasswordInput
                 id="password"
-                type="password"
                 required
                 minLength={6}
                 autoComplete="new-password"
