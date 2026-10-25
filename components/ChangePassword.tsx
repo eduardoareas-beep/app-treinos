@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import PasswordFields, { passwordErrorMessage, passwordProblem } from "@/components/PasswordFields";
+import PasswordInput from "@/components/PasswordInput";
 
 /** Alterar senha estando logado: confirma a senha atual antes de trocar. */
 export default function ChangePassword({ email }: { email: string }) {
@@ -50,9 +51,8 @@ export default function ChangePassword({ email }: { email: string }) {
         <label className="label" htmlFor="current-password">
           Senha atual
         </label>
-        <input
+        <PasswordInput
           id="current-password"
-          type="password"
           required
           autoComplete="current-password"
           className="input"

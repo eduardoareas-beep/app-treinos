@@ -1,5 +1,7 @@
 "use client";
 
+import PasswordInput from "@/components/PasswordInput";
+
 export const MIN_PASSWORD = 8;
 
 // Regras mínimas de senha, iguais nas telas de redefinir e alterar.
@@ -41,9 +43,8 @@ export default function PasswordFields({
         <label className="label" htmlFor="new-password">
           {newLabel}
         </label>
-        <input
+        <PasswordInput
           id="new-password"
-          type="password"
           required
           minLength={MIN_PASSWORD}
           autoComplete="new-password"
@@ -57,9 +58,8 @@ export default function PasswordFields({
         <label className="label" htmlFor="confirm-password">
           Confirmar nova senha
         </label>
-        <input
+        <PasswordInput
           id="confirm-password"
-          type="password"
           required
           autoComplete="new-password"
           className="input"
