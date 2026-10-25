@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { dispatchPush } from "@/lib/dispatchPush";
 import { suggestLoad, type Suggestion } from "@/lib/progression";
 import { clearDraft, enqueueSession, isNetworkError, loadDraft, saveDraft, type FinishArgs } from "@/lib/offline";
-import { Check, Clock } from "@/components/Icons";
+import { Check, Clock, Close, Swap as SwapIcon } from "@/components/Icons";
 import ExerciseThumb from "@/components/ExerciseThumb";
 import ExerciseDemo from "@/components/ExerciseDemo";
 import EnablePush from "@/components/EnablePush";
@@ -15,6 +15,7 @@ import BlockTimer from "@/components/BlockTimer";
 import { KIND_LABEL, describeBlock, isBlock } from "@/lib/blocks";
 import { exerciseKey, firstNumber, fmtKg, formatSets } from "@/lib/progress";
 import type { SessionDetailItem, SessionMeta, WorkoutDay, WorkoutItem } from "@/lib/types";
+import { applySwap, groupOf, SWAP_REASONS, swapCandidates, type LibraryExercise, type Swap, type SwapReason } from "@/lib/swap";
 
 // edited: o aluno mexeu no valor (senão é o pré-preenchido, mostrado em cinza)
 type SetRow = { reps: string; load: string; done: boolean; edited?: boolean };
@@ -49,7 +50,8 @@ function parseNum(text: string): number | null {
 
 export default function TreinoExec({
   day,
-  items,
+  items: planItems,
+  library,
   studentId,
   scheduledDate,
   recentByKey,
@@ -57,25 +59,36 @@ export default function TreinoExec({
 }: {
   day: WorkoutDay;
   items: WorkoutItem[];
+  library: LibraryExercise[]; // biblioteca do personal, para trocar exercício
   studentId: string;
   scheduledDate: string | null;
   recentByKey: Record<string, PrevSets[]>; // últimas sessões, mais recente primeiro
   bestByKey: Record<string, number>;
 }) {
   const keyOf = (item: WorkoutItem) => exerciseKey({ exercise_id: item.exercise_id, exercise_name: item.name });
+
+  // Trocas feitas neste treino (docs/specs-troca-exercicio.md). "items" já vem com
+  // a troca aplicada; "planItems" é a ficha como o personal montou.
+  const [swaps, setSwaps] = useState<Record<string, Swap>>({});
+  const items = useMemo(() => planItems.map((i) => applySwap(i, swaps[i.id])), [planItems, swaps]);
+  const [swapFor, setSwapFor] = useState<WorkoutItem | null>(null);
+  // Últimas sessões dos exercícios substitutos, buscadas quando o aluno troca
+  const [extraRecent, setExtraRecent] = useState<Record<string, PrevSets[]>>({});
+  const recentAll = useMemo(() => ({ ...recentByKey, ...extraRecent }), [recentByKey, extraRecent]);
+
   const lastByKey: Record<string, PrevSets> = Object.fromEntries(
-    Object.entries(recentByKey).map(([k, sessions]) => [k, sessions[0] ?? []]),
+    Object.entries(recentAll).map(([k, sessions]) => [k, sessions[0] ?? []]),
   );
 
   // Sugestão de carga por exercício de musculação (regra de progressão do item)
   const suggestions = useMemo(() => {
     const out: Record<string, Suggestion> = {};
     for (const item of items) {
-      if (!isBlock(item)) out[item.id] = suggestLoad(item, recentByKey[keyOf(item)] ?? []);
+      if (!isBlock(item)) out[item.id] = suggestLoad(item, recentAll[keyOf(item)] ?? []);
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, recentByKey]);
+  }, [items, recentAll]);
   const router = useRouter();
   const [startedAt, setStartedAt] = useState(() => new Date().toISOString());
 
@@ -94,25 +107,76 @@ export default function TreinoExec({
 
   // Uma linha por série, pré-preenchida com a sugestão de carga, ou com o que
   // o aluno fez da última vez, ou com o prescrito na ficha.
+  function rowsFor(item: WorkoutItem, sessions: PrevSets[], sug: Suggestion | undefined): SetRow[] {
+    const prev = sessions[0] ?? [];
+    const changes = sug && (sug.kind === "up" || sug.kind === "down");
+    const prescribedReps = firstNumber(item.reps);
+    const prescribedLoad = firstNumber(item.load);
+    return Array.from({ length: totals.perItem[item.id] ?? 1 }, (_, i) => {
+      const p = prev[i] ?? prev[prev.length - 1];
+      return {
+        reps: numOrEmpty(changes ? sug.reps : p?.reps ?? prescribedReps),
+        load: numOrEmpty(changes ? sug.load : p?.load_kg ?? prescribedLoad),
+        done: false,
+      };
+    });
+  }
+
   const [rows, setRows] = useState<Record<string, SetRow[]>>(() => {
     const initial: Record<string, SetRow[]> = {};
     items.forEach((item) => {
-      const prev = lastByKey[keyOf(item)] ?? [];
-      const sug = suggestions[item.id];
-      const changes = sug && (sug.kind === "up" || sug.kind === "down");
-      const prescribedReps = firstNumber(item.reps);
-      const prescribedLoad = firstNumber(item.load);
-      initial[item.id] = Array.from({ length: totals.perItem[item.id] ?? 1 }, (_, i) => {
-        const p = prev[i] ?? prev[prev.length - 1];
-        return {
-          reps: numOrEmpty(changes ? sug.reps : p?.reps ?? prescribedReps),
-          load: numOrEmpty(changes ? sug.load : p?.load_kg ?? prescribedLoad),
-          done: false,
-        };
-      });
+      initial[item.id] = rowsFor(item, recentAll[keyOf(item)] ?? [], suggestions[item.id]);
     });
     return initial;
   });
+
+  // Aplica (ou desfaz, com swap = null) a troca de um item e refaz as séries dele.
+  function setSwap(planItem: WorkoutItem, swap: Swap | null) {
+    setSwapFor(null);
+    setSwaps((prev) => {
+      const next = { ...prev };
+      if (swap) next[planItem.id] = swap;
+      else delete next[planItem.id];
+      return next;
+    });
+    const item = applySwap(planItem, swap ?? undefined);
+    const known = recentAll[keyOf(item)] ?? [];
+    setRows((prev) => ({ ...prev, [item.id]: rowsFor(item, known, suggestLoad(item, known)) }));
+    if (!swap || known.length > 0 || !navigator.onLine) return;
+
+    // Já fez o substituto antes? Busca as 2 últimas sessões para pré-preencher.
+    const exerciseId = swap.exercise.id;
+    createClient()
+      .from("session_sets")
+      .select("session_id, set_index, reps, load_kg, performed_at")
+      .eq("student_id", studentId)
+      .eq("exercise_id", exerciseId)
+      .eq("done", true)
+      .order("performed_at", { ascending: false })
+      .limit(60)
+      .then(({ data }) => {
+        const bySession = new Map<string, { set_index: number; reps: number | null; load_kg: number | null }[]>();
+        for (const r of data ?? []) {
+          if (!bySession.has(r.session_id) && bySession.size >= 2) continue;
+          const list = bySession.get(r.session_id) ?? [];
+          list.push(r);
+          bySession.set(r.session_id, list);
+        }
+        const sessions: PrevSets[] = Array.from(bySession.values()).map((list) =>
+          list
+            .sort((a, b) => a.set_index - b.set_index)
+            .map((r) => ({ reps: r.reps, load_kg: r.load_kg == null ? null : Number(r.load_kg) })),
+        );
+        if (sessions.length === 0) return;
+        setExtraRecent((prev) => ({ ...prev, [exerciseId]: sessions }));
+        // Só pré-preenche se o aluno ainda não mexeu nas séries
+        setRows((prev) => {
+          const current = prev[item.id] ?? [];
+          if (current.some((r) => r.done || r.edited)) return prev;
+          return { ...prev, [item.id]: rowsFor(item, sessions, suggestLoad(item, sessions)) };
+        });
+      });
+  }
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const hasBlocks = items.some(isBlock);
@@ -156,13 +220,14 @@ export default function TreinoExec({
     Object.values(rows).some((list) => list.some((r) => r.done)) || Object.keys(blockResults).length > 0;
   useEffect(() => {
     if (!draftReady || pendingDraft || !touched) return;
-    saveDraft(day.id, { startedAt, rows, blockResults });
-  }, [draftReady, pendingDraft, touched, day.id, startedAt, rows, blockResults]);
+    saveDraft(day.id, { startedAt, rows, blockResults, swaps });
+  }, [draftReady, pendingDraft, touched, day.id, startedAt, rows, blockResults, swaps]);
 
   function resumeDraft() {
     if (!pendingDraft) return;
     setRows((prev) => ({ ...prev, ...pendingDraft.rows }));
     setBlockResults(pendingDraft.blockResults ?? {});
+    setSwaps(pendingDraft.swaps ?? {});
     setStartedAt(pendingDraft.startedAt);
     setPendingDraft(null);
   }
@@ -250,6 +315,13 @@ export default function TreinoExec({
         load: loads.length ? `${fmtKg(Math.max(...loads))} kg` : item.load,
         suggested_kg: sug && sug.kind !== "none" ? sug.load : null,
         done_kg: loads.length ? Math.max(...loads) : null,
+        ...(swaps[item.id]
+          ? {
+              swapped_from: planItems.find((p) => p.id === item.id)?.name ?? null,
+              swap_reason: swaps[item.id].reason,
+              swap_source: swaps[item.id].source,
+            }
+          : {}),
       };
     });
 
@@ -416,6 +488,10 @@ export default function TreinoExec({
           }
           const hasMedia = Boolean(item.media_url || item.image_url || item.image2_url);
           const total = totals.perItem[item.id] ?? 1;
+          const planItem = planItems.find((p) => p.id === item.id) ?? item;
+          const swap = swaps[item.id];
+          // Troca só antes de marcar a primeira série do exercício
+          const canSwap = !(rows[item.id] ?? []).some((r) => r.done);
 
           return (
             <div key={item.id} className="card space-y-3 p-4">
@@ -438,7 +514,37 @@ export default function TreinoExec({
                 )}
 
                 <div className="min-w-0 flex-1">
-                  <p className="font-semibold">{item.name}</p>
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="font-semibold">{item.name}</p>
+                    {canSwap && (
+                      <button
+                        type="button"
+                        onClick={() => setSwapFor(planItem)}
+                        className="-mr-1 -mt-1 inline-flex h-9 shrink-0 items-center gap-1 rounded-lg px-2 text-xs text-zinc-400 hover:bg-ink-800 hover:text-brand-300"
+                        aria-label={`Trocar ${item.name} por outro exercício`}
+                      >
+                        <SwapIcon width={14} height={14} />
+                        Trocar
+                      </button>
+                    )}
+                  </div>
+                  {swap && (
+                    <p className="mt-1 text-xs text-zinc-400">
+                      Substituindo <span className="font-semibold text-zinc-200">{planItem.name}</span>
+                      {canSwap && (
+                        <>
+                          {" · "}
+                          <button
+                            type="button"
+                            onClick={() => setSwap(planItem, null)}
+                            className="text-brand-300 underline-offset-2 hover:underline"
+                          >
+                            Desfazer
+                          </button>
+                        </>
+                      )}
+                    </p>
+                  )}
                   <div className="mt-1 flex flex-wrap gap-1.5">
                     {item.muscle_group && <span className="chip">{item.muscle_group}</span>}
                     {item.load && <span className="chip">alvo: {item.load}</span>}
@@ -536,6 +642,17 @@ export default function TreinoExec({
           );
         })}
       </div>
+
+      {swapFor && (
+        <SwapSheet
+          item={swapFor}
+          library={library}
+          dayItems={items.filter((i) => i.id !== swapFor.id)}
+          current={swaps[swapFor.id]?.exercise.id ?? null}
+          onPick={(sw) => setSwap(swapFor, sw)}
+          onClose={() => setSwapFor(null)}
+        />
+      )}
 
       {timerItem && (
         <BlockTimer
@@ -714,6 +831,180 @@ function FinishScreen({
         <button type="button" onClick={onClose} className="btn-primary mt-6 w-full">
           Voltar ao início
         </button>
+      </div>
+    </div>
+  );
+}
+
+// Folha de troca de exercício (docs/specs-troca-exercicio.md, item 1).
+type AiState =
+  | { status: "loading" }
+  | { status: "ok"; list: { exercise_id: string; why: string }[] }
+  | { status: "error"; message: string }
+  | { status: "off" };
+
+function SwapSheet({
+  item,
+  library,
+  dayItems,
+  current,
+  onPick,
+  onClose,
+}: {
+  item: WorkoutItem; // como está na ficha
+  library: LibraryExercise[];
+  dayItems: WorkoutItem[]; // os outros exercícios do dia, já com trocas
+  current: string | null; // substituto em uso, se houver
+  onPick: (swap: Swap) => void;
+  onClose: () => void;
+}) {
+  const [reason, setReason] = useState<SwapReason>("ocupado");
+  const [ai, setAi] = useState<Record<string, AiState>>({});
+  const candidates = useMemo(() => swapCandidates(item, library, dayItems), [item, library, dayItems]);
+  const byId = useMemo(() => new Map(candidates.map((c) => [c.id, c])), [candidates]);
+  const group = groupOf(item, library);
+
+  useEffect(() => {
+    if (ai[reason] || candidates.length < 2) return;
+    if (!navigator.onLine) {
+      setAi((prev) => ({ ...prev, [reason]: { status: "off" } }));
+      return;
+    }
+    setAi((prev) => ({ ...prev, [reason]: { status: "loading" } }));
+    const ctrl = new AbortController();
+    fetch("/api/ai/substitute", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ itemId: item.id, reason }),
+      signal: ctrl.signal,
+    })
+      .then(async (res) => {
+        const json = (await res.json().catch(() => ({}))) as {
+          suggestions?: { exercise_id: string; why: string }[];
+          error?: string;
+        };
+        setAi((prev) => ({
+          ...prev,
+          [reason]: res.ok
+            ? { status: "ok", list: json.suggestions ?? [] }
+            : { status: "error", message: json.error ?? "Sugestão indisponível agora." },
+        }));
+      })
+      .catch((e: Error) => {
+        if (e.name === "AbortError") return;
+        setAi((prev) => ({ ...prev, [reason]: { status: "off" } }));
+      });
+    return () => ctrl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reason, item.id, candidates.length]);
+
+  const state = ai[reason];
+  const aiList = state?.status === "ok" ? state.list.filter((s) => byId.has(s.exercise_id)) : [];
+  const aiIds = new Set(aiList.map((s) => s.exercise_id));
+  const rest = candidates.filter((c) => !aiIds.has(c.id));
+
+  const option = (e: LibraryExercise, source: "ia" | "lista", why?: string) => (
+    <li key={`${source}-${e.id}`}>
+      <button
+        type="button"
+        onClick={() => onPick({ exercise: e, reason, source })}
+        disabled={e.id === current}
+        className="flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-ink-800 disabled:opacity-50"
+      >
+        <ExerciseThumb
+          imageUrl={e.image_url}
+          muscleGroup={e.muscle_group}
+          name={e.name}
+          className="h-12 w-12 shrink-0 rounded-lg object-cover"
+        />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold text-zinc-100">{e.name}</span>
+          <span className="block text-xs text-zinc-400">
+            {why ?? e.muscle_group ?? ""}
+            {e.id === current ? " · em uso" : ""}
+          </span>
+        </span>
+      </button>
+    </li>
+  );
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end bg-black/60 sm:items-center" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="swap-title"
+        onClick={(e) => e.stopPropagation()}
+        className="mx-auto max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-ink-700 bg-ink-900 p-5 pb-8 sm:rounded-2xl"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p id="swap-title" className="font-semibold">
+              Trocar exercício
+            </p>
+            <p className="truncate text-xs text-zinc-400">
+              No lugar de {item.name} · só neste treino
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-zinc-400 hover:bg-ink-800"
+          >
+            <Close width={18} height={18} />
+          </button>
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-2" role="radiogroup" aria-label="Motivo da troca">
+          {(Object.keys(SWAP_REASONS) as SwapReason[]).map((r) => (
+            <button
+              key={r}
+              type="button"
+              role="radio"
+              aria-checked={reason === r}
+              onClick={() => setReason(r)}
+              className={`chip ${reason === r ? "border-brand-300 text-brand-300" : ""}`}
+            >
+              {SWAP_REASONS[r]}
+            </button>
+          ))}
+        </div>
+
+        {candidates.length === 0 ? (
+          <p className="mt-5 text-sm text-zinc-400">
+            {group
+              ? `A biblioteca do seu personal não tem outro exercício de ${group.toLowerCase()} para trocar. Fale com ele pelo chat.`
+              : "Este exercício não tem grupo muscular definido, então não há sugestão de troca. Fale com seu personal pelo chat."}
+          </p>
+        ) : (
+          <>
+            {state?.status === "loading" && (
+              <div className="mt-5">
+                <p className="text-xs font-semibold uppercase tracking-wide text-brand-300">Sugestões da IA</p>
+                <p className="mt-2 text-sm text-zinc-500" aria-live="polite">
+                  Procurando o melhor substituto…
+                </p>
+              </div>
+            )}
+            {aiList.length > 0 && (
+              <div className="mt-5">
+                <p className="text-xs font-semibold uppercase tracking-wide text-brand-300">Sugestões da IA</p>
+                <ul className="mt-1">{aiList.map((s) => option(byId.get(s.exercise_id)!, "ia", s.why))}</ul>
+              </div>
+            )}
+            {state?.status === "error" && <p className="mt-4 text-xs text-zinc-500">{state.message}</p>}
+
+            {rest.length > 0 && (
+              <div className="mt-5">
+                <p className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
+                  {aiList.length > 0 ? "Outras opções" : `Do mesmo grupo${group ? ` · ${group}` : ""}`}
+                </p>
+                <ul className="mt-1">{rest.map((e) => option(e, "lista"))}</ul>
+              </div>
+            )}
+          </>
+        )}
       </div>
     </div>
   );

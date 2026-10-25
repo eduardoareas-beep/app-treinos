@@ -169,6 +169,15 @@ export const EyeOff = (p: P) => (
   </svg>
 );
 
+export const Swap = (p: P) => (
+  <svg {...base(p)}>
+    <path d="m16 3 4 4-4 4" />
+    <path d="M20 7H4" />
+    <path d="m8 21-4-4 4-4" />
+    <path d="M4 17h16" />
+  </svg>
+);
+
 export function Logo({ className = "" }: { className?: string }) {
   return (
     <span className={`inline-flex items-center gap-2 font-bold ${className}`}>

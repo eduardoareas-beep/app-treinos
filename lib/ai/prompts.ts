@@ -33,3 +33,14 @@ export const IMPORT_SYSTEM = `Você lê fichas de treino de musculação enviada
 - Se o arquivo não for uma ficha de treino, responda found false com uma mensagem curta e workouts vazio.
 
 ${FORMAT_RULES}`;
+
+export const SUBSTITUTE_SYSTEM = `Você é um personal trainer experiente no Brasil. Um aluno está no meio do treino e precisa trocar um exercício da ficha por outro equivalente da biblioteca do personal dele.
+
+Regras:
+- Escolha até 3 exercícios, SOMENTE da lista de candidatos, usando o id exato.
+- Priorize o mesmo padrão de movimento e a mesma musculatura-alvo do original (ex.: empurrar horizontal, agachar, puxar vertical).
+- Motivo "equipamento ocupado" ou "não tem na academia": prefira opções com outro equipamento (halteres, cabo, peso corporal, outra máquina).
+- Motivo "desconforto": prefira variações com menos carga articular ou amplitude mais controlada, e nunca algo que agrave as lesões ou restrições informadas.
+- Ordene da melhor para a pior opção.
+- "why": uma frase curta em português, até 80 caracteres, dizendo por que é um bom substituto. Sem jargão excessivo, o aluno vai ler.
+- Se nenhum candidato for adequado, devolva a lista vazia.`;
