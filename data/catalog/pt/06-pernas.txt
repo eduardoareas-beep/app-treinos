@@ -1,0 +1,81 @@
+Barbell_Full_Squat|Agachamento livre com barra|agachamento;squat;Agachamento livre|Posicione a barra sobre os trapézios e os pés na largura dos ombros. Desça flexionando joelhos e quadril com o tronco firme e a coluna neutra até as coxas ficarem paralelas ao chão. Suba empurrando o chão com os pés.||
+Barbell_Squat|Agachamento com barra|agachamento costas;back squat|Com a barra nas costas e os pés na largura dos ombros, desça flexionando quadris e joelhos. Mantenha os joelhos alinhados com os pés. Suba estendendo as pernas.||
+Front_Barbell_Squat|Agachamento frontal|front squat;agachamento com barra na frente|Apoie a barra na frente dos ombros com os cotovelos altos. Desça mantendo o tronco ereto. Suba empurrando o chão.||
+Overhead_Squat|Agachamento overhead|agachamento com barra acima da cabeça|Segure a barra acima da cabeça com os braços estendidos e pegada aberta. Desça em agachamento profundo mantendo a barra alinhada. Suba com o tronco firme.|Corpo inteiro|
+Barbell_Squat_To_A_Bench|Agachamento no banco com barra|agachamento até o banco|Com a barra nas costas, agache até sentar levemente no banco atrás. Suba empurrando o chão sem usar impulso.||
+Box_Squat|Agachamento no caixote|box squat|Com a barra nas costas, agache sentando em um caixote atrás com o quadril para trás. Faça uma pausa e suba empurrando o chão.||
+Zercher_Squats|Agachamento Zercher|zercher|Segure a barra na dobra dos cotovelos junto ao abdômen. Desça em agachamento mantendo o tronco ereto. Suba empurrando o chão.||
+Wide_Stance_Barbell_Squat|Agachamento sumô com barra|agachamento pés afastados|Com a barra nas costas e os pés bem afastados com as pontas voltadas para fora. Desça mantendo o tronco ereto. Suba empurrando o chão.||
+Narrow_Stance_Squats|Agachamento com pés juntos|agachamento pés próximos|Com a barra nas costas e os pés próximos. Desça mantendo o tronco ereto e os joelhos à frente. Suba estendendo as pernas.||
+Bodyweight_Squat|Agachamento com peso corporal|agachamento livre sem peso|Em pé, com os pés na largura dos ombros e os braços à frente. Desça flexionando quadris e joelhos. Suba estendendo as pernas.||Peso corporal
+Chair_Squat|Agachamento na cadeira|sentar e levantar|Em pé à frente de uma cadeira com os pés na largura dos ombros. Agache até tocar de leve a cadeira. Suba empurrando o chão.||Cadeira
+Freehand_Jump_Squat|Agachamento com salto|jump squat|Agache e salte explosivamente estendendo o corpo. Aterrisse suavemente voltando ao agachamento. Repita.||Peso corporal
+Weighted_Jump_Squat|Agachamento com salto e carga|jump squat com peso|Segure uma carga leve e agache. Salte explosivamente. Aterrisse suave e repita.||
+Goblet_Squat|Agachamento goblet|agachamento com halter no peito|Segure um halter ou kettlebell junto ao peito. Desça em agachamento com o tronco ereto. Suba empurrando o chão.||
+Dumbbell_Squat|Agachamento com halteres|agachamento halteres|Em pé segurando halteres ao lado do corpo. Desça flexionando quadris e joelhos. Suba estendendo as pernas.||
+Plie_Dumbbell_Squat|Agachamento plié com halter|plié|Com os pés bem afastados e pontas voltadas para fora, segure um halter à frente. Desça mantendo o tronco ereto. Suba apertando os glúteos.|Pernas|
+Smith_Machine_Squat|Agachamento no Smith|agachamento smith|Posicione-se sob a barra guiada com os pés um pouco à frente. Desça flexionando joelhos e quadril. Suba estendendo as pernas.||Smith
+Hack_Squat|Agachamento hack|hack;hack squat|Posicione-se na máquina com as costas apoiadas e os pés na plataforma. Desça flexionando os joelhos. Suba empurrando a plataforma.||
+Barbell_Hack_Squat|Agachamento hack com barra|hack com barra|Segure a barra atrás das pernas. Desça flexionando os joelhos mantendo o tronco ereto. Suba estendendo as pernas.||
+Leg_Press|Leg press 45°|leg press;Leg press|Sente-se na máquina com as costas apoiadas e os pés na plataforma na largura dos ombros. Desça flexionando os joelhos sem tirar o quadril do encosto. Empurre estendendo as pernas sem travar os joelhos.||
+Narrow_Stance_Leg_Press|Leg press pés juntos|leg press fechado|Sente-se com os pés próximos na plataforma. Desça flexionando os joelhos. Empurre estendendo as pernas.||
+Smith_Machine_Leg_Press|Leg press no Smith|leg press smith|Deite sob a barra do Smith com os pés apoiados. Desça flexionando os joelhos. Empurre estendendo as pernas.||Smith
+Lying_Machine_Squat|Agachamento deitado na máquina|agachamento na máquina deitado|Posicione-se na máquina com as costas apoiadas e os ombros sob as almofadas. Desça flexionando os joelhos. Suba estendendo as pernas.||
+Leg_Extensions|Cadeira extensora|extensora;leg extension;Cadeira extensora|Sente-se na máquina com as costas apoiadas e o apoio sobre os tornozelos. Estenda os joelhos elevando as pernas. Desça devagar.||
+Single-Leg_Leg_Extension|Cadeira extensora unilateral|extensora unilateral|Sente-se na máquina e posicione uma perna sob o apoio. Estenda o joelho. Desça devagar e troque de perna.||
+Lying_Leg_Curls|Mesa flexora|flexora deitada;leg curl;Cadeira flexora|Deite de bruços na máquina com o apoio sobre os calcanhares. Flexione os joelhos trazendo os calcanhares aos glúteos. Desça devagar.||
+Seated_Leg_Curl|Flexora sentada|cadeira flexora sentada;flexora sentado|Sente-se na máquina com o apoio sobre os calcanhares. Flexione os joelhos puxando o apoio para baixo. Retorne devagar.||
+Standing_Leg_Curl|Flexora em pé|flexora unilateral em pé|Em pé na máquina, posicione uma perna sob o apoio. Flexione o joelho. Retorne devagar e troque de perna.||
+Seated_Band_Hamstring_Curl|Flexora com elástico|flexora elástico|Sentado com o elástico preso aos tornozelos. Flexione os joelhos puxando o elástico. Retorne devagar.||Elástico
+Ball_Leg_Curl|Flexora na bola suíça|flexora na bola|Deite de costas com os calcanhares sobre a bola e o quadril elevado. Flexione os joelhos rolando a bola em direção aos glúteos. Estenda de volta.||Bola suíça
+Natural_Glute_Ham_Raise|Extensão de posterior natural no GHD|glute ham raise natural|Ajoelhe-se no aparelho com os tornozelos presos. Desça o tronco controlando com os posteriores de coxa e suba contraindo.||Banco
+Glute_Ham_Raise|Extensão de posterior no GHD|GHR;glute ham raise|Prenda os tornozelos no aparelho. Desça o tronco à frente e volte contraindo posteriores e glúteos.||Banco
+Floor_Glute-Ham_Raise|Glute ham no chão|GHR no solo|Ajoelhe-se com os tornozelos presos. Incline o tronco à frente controlando e volte contraindo os posteriores.||Peso corporal
+Platform_Hamstring_Slides|Deslizamento de posterior|hamstring slide|Deite de costas com os calcanhares sobre um disco deslizante e o quadril elevado. Estenda as pernas deslizando e traga de volta contraindo os posteriores.||Disco deslizante
+Standing_Calf_Raises|Panturrilha em pé na máquina|panturrilha em pé na máquina;gêmeos em pé|Em pé na máquina com os ombros sob as almofadas e as pontas dos pés na plataforma. Eleve os calcanhares ao máximo. Desça alongando as panturrilhas.||Máquina
+Rocking_Standing_Calf_Raise|Panturrilha em pé (balanço)|panturrilha em pé;calf raise;Panturrilha em pé (calf raise)|Em pé com as pontas dos pés na borda de um degrau. Eleve os calcanhares ao máximo. Desça devagar alongando.||
+Standing_Barbell_Calf_Raise|Panturrilha em pé com barra|panturrilha com barra|Com a barra nas costas, eleve os calcanhares ao máximo. Desça devagar.||
+Standing_Dumbbell_Calf_Raise|Panturrilha em pé com halteres|panturrilha com halter|Em pé com halteres ao lado do corpo, eleve os calcanhares. Desça devagar.||
+Seated_Calf_Raise|Panturrilha sentado|panturrilha sentada|Sentado na máquina com os joelhos sob o apoio e as pontas dos pés na plataforma. Eleve os calcanhares. Desça devagar.||Máquina
+Barbell_Seated_Calf_Raise|Panturrilha sentado com barra|panturrilha sentada barra|Sentado com a barra sobre os joelhos e as pontas dos pés elevadas. Eleve os calcanhares. Desça devagar.||
+Dumbbell_Seated_One-Leg_Calf_Raise|Panturrilha sentado unilateral|panturrilha unilateral|Sentado com um halter sobre o joelho. Eleve o calcanhar. Desça devagar e troque de perna.||
+Donkey_Calf_Raises|Panturrilha burro|donkey calf|Incline o tronco à frente apoiado e com peso nas costas. Eleve os calcanhares. Desça alongando.||Máquina
+Calf_Press_On_The_Leg_Press_Machine|Panturrilha no leg press|gêmeos no leg press|Sentado no leg press com as pontas dos pés na plataforma. Empurre com os tornozelos estendendo-os. Retorne alongando.||
+Calf_Press|Panturrilha na prensa|panturrilha prensa|Sentado com as pontas dos pés na plataforma. Empurre estendendo os tornozelos. Retorne devagar.||
+Smith_Machine_Calf_Raise|Panturrilha no Smith|panturrilha smith|Em pé sob a barra guiada com as pontas dos pés elevadas. Eleve os calcanhares. Desça alongando.||Smith
+Calf_Raise_On_A_Dumbbell|Panturrilha em cima do halter|panturrilha no halter|Em pé com a ponta do pé sobre um halter. Eleve o calcanhar. Desça devagar.||
+Calf_Raises_-_With_Bands|Panturrilha com elástico|panturrilha elástico|Sentado com o elástico sobre a ponta dos pés. Estenda os tornozelos esticando o elástico. Retorne devagar.||Elástico
+Barbell_Lunge|Afundo com barra|afundo;passada;lunge;Afundo (passada)|Com a barra nas costas, dê um passo à frente e desça até o joelho de trás quase tocar o chão. Empurre o chão voltando à posição inicial. Alterne as pernas.||
+Dumbbell_Lunges|Afundo com halteres|avanço com halteres|Em pé com halteres ao lado do corpo. Dê um passo à frente e desça os dois joelhos a cerca de 90 graus. Volte e alterne.||
+Barbell_Walking_Lunge|Passada caminhando com barra|caminhada de afundo|Com a barra nas costas, dê passos longos à frente alternando as pernas. Desça até o joelho de trás quase tocar o chão. Avance sem parar.||
+Bodyweight_Walking_Lunge|Passada caminhando sem peso|afundo caminhando|Dê passos longos à frente alternando as pernas. Desça até o joelho de trás quase tocar o chão. Avance continuamente.||Peso corporal
+Dumbbell_Rear_Lunge|Afundo reverso com halteres|passada para trás|Em pé com halteres ao lado do corpo. Dê um passo atrás e desça até o joelho quase tocar o chão. Volte e alterne.||
+Elevated_Back_Lunge|Afundo com pé elevado|afundo reverso no step|Com um pé sobre o step, dê um passo atrás e desça. Volte e alterne.||Step
+Split_Squat_with_Dumbbells|Agachamento búlgaro com halteres|agachamento búlgaro;búlgaro;Agachamento búlgaro|Apoie o pé de trás sobre um banco e segure halteres. Desça flexionando o joelho da frente até a coxa ficar paralela ao chão. Suba empurrando o chão.||Halteres
+Barbell_Side_Split_Squat|Agachamento lateral com barra|agachamento lateral|Com a barra nas costas e os pés afastados, desloque o peso para um lado flexionando o joelho. Volte e alterne.||
+Smith_Single-Leg_Split_Squat|Agachamento búlgaro no Smith|búlgaro smith|Apoie o pé de trás no banco sob a barra guiada. Desça flexionando o joelho da frente. Suba estendendo a perna.||Smith
+Suspended_Split_Squat|Agachamento búlgaro suspenso|búlgaro no TRX|Apoie o pé de trás nas alças de suspensão. Desça flexionando o joelho da frente. Suba estendendo a perna.||Suspensão (TRX)
+Barbell_Step_Ups|Subida no banco com barra|step up com barra|Com a barra nas costas, suba em um banco com uma perna e estenda o corpo. Desça devagar e alterne as pernas.||
+Dumbbell_Step_Ups|Subida no banco com halteres|step up com halteres|Com halteres ao lado do corpo, suba em um banco com uma perna. Desça devagar e alterne.||
+Step-up_with_Knee_Raise|Subida no banco com elevação de joelho|step up com joelho|Suba no banco e eleve o joelho livre à frente. Desça devagar e alterne.||Banco
+One_Leg_Barbell_Squat|Agachamento unilateral com barra|agachamento em uma perna|Com a barra nas costas, apoie-se em uma perna e agache. Suba e troque de perna. Use apoio de segurança.||
+Kettlebell_Pistol_Squat|Agachamento pistol com kettlebell|pistol squat|Segure o kettlebell à frente e agache em uma perna com a outra estendida. Suba com controle e troque de perna.||
+Weighted_Sissy_Squat|Agachamento sissy com carga|sissy squat|Segure um peso junto ao peito, incline o tronco para trás e flexione os joelhos para a frente. Suba contraindo o quadríceps.||
+Single-Leg_High_Box_Squat|Agachamento unilateral no caixote|pistol no caixote|Em pé em um caixote, agache em uma perna com a outra estendida. Suba com controle.||Caixote
+Thigh_Abductor|Cadeira abdutora|abdutora;Cadeira abdutora|Sente-se na máquina com as almofadas na parte externa das coxas. Abra as pernas contra a resistência. Retorne devagar.||Máquina
+Thigh_Adductor|Cadeira adutora|adutora|Sente-se na máquina com as almofadas na parte interna das coxas. Feche as pernas contra a resistência. Retorne devagar.||Máquina
+Cable_Hip_Adduction|Adução de quadril no cabo|adução na polia|Em pé de lado para a polia baixa com o tornozelo preso. Leve a perna cruzando à frente da outra. Retorne devagar.||Polia (cabo)
+Band_Hip_Adductions|Adução de quadril com elástico|adução com elástico|Com o elástico preso ao tornozelo, leve a perna cruzando à frente da outra. Retorne devagar.||Elástico
+Monster_Walk|Caminhada monstro|monster walk|Com o elástico acima dos joelhos, caminhe lateralmente ou à frente mantendo tensão no elástico e joelhos afastados.|Glúteos|Elástico
+Barbell_Hip_Thrust|Elevação pélvica com barra|hip thrust;Elevação pélvica (hip thrust)|Apoie as costas num banco com a barra sobre o quadril. Eleve o quadril contraindo os glúteos até alinhar tronco e coxas. Desça devagar.||
+Barbell_Glute_Bridge|Ponte de glúteos com barra|ponte com barra|Deite de costas com a barra sobre o quadril e joelhos flexionados. Eleve o quadril contraindo os glúteos. Desça devagar.||
+Single_Leg_Glute_Bridge|Ponte de glúteos unilateral|ponte em uma perna|Deite de costas com um pé apoiado e a outra perna elevada. Eleve o quadril contraindo o glúteo. Desça devagar e troque de perna.||Peso corporal
+Butt_Lift_Bridge|Ponte de glúteos|ponte;elevação de quadril|Deite de costas com joelhos flexionados e pés no chão. Eleve o quadril contraindo os glúteos. Desça devagar.||Peso corporal
+Physioball_Hip_Bridge|Ponte na bola suíça|ponte de glúteos na bola|Deite de costas com os calcanhares sobre a bola. Eleve o quadril contraindo os glúteos. Desça devagar.||Bola suíça
+Glute_Kickback|Coice de glúteo|kickback glúteo|De quatro apoios, estenda uma perna para trás e para cima contraindo o glúteo. Retorne devagar e alterne.||Peso corporal
+One-Legged_Cable_Kickback|Coice no cabo|glúteo na polia;coice na polia;Glúteo no cabo (coice no cabo)|Em pé de frente para a polia baixa com o tornozelo preso. Estenda a perna para trás contraindo o glúteo. Retorne devagar e troque de perna.||Polia (cabo)
+Hip_Extension_with_Bands|Extensão de quadril com elástico|coice com elástico|Com o elástico preso ao tornozelo, estenda a perna para trás contraindo o glúteo. Retorne devagar.||Elástico
+Hip_Lift_with_Band|Ponte de glúteos com elástico no quadril|ponte com elástico|Prenda um elástico nos dois lados do rack e deite de costas com o elástico sobre o quadril. Eleve o quadril contraindo os glúteos contra a resistência do elástico. Desça devagar.||Elástico
+Pull_Through|Pull through no cabo|puxada entre as pernas|De costas para a polia baixa, segure a corda entre as pernas. Empurre o quadril à frente contraindo os glúteos. Volte inclinando o tronco.||Polia (cabo)
+Band_Good_Morning|Good morning com elástico|bom dia elástico|Pise no elástico e passe-o atrás do pescoço. Incline o tronco à frente com a coluna neutra. Suba contraindo glúteos.||Elástico
+Frog_Sit-Ups|Abdominal sapo|sapo;frog crunch|Deite de costas com as solas dos pés juntas e joelhos abertos. Eleve o tronco levando as mãos aos pés. Desça devagar.||Peso corporal
