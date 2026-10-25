@@ -1099,3 +1099,279 @@ do $$ begin
   alter table public.workout_items add constraint workout_items_kind_check
     check (kind in ('strength', 'tabata', 'amrap', 'emom', 'fortime', 'run'));
 exception when duplicate_object then null; end $$;
+
+-- =====================================================================
+--  FASE 6 — treino sem internet (fila de envio idempotente)
+--           e progressão de carga / ciclos / modelos do personal
+-- =====================================================================
+
+-- ---------- Sem internet ----------
+-- Cada treino concluído no aparelho leva um id gerado lá; reenviar a mesma
+-- sessão (queda de conexão depois do envio) não cria um segundo registro.
+alter table public.session_logs add column if not exists client_id uuid;
+create unique index if not exists session_logs_client_id_key on public.session_logs (client_id);
+
+drop function if exists public.finish_session(uuid, uuid, date, timestamptz, jsonb, jsonb);
+create or replace function public.finish_session(
+  p_student_id     uuid,
+  p_day_id         uuid,
+  p_scheduled_date date,
+  p_started_at     timestamptz,
+  p_detail         jsonb,
+  p_sets           jsonb,
+  p_client_id      uuid default null,
+  p_completed_at   timestamptz default null
+) returns uuid
+language plpgsql
+security invoker set search_path = public
+as $$
+declare
+  v_id uuid;
+  -- Horário real da conclusão (gravado no aparelho), no máximo 7 dias atrás
+  v_at timestamptz := least(coalesce(p_completed_at, now()), now());
+begin
+  if v_at < now() - interval '7 days' then
+    v_at := now();
+  end if;
+
+  if p_client_id is not null then
+    select id into v_id from public.session_logs where client_id = p_client_id;
+    if v_id is not null then
+      return v_id;
+    end if;
+  end if;
+
+  insert into public.session_logs
+    (student_id, day_id, scheduled_date, started_at, detail, client_id, completed_at)
+  values
+    (p_student_id, p_day_id, p_scheduled_date, p_started_at, p_detail, p_client_id, v_at)
+  on conflict (client_id) do nothing
+  returning id into v_id;
+
+  -- Corrida entre dois envios simultâneos: o outro já gravou
+  if v_id is null then
+    select id into v_id from public.session_logs where client_id = p_client_id;
+    return v_id;
+  end if;
+
+  insert into public.session_sets
+    (session_id, student_id, exercise_id, exercise_name, set_index, reps, load_kg, done, performed_at)
+  select v_id, p_student_id,
+         nullif(s ->> 'exercise_id', '')::uuid,
+         s ->> 'exercise_name',
+         (s ->> 'set_index')::smallint,
+         nullif(s ->> 'reps', '')::smallint,
+         nullif(s ->> 'load_kg', '')::numeric,
+         coalesce((s ->> 'done')::boolean, true),
+         v_at
+    from jsonb_array_elements(coalesce(p_sets, '[]'::jsonb)) s;
+
+  return v_id;
+end;
+$$;
+
+-- ---------- Progressão de carga ----------
+-- {"type": "double" | "linear" | "none", "step_kg": 2.5}; padrão dupla progressão
+alter table public.workout_items
+  add column if not exists progression jsonb not null default '{"type": "double"}';
+
+-- ---------- Planejador de ciclo ----------
+-- Duplica a ficha para cada fase (em uma transação), ajustando séries, reps e
+-- descanso dos exercícios de musculação. p_phases: [{name, start_date, weeks,
+-- sets, reps, rest_seconds, sets_factor, base_sets, note}]. Fases futuras não
+-- notificam na criação; o cron avisa no dia em que cada uma começa.
+create or replace function public.plan_cycle(p_workout_id uuid, p_phases jsonb)
+returns setof uuid
+language plpgsql
+security invoker set search_path = public
+as $$
+declare
+  w public.workouts;
+  ph jsonb;
+  d record;
+  v_new uuid;
+  v_day uuid;
+begin
+  select * into w from public.workouts where id = p_workout_id;
+  if not found then
+    raise exception 'Ficha não encontrada';
+  end if;
+  if jsonb_array_length(coalesce(p_phases, '[]')) = 0 or jsonb_array_length(p_phases) > 12 then
+    raise exception 'O ciclo precisa ter de 1 a 12 fases';
+  end if;
+
+  for ph in select value from jsonb_array_elements(p_phases) loop
+    insert into public.workouts (student_id, personal_id, name, goal, active, start_date, weeks, schedule_mode)
+    values (w.student_id, w.personal_id, ph ->> 'name', w.goal, true,
+            (ph ->> 'start_date')::date, (ph ->> 'weeks')::int, w.schedule_mode)
+    returning id into v_new;
+
+    for d in select * from public.workout_days where workout_id = w.id order by order_index loop
+      insert into public.workout_days (workout_id, label, title, order_index)
+      values (v_new, d.label, d.title, d.order_index)
+      returning id into v_day;
+
+      insert into public.workout_schedule (workout_id, weekday, day_id)
+      select v_new, s.weekday, v_day from public.workout_schedule s
+       where s.workout_id = w.id and s.day_id = d.id;
+
+      insert into public.workout_items
+        (day_id, exercise_id, name, muscle_group, image_url, image2_url, media_url,
+         sets, reps, load, rest_seconds, notes, order_index, kind, config, progression)
+      select v_day, i.exercise_id, i.name, i.muscle_group, i.image_url, i.image2_url, i.media_url,
+             case
+               when i.kind <> 'strength' then i.sets
+               when ph ->> 'sets' is not null then ph ->> 'sets'
+               when ph ? 'sets_factor' then greatest(1, round(
+                 coalesce(substring(coalesce(ph ->> 'base_sets', i.sets) from '\d+')::numeric, 3)
+                 * (ph ->> 'sets_factor')::numeric))::int::text
+               else i.sets
+             end,
+             case when i.kind = 'strength' and ph ->> 'reps' is not null then ph ->> 'reps' else i.reps end,
+             i.load,
+             case when i.kind = 'strength' and ph ->> 'rest_seconds' is not null
+                  then (ph ->> 'rest_seconds')::int else i.rest_seconds end,
+             case when i.kind = 'strength' and ph ->> 'note' is not null
+                  then concat_ws(' · ', nullif(i.notes, ''), ph ->> 'note') else i.notes end,
+             i.order_index, i.kind, i.config, i.progression
+        from public.workout_items i
+       where i.day_id = d.id;
+    end loop;
+
+    return next v_new;
+  end loop;
+end;
+$$;
+
+-- ---------- Modelos do personal ----------
+create table if not exists public.workout_templates (
+  id             uuid primary key default gen_random_uuid(),
+  personal_id    uuid not null references public.profiles (id) on delete cascade,
+  name           text not null,
+  goal           text,
+  schedule_mode  text not null default 'none',
+  weeks          int,
+  days           jsonb not null default '[]',
+  created_at     timestamptz not null default now()
+);
+create index if not exists workout_templates_personal_idx on public.workout_templates (personal_id);
+alter table public.workout_templates enable row level security;
+
+drop policy if exists workout_templates_own_all on public.workout_templates;
+create policy workout_templates_own_all on public.workout_templates
+  for all using (personal_id = auth.uid()) with check (personal_id = auth.uid());
+
+-- Salva a ficha (dias, exercícios, blocos, progressão, dias da semana) como modelo.
+create or replace function public.save_workout_template(p_workout_id uuid, p_name text)
+returns uuid
+language plpgsql
+security invoker set search_path = public
+as $$
+declare
+  w public.workouts;
+  v_id uuid;
+begin
+  select * into w from public.workouts where id = p_workout_id and personal_id = auth.uid();
+  if not found then
+    raise exception 'Ficha não encontrada';
+  end if;
+
+  insert into public.workout_templates (personal_id, name, goal, schedule_mode, weeks, days)
+  values (
+    w.personal_id,
+    coalesce(nullif(trim(p_name), ''), w.name),
+    w.goal,
+    w.schedule_mode,
+    w.weeks,
+    coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'label', d.label,
+        'title', d.title,
+        'order_index', d.order_index,
+        'weekdays', coalesce((select jsonb_agg(s.weekday) from public.workout_schedule s
+                               where s.workout_id = w.id and s.day_id = d.id), '[]'),
+        'items', coalesce((select jsonb_agg(jsonb_build_object(
+            'exercise_id', i.exercise_id, 'name', i.name, 'muscle_group', i.muscle_group,
+            'image_url', i.image_url, 'image2_url', i.image2_url, 'media_url', i.media_url,
+            'sets', i.sets, 'reps', i.reps, 'load', i.load, 'rest_seconds', i.rest_seconds,
+            'notes', i.notes, 'order_index', i.order_index, 'kind', i.kind,
+            'config', i.config, 'progression', i.progression) order by i.order_index)
+          from public.workout_items i where i.day_id = d.id), '[]')
+      ) order by d.order_index)
+      from public.workout_days d where d.workout_id = w.id
+    ), '[]')
+  )
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+-- Aplica um modelo a vários alunos numa transação (falha em um desfaz tudo).
+create or replace function public.apply_template(
+  p_template_id        uuid,
+  p_student_ids        uuid[],
+  p_start_date         date,
+  p_deactivate_current boolean
+) returns int
+language plpgsql
+security invoker set search_path = public
+as $$
+declare
+  t public.workout_templates;
+  v_student uuid;
+  v_workout uuid;
+  v_day uuid;
+  d jsonb;
+  v_count int := 0;
+begin
+  select * into t from public.workout_templates where id = p_template_id;
+  if not found then
+    raise exception 'Modelo não encontrado';
+  end if;
+  if coalesce(array_length(p_student_ids, 1), 0) = 0 or array_length(p_student_ids, 1) > 50 then
+    raise exception 'Escolha de 1 a 50 alunos';
+  end if;
+
+  foreach v_student in array p_student_ids loop
+    if not exists (select 1 from public.students where id = v_student and personal_id = auth.uid()) then
+      raise exception 'Aluno não encontrado';
+    end if;
+
+    if p_deactivate_current then
+      update public.workouts set active = false where student_id = v_student and active;
+    end if;
+
+    insert into public.workouts (student_id, personal_id, name, goal, active, start_date, weeks, schedule_mode)
+    values (v_student, auth.uid(), t.name, t.goal, true, p_start_date,
+            case when p_start_date is null then null else t.weeks end,
+            case when t.schedule_mode = 'weekly' and p_start_date is null then 'rotation' else t.schedule_mode end)
+    returning id into v_workout;
+
+    for d in select value from jsonb_array_elements(t.days) loop
+      insert into public.workout_days (workout_id, label, title, order_index)
+      values (v_workout, d ->> 'label', d ->> 'title', coalesce((d ->> 'order_index')::int, 0))
+      returning id into v_day;
+
+      insert into public.workout_schedule (workout_id, weekday, day_id)
+      select v_workout, wd::int, v_day from jsonb_array_elements_text(coalesce(d -> 'weekdays', '[]')) wd
+       where t.schedule_mode = 'weekly' and p_start_date is not null;
+
+      insert into public.workout_items
+        (day_id, exercise_id, name, muscle_group, image_url, image2_url, media_url,
+         sets, reps, load, rest_seconds, notes, order_index, kind, config, progression)
+      select v_day,
+             (select e.id from public.exercises e where e.id = nullif(i ->> 'exercise_id', '')::uuid),
+             i ->> 'name', i ->> 'muscle_group', i ->> 'image_url', i ->> 'image2_url', i ->> 'media_url',
+             i ->> 'sets', i ->> 'reps', i ->> 'load', nullif(i ->> 'rest_seconds', '')::int, i ->> 'notes',
+             coalesce((i ->> 'order_index')::int, 0),
+             coalesce(i ->> 'kind', 'strength'),
+             coalesce(i -> 'config', '{}'),
+             coalesce(i -> 'progression', '{"type": "double"}')
+        from jsonb_array_elements(coalesce(d -> 'items', '[]')) i;
+    end loop;
+
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;

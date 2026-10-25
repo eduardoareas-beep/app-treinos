@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { Student } from "@/lib/types";
 import { Users, Plus } from "@/components/Icons";
 import { sortByAttention, STATUS_INFO, type Adherence, type AdherenceStatus } from "@/lib/adherence";
+import ApplyTemplateDialog from "@/components/ApplyTemplateDialog";
 
 type SortKey = "recentes" | "status" | "adesao" | "ultimo";
 
@@ -35,6 +36,7 @@ export default function AlunosClient({
       return (B.daysSince ?? 999) - (A.daysSince ?? 999);
     });
   const [showForm, setShowForm] = useState(false);
+  const [applying, setApplying] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -93,10 +95,13 @@ export default function AlunosClient({
             {students.length} {students.length === 1 ? "aluno" : "alunos"}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Link href="/painel/importar" className="btn-ghost">
             Importar fichas
           </Link>
+          <button type="button" onClick={() => setApplying(true)} className="btn-ghost">
+            Aplicar modelo
+          </button>
           <button
             type="button"
             onClick={() => setShowForm((v) => !v)}
@@ -265,6 +270,9 @@ export default function AlunosClient({
           })}
         </div>
         </>
+      )}
+      {applying && (
+        <ApplyTemplateDialog students={students} adherence={adherence} onClose={() => setApplying(false)} />
       )}
     </div>
   );

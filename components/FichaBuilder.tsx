@@ -5,7 +5,9 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import type { BlockConfig, Exercise, ItemKind, ScheduleEntry, Workout, WorkoutDay, WorkoutItem } from "@/lib/types";
 import { BLOCK_KINDS, DEFAULT_CONFIG, KIND_LABEL, ZONES, describeBlock, isBlock } from "@/lib/blocks";
+import { PROGRESSION_LABEL, defaultStep, type Progression, type ProgressionType } from "@/lib/progression";
 import ScheduleEditor from "@/components/ScheduleEditor";
+import CyclePlanner from "@/components/CyclePlanner";
 import ExerciseThumb from "@/components/ExerciseThumb";
 import ExerciseDemo from "@/components/ExerciseDemo";
 import { ChevronLeft, Plus, Print, Trash } from "@/components/Icons";
@@ -43,6 +45,17 @@ export default function FichaBuilder({
   const [days, setDays] = useState<WorkoutDay[]>(initialDays);
   const [items, setItems] = useState<WorkoutItem[]>(initialItems);
   const [addingDay, setAddingDay] = useState(false);
+  const [planning, setPlanning] = useState(false);
+  const [savingTemplate, setSavingTemplate] = useState(false);
+
+  async function handleSaveTemplate() {
+    const name = prompt("Nome do modelo", workout.name);
+    if (name == null) return;
+    setSavingTemplate(true);
+    const { error } = await supabase.rpc("save_workout_template", { p_workout_id: workoutId, p_name: name });
+    setSavingTemplate(false);
+    alert(error ? error.message : "Modelo salvo. Ele aparece em “Usar modelo” e em “Aplicar modelo” na lista de alunos.");
+  }
 
   async function handleWorkoutBlur(field: "name" | "goal", value: string) {
     const parsed = field === "goal" && value.trim() === "" ? null : value;
@@ -121,6 +134,13 @@ export default function FichaBuilder({
     if (error) alert(error.message);
   }
 
+  async function handleItemProgressionChange(itemId: string, progression: Progression) {
+    setItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, progression } : i)));
+
+    const { error } = await supabase.from("workout_items").update({ progression }).eq("id", itemId);
+    if (error) alert(error.message);
+  }
+
   async function handleItemConfigChange(itemId: string, config: BlockConfig) {
     setItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, config } : i)));
 
@@ -153,15 +173,24 @@ export default function FichaBuilder({
           Voltar ao aluno
         </Link>
 
-        <Link
-          href={`/painel/alunos/${studentId}/ficha/${workoutId}/imprimir`}
-          target="_blank"
-          className="btn-ghost"
-        >
-          <Print width={16} height={16} />
-          PDF
-        </Link>
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" onClick={() => setPlanning(true)} className="btn-ghost">
+            Planejar ciclo
+          </button>
+          <button type="button" onClick={handleSaveTemplate} disabled={savingTemplate} className="btn-ghost">
+            {savingTemplate ? "Salvando..." : "Salvar como modelo"}
+          </button>
+          <Link
+            href={`/painel/alunos/${studentId}/ficha/${workoutId}/imprimir`}
+            target="_blank"
+            className="btn-ghost"
+          >
+            <Print width={16} height={16} />
+            PDF
+          </Link>
+        </div>
       </div>
+      {planning && <CyclePlanner workout={workout} studentId={studentId} onClose={() => setPlanning(false)} />}
 
       <div className="card mt-4 p-5">
         <input
@@ -206,6 +235,7 @@ export default function FichaBuilder({
               onItemFieldBlur={handleItemFieldBlur}
               onItemRestBlur={handleItemRestBlur}
               onItemConfigChange={handleItemConfigChange}
+              onItemProgressionChange={handleItemProgressionChange}
               onDeleteItem={handleDeleteItem}
               onItemAdded={handleItemAdded}
             />
@@ -244,10 +274,12 @@ function DayCard({
   onItemFieldBlur,
   onItemRestBlur,
   onItemConfigChange,
+  onItemProgressionChange,
   onDeleteItem,
   onItemAdded,
 }: {
   onItemConfigChange: (itemId: string, config: BlockConfig) => void;
+  onItemProgressionChange: (itemId: string, progression: Progression) => void;
   day: WorkoutDay;
   items: WorkoutItem[];
   library: Exercise[];
@@ -335,6 +367,7 @@ function DayCard({
             onFieldBlur={onItemFieldBlur}
             onRestBlur={onItemRestBlur}
             onConfigChange={onItemConfigChange}
+            onProgressionChange={onItemProgressionChange}
             onDelete={onDeleteItem}
           />
         ))}
@@ -386,14 +419,17 @@ function ItemRow({
   onFieldBlur,
   onRestBlur,
   onConfigChange,
+  onProgressionChange,
   onDelete,
 }: {
   item: WorkoutItem;
   onFieldBlur: (itemId: string, field: ItemTextField, value: string) => void;
   onRestBlur: (itemId: string, value: string) => void;
   onConfigChange: (itemId: string, config: BlockConfig) => void;
+  onProgressionChange: (itemId: string, progression: Progression) => void;
   onDelete: (itemId: string) => void;
 }) {
+  const progression: Progression = item.progression ?? { type: "double" };
   if (isBlock(item)) {
     return <BlockRow item={item} onFieldBlur={onFieldBlur} onConfigChange={onConfigChange} onDelete={onDelete} />;
   }
@@ -474,6 +510,49 @@ function ItemRow({
           className="input"
         />
       </div>
+
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <div>
+          <label className="label">Progressão de carga</label>
+          <select
+            className="input"
+            value={progression.type}
+            onChange={(e) => onProgressionChange(item.id, { ...progression, type: e.target.value as ProgressionType })}
+          >
+            {(Object.keys(PROGRESSION_LABEL) as ProgressionType[]).map((t) => (
+              <option key={t} value={t}>
+                {PROGRESSION_LABEL[t]}
+              </option>
+            ))}
+          </select>
+        </div>
+        {progression.type !== "none" && (
+          <div>
+            <label className="label">Incremento (kg)</label>
+            <input
+              key={`${item.id}-${progression.step_kg ?? ""}`}
+              type="number"
+              step="0.5"
+              min={0}
+              defaultValue={progression.step_kg ?? ""}
+              placeholder={String(defaultStep(item.muscle_group)).replace(".", ",")}
+              onBlur={(e) => {
+                const n = Number(e.target.value.replace(",", "."));
+                const next = { ...progression };
+                if (e.target.value.trim() && n > 0) next.step_kg = n;
+                else delete next.step_kg;
+                onProgressionChange(item.id, next);
+              }}
+              className="input"
+            />
+          </div>
+        )}
+      </div>
+      {progression.type === "double" && (
+        <p className="mt-1 text-xs text-zinc-500">
+          Use uma faixa em Reps (ex.: 8-12): ao bater o topo em todas as séries, a carga sobe e as reps voltam ao início.
+        </p>
+      )}
     </div>
   );
 }

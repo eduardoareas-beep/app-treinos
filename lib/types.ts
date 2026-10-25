@@ -85,6 +85,7 @@ export type WorkoutItem = {
   order_index: number;
   kind: ItemKind;
   config: BlockConfig;
+  progression: { type: "double" | "linear" | "none"; step_kg?: number };
   created_at: string;
 };
 
@@ -122,6 +123,9 @@ export type SessionDetailItem = {
   // Blocos com timer: resultado em texto (ex.: "5 rounds", "12:34", "6/6 tiros")
   kind?: ItemKind;
   result?: string | null;
+  // Sugestão de carga: o que foi sugerido e a maior carga feita (kg)
+  suggested_kg?: number | null;
+  done_kg?: number | null;
 };
 
 export type SessionLog = {

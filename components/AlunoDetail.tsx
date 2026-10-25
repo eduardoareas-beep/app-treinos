@@ -15,6 +15,7 @@ import { Copy, Check, ChevronLeft, Chat } from "@/components/Icons";
 import FrequenciaTab from "@/components/aluno/FrequenciaTab";
 import ProgressoView from "@/components/ProgressoView";
 import MuscleBalanceChart from "@/components/charts/MuscleBalanceChart";
+import SuggestionStats from "@/components/aluno/SuggestionStats";
 import type { GroupSource } from "@/lib/charts";
 import type { Adherence, DayState } from "@/lib/adherence";
 import TreinosTab from "@/components/aluno/TreinosTab";
@@ -174,6 +175,7 @@ export default function AlunoDetail({
         {tab === "evolucao" && (
           <div className="space-y-4">
             <MuscleBalanceChart sets={sets} groups={muscleGroups} forPersonal />
+            <SuggestionStats logs={logs} />
             <ProgressoView sets={sets} />
           </div>
         )}
