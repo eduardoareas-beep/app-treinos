@@ -1463,8 +1463,9 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 -- Cobranças já pagas antes desta migração passam a constar como recebidas.
 update public.payments set status = 'received' where paid and status = 'pending';
-create unique index if not exists payments_provider_payment_uidx
-  on public.payments (provider_payment_id) where provider_payment_id is not null;
+-- Índice único completo (não parcial): o upsert do webhook usa on conflict (provider_payment_id).
+create unique index if not exists payments_provider_payment_key
+  on public.payments (provider_payment_id);
 -- Idempotência do cron: uma cobrança por assinatura e vencimento.
 create unique index if not exists payments_subscription_due_uidx
   on public.payments (subscription_id, due_date);
@@ -1544,3 +1545,41 @@ as $$
   where s.user_id = auth.uid()
   limit 1;
 $$;
+
+-- =====================================================================
+--  COBRANÇA — Parte 2: Asaas (conta própria do personal, opção A)
+-- =====================================================================
+create table if not exists public.payment_accounts (
+  personal_id     uuid primary key references public.profiles (id) on delete cascade,
+  provider        text not null default 'asaas' check (provider in ('asaas')),
+  environment     text not null check (environment in ('sandbox', 'production')),
+  api_key_enc     text not null,        -- AES-256-GCM no servidor (PAYMENT_KEY_SECRET)
+  api_key_last4   text not null,
+  webhook_token   text not null unique, -- gerado pelo app; o Asaas devolve no header asaas-access-token
+  connected_at    timestamptz not null default now()
+);
+alter table public.payment_accounts enable row level security;
+-- Sem nenhuma policy e sem privilégio: só o servidor (service role) lê e escreve.
+revoke all on public.payment_accounts from anon, authenticated;
+
+-- A tela lê só isto: nunca a chave nem o token.
+create or replace view public.my_payment_account
+with (security_invoker = false) as
+  select personal_id, provider, environment, api_key_last4, connected_at
+    from public.payment_accounts where personal_id = auth.uid();
+grant select on public.my_payment_account to authenticated;
+
+alter table public.students add column if not exists cpf text;
+alter table public.students add column if not exists asaas_customer_id text;
+
+create table if not exists public.webhook_events (
+  id            text primary key,       -- id do evento enviado pelo Asaas
+  personal_id   uuid references public.profiles (id) on delete cascade,
+  event         text not null,
+  payload       jsonb not null,
+  received_at   timestamptz not null default now(),
+  processed_at  timestamptz
+);
+alter table public.webhook_events enable row level security; -- só service role
+revoke all on public.webhook_events from anon, authenticated;
+

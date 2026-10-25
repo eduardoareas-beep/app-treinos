@@ -26,6 +26,7 @@ export type FinStudent = {
   full_name: string;
   phone: string | null;
   billing_waived_until: string | null;
+  has_cpf?: boolean;
 };
 
 type Filter = "todas" | "abertas" | "pagas" | "atrasadas";
@@ -47,12 +48,14 @@ export default function FinanceiroClient({
   students,
   initialSubscriptions,
   settings,
+  asaasConnected,
 }: {
   personalId: string;
   initialPayments: Payment[];
   students: FinStudent[];
   initialSubscriptions: Subscription[];
   settings: BillingSettings | null;
+  asaasConnected: boolean;
 }) {
   const today = todayISO();
   const [payments, setPayments] = useState<Payment[]>(initialPayments);
@@ -72,6 +75,8 @@ export default function FinanceiroClient({
   const [dueDate, setDueDate] = useState(today);
   const [dueDay, setDueDay] = useState("10");
   const [cycle, setCycle] = useState<Cycle>("MONTHLY");
+  const [provider, setProvider] = useState<"manual" | "asaas">("manual");
+  const [cpf, setCpf] = useState("");
 
   const studentsById = useMemo(() => new Map(students.map((s) => [s.id, s])), [students]);
   const name = (id: string) => studentsById.get(id)?.full_name ?? "Aluno";
@@ -101,6 +106,8 @@ export default function FinanceiroClient({
     setDueDate(today);
     setDueDay("10");
     setCycle("MONTHLY");
+    setProvider("manual");
+    setCpf("");
     setError(null);
   }
 
@@ -137,6 +144,35 @@ export default function FinanceiroClient({
     setSaving(true);
     setError(null);
     const supabase = createClient();
+    if (provider === "asaas") {
+      const res = await fetch("/api/payments/subscriptions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          studentId,
+          amount,
+          dueDay: day,
+          cycle,
+          description: description.trim() || "Mensalidade",
+          ...(cpf.trim() ? { cpf: cpf.trim() } : {}),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setSaving(false);
+        return setError(json.error ?? "Não foi possível criar a mensalidade no Asaas.");
+      }
+      const [{ data: newSub }, { data: newPays }] = await Promise.all([
+        supabase.from("subscriptions").select("*").eq("id", json.id).maybeSingle(),
+        supabase.from("payments").select("*").eq("subscription_id", json.id),
+      ]);
+      if (newSub) setSubs((prev) => [...prev, newSub as Subscription]);
+      if (newPays?.length) setPayments((prev) => [...prev, ...(newPays as Payment[])]);
+      setSaving(false);
+      setForm(null);
+      resetForm();
+      return;
+    }
     const { data: sub, error: subError } = await supabase
       .from("subscriptions")
       .insert({
@@ -183,8 +219,8 @@ export default function FinanceiroClient({
 
   async function handleCancelSub(sub: Subscription) {
     if (!confirm(`Encerrar a mensalidade de ${name(sub.student_id)}? As cobranças já criadas continuam.`)) return;
-    const { error: e } = await createClient().from("subscriptions").update({ status: "canceled" }).eq("id", sub.id);
-    if (e) return alert(e.message);
+    const res = await fetch(`/api/payments/subscriptions/${sub.id}`, { method: "DELETE" });
+    if (!res.ok) return alert((await res.json().catch(() => ({}))).error ?? "Não foi possível encerrar.");
     setSubs((prev) => prev.filter((s) => s.id !== sub.id));
   }
 
@@ -353,6 +389,35 @@ export default function FinanceiroClient({
               </div>
             ) : (
               <>
+                {asaasConnected && (
+                  <div className="sm:col-span-2">
+                    <p className="label">Cobrança</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(
+                        [
+                          ["manual", "Manual (eu dou baixa)"],
+                          ["asaas", "Asaas (Pix e cartão)"],
+                        ] as const
+                      ).map(([value, label]) => (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-pressed={provider === value}
+                          onClick={() => setProvider(value)}
+                          className={`btn-ghost ${provider === value ? "border-brand-300 text-brand-300" : ""}`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {provider === "asaas" && !studentsById.get(studentId)?.has_cpf && (
+                  <div className="sm:col-span-2">
+                    <label className="label" htmlFor="fin-cpf">CPF do aluno (exigido pelo Asaas)</label>
+                    <input id="fin-cpf" className="input" inputMode="numeric" value={cpf} onChange={(e) => setCpf(e.target.value)} placeholder="000.000.000-00" />
+                  </div>
+                )}
                 <div>
                   <label className="label" htmlFor="fin-dia">Dia do vencimento (1 a 28)</label>
                   <input id="fin-dia" className="input" inputMode="numeric" value={dueDay} onChange={(e) => setDueDay(e.target.value)} />
@@ -370,7 +435,9 @@ export default function FinanceiroClient({
           </div>
           {form === "mensalidade" && (
             <p className="mt-3 text-xs text-zinc-500">
-              O app cria a cobrança 5 dias antes de cada vencimento e avisa o aluno. Você dá baixa com um toque.
+              {provider === "asaas"
+                ? "O Asaas gera a cobrança, o aluno paga por Pix ou cartão no link e o app dá baixa sozinho."
+                : "O app cria a cobrança 5 dias antes de cada vencimento e avisa o aluno. Você dá baixa com um toque."}
             </p>
           )}
           {error && <p className="mt-3 text-sm text-red-400">{error}</p>}

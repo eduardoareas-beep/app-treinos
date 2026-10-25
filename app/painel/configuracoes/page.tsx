@@ -1,5 +1,6 @@
 import { requirePersonal } from "@/lib/auth";
 import NotificationSettings from "@/components/NotificationSettings";
+import AsaasConnectCard from "@/components/AsaasConnectCard";
 import BillingSettingsCard from "@/components/BillingSettingsCard";
 import ChangePassword from "@/components/ChangePassword";
 import type { BillingSettings, NotificationPrefs } from "@/lib/types";
@@ -21,6 +22,7 @@ export default async function ConfiguracoesPage() {
         initial={(data ?? null) as Partial<NotificationPrefs> | null}
       />
       <h2 className="pt-4 text-sm font-semibold uppercase tracking-wide text-zinc-400">Cobrança</h2>
+      <AsaasConnectCard />
       <BillingSettingsCard personalId={user.id} initial={(billing ?? null) as BillingSettings | null} />
       <h2 className="pt-4 text-sm font-semibold uppercase tracking-wide text-zinc-400">Conta</h2>
       <ChangePassword email={user.email ?? ""} />

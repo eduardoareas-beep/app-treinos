@@ -246,6 +246,16 @@ export function dueDatesToCreate(sub: SubscriptionLite, today: string): string[]
   return out;
 }
 
+/** Próximo vencimento a partir de hoje (hoje conta) para o dia escolhido; usado ao criar no Asaas. */
+export function nextDueDate(dueDay: number, today: string): string {
+  const day = Math.min(28, Math.max(1, dueDay));
+  const [y, m] = today.split("-").map(Number);
+  const thisMonth = `${y}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  if (thisMonth >= today) return thisMonth;
+  const [ny, nm] = addMonths(y, m, 1);
+  return `${ny}-${String(nm).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
 // ---------- Régua de lembretes ----------
 
 export type ReminderSettings = {

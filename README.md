@@ -149,6 +149,19 @@ continuam no sino 🔔.
   modelo de visão `qwen/qwen3.8-27b`, que só transcreve o texto. PDFs têm o texto extraído no
   servidor; PDF escaneado (só imagem) precisa ser enviado como foto.
 
+## Cobrança e inadimplência
+
+Detalhes em `docs/specs-proximas-features.md` (seção 1) e `docs/specs-welltrainer-alta.md` (seção 1).
+
+- **Sem Asaas:** Financeiro → *Nova mensalidade* cria uma mensalidade recorrente manual. O cron diário
+  (`/api/cron/daily`) cria a cobrança do ciclo 5 dias antes do vencimento (idempotente) e envia a régua de
+  lembretes (D-3, D0, D+1, D+3, D+7, no máximo 1 push por aluno por dia). Configurações → Cobrança define a
+  política de atraso (só avisar, ou bloquear o treino depois de N dias), os lembretes e a chave Pix.
+- **Com Asaas (conta própria do personal):** defina `PAYMENT_KEY_SECRET` (`openssl rand -base64 32`) no servidor.
+  Em Configurações → Cobrança o personal cola a chave de API (sandbox ou produção) e cadastra no Asaas a URL e o
+  token do webhook mostrados na tela (`/api/webhooks/asaas`, header `asaas-access-token`).
+- Rode o `supabase/schema.sql` de novo (é idempotente) para criar as tabelas e funções.
+
 ## Recuperação e alteração de senha
 
 - **Esqueci minha senha** (`/esqueci-senha`, link na tela de login): envia o e-mail de recuperação.
