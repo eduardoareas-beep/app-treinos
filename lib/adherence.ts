@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { addDays, diffDays, toISODate, todayISO } from "@/lib/dates";
+import { addDays, diffDays, toISODate, todayISO, weekdayOf } from "@/lib/dates";
 import { currentWorkout, plannedDays, type LogLite } from "@/lib/schedule";
 import type { ScheduleEntry, Student, Workout } from "@/lib/types";
 
@@ -118,15 +118,17 @@ export function computeAdherence(
   };
 }
 
-// Heatmap de N semanas terminando na semana de hoje (domingo → sábado).
+// Heatmap de N semanas terminando na semana de hoje. weekStart 0 = domingo →
+// sábado (aba Frequência); 1 = segunda → domingo (calendário do aluno).
 export function buildHeatmap(
   workouts: Workout[],
   schedule: ScheduleEntry[],
   logs: LogLite[],
   weeks = 12,
   today = todayISO(),
+  weekStart: 0 | 1 = 0,
 ): { date: string; state: DayState; future: boolean }[] {
-  const end = addDays(today, 6 - new Date(`${today}T12:00:00Z`).getUTCDay());
+  const end = addDays(today, 6 - ((weekdayOf(today) - weekStart + 7) % 7));
   const start = addDays(end, -(weeks * 7 - 1));
   const planned = plannedDates(workouts, schedule, start, end);
   const fulfilled = new Set(logs.map((l) => l.scheduled_date).filter(Boolean) as string[]);
@@ -147,9 +149,10 @@ export function buildHeatmap(
 }
 
 // Carrega tudo de um personal numa leva só (sem N+1).
+// Logs de 120 dias: cobrem o gráfico de 12 semanas + a janela de 30 dias.
 export async function loadAdherence(supabase: SupabaseClient, personalId: string) {
   const today = todayISO();
-  const since = `${addDays(today, -84)}T00:00:00Z`;
+  const since = `${addDays(today, -120)}T00:00:00Z`;
 
   // Uma rodada só: agenda e treinos feitos filtram pelo personal via join,
   // sem esperar as listas de alunos e fichas.
@@ -186,7 +189,13 @@ export async function loadAdherence(supabase: SupabaseClient, personalId: string
       ),
     );
   }
-  return { students: studentList, adherence: byStudent };
+  return {
+    students: studentList,
+    adherence: byStudent,
+    workouts: workoutList,
+    schedule: scheduleList,
+    logs: logList,
+  };
 }
 
 export function sortByAttention(a: Adherence, b: Adherence) {
