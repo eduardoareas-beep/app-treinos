@@ -7,7 +7,7 @@ import { loadChurn, type ChurnRisk } from "@/lib/churn";
 export default async function AlunosPage({
   searchParams,
 }: {
-  searchParams: { status?: string; risco?: string };
+  searchParams: { status?: string; risco?: string; novo?: string };
 }) {
   const { supabase, user } = await requirePersonal();
 
@@ -21,6 +21,7 @@ export default async function AlunosPage({
       adherence={Object.fromEntries(adherence) as Record<string, Adherence>}
       initialStatus={(searchParams.status as AdherenceStatus | undefined) ?? null}
       risk={Object.fromEntries(risk) as Record<string, ChurnRisk>}
+      initialNew={searchParams.novo === "1"}
       initialRisk={(["alto", "medio", "baixo"] as const).find((l) => l === searchParams.risco) ?? null}
     />
   );
