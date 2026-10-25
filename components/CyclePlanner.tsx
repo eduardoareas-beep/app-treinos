@@ -95,11 +95,11 @@ export default function CyclePlanner({
         <ol className="space-y-3">
           {phases.map((p, i) => (
             <li key={i} className="rounded-xl border border-ink-700 bg-ink-850 p-3">
-              <div className="flex flex-wrap items-end gap-2">
+              <div className="grid grid-cols-[2rem_1fr_4.5rem_2.5rem] items-end gap-2">
                 <span className="grid h-8 w-8 place-items-center rounded-full bg-brand-300/15 text-sm font-bold text-brand-300">
                   {i + 1}
                 </span>
-                <div className="min-w-[9rem] flex-1">
+                <div className="min-w-0">
                   <label className="label">Fase</label>
                   <select
                     className="input"
@@ -113,7 +113,7 @@ export default function CyclePlanner({
                     ))}
                   </select>
                 </div>
-                <div className="w-20">
+                <div>
                   <label className="label">Semanas</label>
                   <input
                     type="number"
