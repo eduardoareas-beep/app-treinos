@@ -16,7 +16,8 @@ import { KIND_LABEL, describeBlock, isBlock } from "@/lib/blocks";
 import { exerciseKey, firstNumber, fmtKg, formatSets } from "@/lib/progress";
 import type { SessionDetailItem, SessionMeta, WorkoutDay, WorkoutItem } from "@/lib/types";
 
-type SetRow = { reps: string; load: string; done: boolean };
+// edited: o aluno mexeu no valor (senão é o pré-preenchido, mostrado em cinza)
+type SetRow = { reps: string; load: string; done: boolean; edited?: boolean };
 export type PrevSets = { reps: number | null; load_kg: number | null }[];
 
 // Extrai o número de séries de um texto como "4" ou "3-4".
@@ -476,46 +477,60 @@ export default function TreinoExec({
               <SuggestionChip suggestion={suggestions[item.id]} />
 
               <div className="space-y-2 pt-1">
-                <div className="grid grid-cols-[2.75rem_1fr_1fr] gap-2 px-0.5 text-[11px] font-medium uppercase tracking-wide text-zinc-500">
+                <div className="grid grid-cols-[2rem_1fr_1fr_2.75rem] gap-2 px-1 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
                   <span>Série</span>
                   <span>Reps{item.reps ? ` (${item.reps})` : ""}</span>
                   <span>Kg</span>
+                  <span className="text-center">Feito</span>
                 </div>
-                {(rows[item.id] ?? []).slice(0, total).map((row, idx) => (
-                  <div key={idx} className="grid grid-cols-[2.75rem_1fr_1fr] items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => toggleSet(item, idx)}
-                      aria-label={`Marcar série ${idx + 1}`}
-                      className={`grid h-11 w-11 place-items-center rounded-xl text-sm font-bold transition-colors ${
-                        row.done
-                          ? "bg-brand-300 text-ink-950"
-                          : "border border-ink-700 bg-ink-850 text-zinc-300"
+                {(rows[item.id] ?? []).slice(0, total).map((row, idx) => {
+                  // Valor pré-preenchido (última vez/sugestão) fica cinza até o aluno confirmar
+                  const valueTone = row.done || row.edited ? "text-zinc-100" : "text-zinc-400";
+                  return (
+                    <div
+                      key={idx}
+                      className={`grid grid-cols-[2rem_1fr_1fr_2.75rem] items-center gap-2 rounded-xl px-1 py-0.5 transition-colors ${
+                        row.done ? "bg-brand-300/10" : ""
                       }`}
                     >
-                      {row.done ? <Check width={18} height={18} /> : idx + 1}
-                    </button>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="off"
-                      aria-label={`Repetições da série ${idx + 1}`}
-                      className={`input text-center text-sm ${row.done ? "border-brand-300/40" : ""}`}
-                      value={row.reps}
-                      onChange={(e) => updateRow(item.id, idx, { reps: e.target.value })}
-                    />
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      autoComplete="off"
-                      aria-label={`Carga da série ${idx + 1}`}
-                      placeholder="—"
-                      className={`input text-center text-sm ${row.done ? "border-brand-300/40" : ""}`}
-                      value={row.load}
-                      onChange={(e) => updateRow(item.id, idx, { load: e.target.value })}
-                    />
-                  </div>
-                ))}
+                      <span className={`text-center text-sm font-bold ${row.done ? "text-brand-300" : "text-zinc-400"}`}>
+                        {idx + 1}
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        aria-label={`Repetições da série ${idx + 1}`}
+                        className={`input text-center text-sm ${valueTone} ${row.done ? "border-brand-300/40" : ""}`}
+                        value={row.reps}
+                        onChange={(e) => updateRow(item.id, idx, { reps: e.target.value, edited: true })}
+                      />
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        aria-label={`Carga da série ${idx + 1}`}
+                        placeholder="—"
+                        className={`input text-center text-sm ${valueTone} ${row.done ? "border-brand-300/40" : ""}`}
+                        value={row.load}
+                        onChange={(e) => updateRow(item.id, idx, { load: e.target.value, edited: true })}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => toggleSet(item, idx)}
+                        aria-label={row.done ? `Desmarcar série ${idx + 1}` : `Marcar série ${idx + 1} como feita`}
+                        aria-pressed={row.done}
+                        className={`grid h-11 w-11 place-items-center rounded-full transition-colors ${
+                          row.done
+                            ? "bg-brand-300 text-ink-950"
+                            : "border-2 border-brand-300/70 text-brand-300/70 hover:bg-brand-300/10"
+                        }`}
+                      >
+                        <Check width={20} height={20} strokeWidth={3} />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           );

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { Calendar } from "@/components/Icons";
+import { Calendar, ChevronRight } from "@/components/Icons";
 import { addDays, formatShort, todayISO, WEEKDAYS_SHORT } from "@/lib/dates";
 import { endDate, workoutState } from "@/lib/schedule";
 import type { ScheduleEntry, ScheduleMode, Workout, WorkoutDay } from "@/lib/types";
@@ -37,6 +37,8 @@ export default function ScheduleEditor({
   const [supabase] = useState(() => createClient());
   const [schedule, setSchedule] = useState<ScheduleEntry[]>(initialSchedule);
   const [saving, setSaving] = useState(false);
+  // Agenda já configurada começa recolhida: os exercícios ficam mais perto do topo
+  const [open, setOpen] = useState(workout.schedule_mode === "none" && !workout.start_date);
 
   const dayIds = new Set(days.map((d) => d.id));
   const orderedDays = [...days].sort((a, b) => a.order_index - b.order_index);
@@ -95,10 +97,20 @@ export default function ScheduleEditor({
   return (
     <div className="card mt-4 p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="flex items-center gap-2 font-semibold">
-          <Calendar width={18} height={18} className="text-brand-300" />
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          className="flex min-w-0 items-center gap-2 text-left font-semibold"
+        >
+          <Calendar width={18} height={18} className="shrink-0 text-brand-300" />
           Agenda
-        </p>
+          <ChevronRight
+            width={16}
+            height={16}
+            className={`shrink-0 text-zinc-400 transition-transform ${open ? "rotate-90" : ""}`}
+          />
+        </button>
         <div className="flex items-center gap-2">
           {saving && <span className="text-xs text-zinc-500">Salvando…</span>}
           <span className="chip">{STATE_LABEL[state]}</span>
@@ -113,6 +125,16 @@ export default function ScheduleEditor({
         </div>
       </div>
 
+      {!open && (
+        <p className="mt-1 text-xs text-zinc-400">
+          {{ none: "Sem agenda", weekly: "Dias fixos", rotation: "Rotação" }[workout.schedule_mode]}
+          {workout.start_date ? ` · início ${formatShort(workout.start_date)}` : ""}
+          {end ? ` · até ${formatShort(end)}` : workout.start_date ? " · sem término" : ""}
+        </p>
+      )}
+
+      {open && (
+        <>
       <div className="mt-4 flex gap-1 rounded-xl border border-ink-700 bg-ink-850 p-1">
         {(
           [
@@ -143,7 +165,7 @@ export default function ScheduleEditor({
           "A → B → C → A… O treino de hoje é o próximo depois do último concluído."}
       </p>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <label className="label" htmlFor="start-date">
             Início
@@ -214,6 +236,9 @@ export default function ScheduleEditor({
       )}
       {workout.schedule_mode === "weekly" && orderedDays.length === 0 && (
         <p className="mt-2 text-xs text-amber-300">Adicione os dias de treino abaixo para montar a agenda.</p>
+      )}
+
+        </>
       )}
 
       {overlaps.length > 0 && (

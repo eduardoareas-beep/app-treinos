@@ -175,7 +175,7 @@ export default function ExerciciosClient({
 
       {showForm && (
         <div className="card mt-4 p-5">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="label">Nome*</label>
               <input
@@ -294,7 +294,7 @@ export default function ExerciciosClient({
           )}
         </div>
       ) : (
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {filtered.map((exercise) => (
             <div key={exercise.id} className="card flex items-center gap-3 p-3">
               <ExerciseThumb

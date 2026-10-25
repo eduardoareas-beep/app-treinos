@@ -12,6 +12,9 @@ const PAGES = `pages-${VERSION}`;
 const MEDIA = `media-${VERSION}`;
 const MEDIA_LIMIT = 60;
 const NETWORK_TIMEOUT_MS = 4000;
+// Em desenvolvimento o app registra "/sw.js?cache=0": os arquivos do Next não
+// têm hash no nome e o cache serviria código velho. Só o push funciona.
+const CACHE_ENABLED = new URL(self.location.href).searchParams.get("cache") !== "0";
 
 const STUDENT_PAGE = /^\/treino(\/[0-9a-f-]{36})?\/?$/;
 
@@ -19,7 +22,7 @@ self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) =>
   event.waitUntil(
     (async () => {
-      const keep = [STATIC, PAGES, MEDIA];
+      const keep = CACHE_ENABLED ? [STATIC, PAGES, MEDIA] : [];
       for (const key of await caches.keys()) if (!keep.includes(key)) await caches.delete(key);
       await self.clients.claim();
     })(),
@@ -79,7 +82,7 @@ async function networkFirstPage(request) {
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-  if (request.method !== "GET") return;
+  if (!CACHE_ENABLED || request.method !== "GET") return;
   const url = new URL(request.url);
 
   if (url.origin === self.location.origin) {
@@ -126,7 +129,7 @@ async function precache(urls) {
 
 self.addEventListener("message", (event) => {
   const data = event.data || {};
-  if (data.type === "precache" && Array.isArray(data.urls)) {
+  if (data.type === "precache" && Array.isArray(data.urls) && CACHE_ENABLED) {
     event.waitUntil(precache(data.urls));
   }
   if (data.type === "clear-pages") {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { SW_URL } from "@/lib/offline";
 import { createClient } from "@/lib/supabase/client";
 import { Bell } from "@/components/Icons";
 
@@ -65,7 +66,7 @@ export default function EnablePush({
         setState(permission === "denied" ? "denied" : "off");
         return;
       }
-      const reg = await navigator.serviceWorker.register("/sw.js");
+      const reg = await navigator.serviceWorker.register(SW_URL);
       await navigator.serviceWorker.ready;
       const sub =
         (await reg.pushManager.getSubscription()) ??

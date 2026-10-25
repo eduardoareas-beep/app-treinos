@@ -120,7 +120,7 @@ export default function WorkoutGenerator({
             onChange={(e) => setDescription(e.target.value)}
           />
         </div>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <label className="label">
             Treinos por semana
             <select

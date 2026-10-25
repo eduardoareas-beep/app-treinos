@@ -24,6 +24,9 @@ export type QueuedSession = {
   error: string | null; // preenchido depois de 5 falhas do servidor
 };
 
+// Endereço do service worker: sem cache em desenvolvimento (ver public/sw.js)
+export const SW_URL = process.env.NODE_ENV === "production" ? "/sw.js" : "/sw.js?cache=0";
+
 const DB = "treino-offline";
 const STORE = "sessions";
 const MAX_ATTEMPTS = 5;

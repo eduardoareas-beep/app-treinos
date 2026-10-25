@@ -230,7 +230,7 @@ export default function AgendaClient({
 
       {showForm && (
         <div className="card mt-4 p-5">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="label">Título</label>
               <input
@@ -336,7 +336,7 @@ export default function AgendaClient({
               <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-400">
                 Próximos
               </h2>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {upcoming.map((a) => renderCard(a, false))}
               </div>
             </div>
@@ -347,7 +347,7 @@ export default function AgendaClient({
               <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-400">
                 Anteriores
               </h2>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {past.map((a) => renderCard(a, true))}
               </div>
             </div>

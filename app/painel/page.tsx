@@ -135,7 +135,7 @@ export default async function PainelPage() {
         )}
       </div>
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Link
           href="/painel/alunos"
           className="card group flex items-center gap-4 p-5 hover:border-brand-300/60"

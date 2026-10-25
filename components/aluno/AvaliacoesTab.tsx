@@ -264,7 +264,7 @@ export default function AvaliacoesTab({
         </div>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="card p-4">
           <p className="label">Peso (última avaliação)</p>
           <p className="text-2xl font-bold text-zinc-100">{latest?.weight ? `${fmtNum(latest.weight)} kg` : "—"}</p>
@@ -303,14 +303,14 @@ export default function AvaliacoesTab({
           </div>
 
           <SectionTitle>Dados antropométricos</SectionTitle>
-          <div className="mt-2 grid gap-3 sm:grid-cols-3">
+          <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
             {numberInput("weight", "Peso (kg)")}
             {numberInput("height", "Altura (cm)")}
             {numberInput("body_fat", "% gordura")}
           </div>
 
           <SectionTitle>Circunferências (cm)</SectionTitle>
-          <div className="mt-2 grid gap-3 sm:grid-cols-3">
+          <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
             {CIRCUMFERENCE_FIELDS.map((f) => numberInput(f.key, f.label))}
           </div>
 
@@ -330,7 +330,7 @@ export default function AvaliacoesTab({
             </select>
             <p className="mt-1 text-xs text-zinc-500">{PROTOCOLS[form.protocol].hint}</p>
           </div>
-          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
             {protocolFolds.map((f) => numberInput(f.key, f.label))}
           </div>
           <p className="mt-2 text-sm text-zinc-400">
@@ -351,7 +351,7 @@ export default function AvaliacoesTab({
             <summary className="cursor-pointer text-sm font-bold uppercase tracking-wide text-zinc-300">
               Bioimpedância
             </summary>
-            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
               {BIO_FIELDS.map((f) =>
                 numberInput(f.key, `${f.label} (${f.unit})`, f.integer ? "numeric" : "decimal"),
               )}
@@ -380,7 +380,7 @@ export default function AvaliacoesTab({
                 </button>
               ))}
             </div>
-            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
               {form.vo2Method === "cooper"
                 ? numberInput("cooper_distance_m", "Distância em 12 min (m)", "numeric")
                 : numberInput("vo2max", "VO2máx (ml/kg/min)")}
