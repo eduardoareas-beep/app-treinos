@@ -1,11 +1,11 @@
 import { requirePersonal } from "@/lib/auth";
-import type { Payment, Student } from "@/lib/types";
-import FinanceiroClient from "@/components/FinanceiroClient";
+import type { BillingSettings, Payment, Subscription } from "@/lib/types";
+import FinanceiroClient, { type FinStudent } from "@/components/FinanceiroClient";
 
 export default async function FinanceiroPage() {
   const { supabase, user } = await requirePersonal();
 
-  const [{ data: payments }, { data: students }] = await Promise.all([
+  const [{ data: payments }, { data: students }, { data: subs }, { data: settings }] = await Promise.all([
     supabase
       .from("payments")
       .select("*")
@@ -13,15 +13,20 @@ export default async function FinanceiroPage() {
       .order("due_date", { ascending: false }),
     supabase
       .from("students")
-      .select("id, full_name")
-      .eq("personal_id", user.id),
+      .select("id, full_name, phone, billing_waived_until")
+      .eq("personal_id", user.id)
+      .order("full_name"),
+    supabase.from("subscriptions").select("*").eq("personal_id", user.id).eq("status", "active"),
+    supabase.from("billing_settings").select("*").eq("personal_id", user.id).maybeSingle(),
   ]);
 
   return (
     <FinanceiroClient
       personalId={user.id}
       initialPayments={(payments ?? []) as Payment[]}
-      students={(students ?? []) as Pick<Student, "id" | "full_name">[]}
+      students={(students ?? []) as FinStudent[]}
+      initialSubscriptions={(subs ?? []) as Subscription[]}
+      settings={(settings ?? null) as BillingSettings | null}
     />
   );
 }

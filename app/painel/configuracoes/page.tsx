@@ -1,15 +1,15 @@
 import { requirePersonal } from "@/lib/auth";
 import NotificationSettings from "@/components/NotificationSettings";
+import BillingSettingsCard from "@/components/BillingSettingsCard";
 import ChangePassword from "@/components/ChangePassword";
-import type { NotificationPrefs } from "@/lib/types";
+import type { BillingSettings, NotificationPrefs } from "@/lib/types";
 
 export default async function ConfiguracoesPage() {
   const { supabase, user } = await requirePersonal();
-  const { data } = await supabase
-    .from("notification_prefs")
-    .select("*")
-    .eq("user_id", user.id)
-    .maybeSingle();
+  const [{ data }, { data: billing }] = await Promise.all([
+    supabase.from("notification_prefs").select("*").eq("user_id", user.id).maybeSingle(),
+    supabase.from("billing_settings").select("*").eq("personal_id", user.id).maybeSingle(),
+  ]);
 
   return (
     <div className="max-w-xl space-y-4">
@@ -20,6 +20,8 @@ export default async function ConfiguracoesPage() {
         role="personal"
         initial={(data ?? null) as Partial<NotificationPrefs> | null}
       />
+      <h2 className="pt-4 text-sm font-semibold uppercase tracking-wide text-zinc-400">Cobrança</h2>
+      <BillingSettingsCard personalId={user.id} initial={(billing ?? null) as BillingSettings | null} />
       <h2 className="pt-4 text-sm font-semibold uppercase tracking-wide text-zinc-400">Conta</h2>
       <ChangePassword email={user.email ?? ""} />
     </div>
