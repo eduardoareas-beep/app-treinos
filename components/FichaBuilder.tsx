@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import type { BlockConfig, Exercise, ItemKind, ScheduleEntry, Workout, WorkoutDay, WorkoutItem } from "@/lib/types";
@@ -10,7 +10,7 @@ import ScheduleEditor from "@/components/ScheduleEditor";
 import CyclePlanner from "@/components/CyclePlanner";
 import ExerciseThumb from "@/components/ExerciseThumb";
 import ExerciseDemo from "@/components/ExerciseDemo";
-import { ChevronLeft, Plus, Print, Trash } from "@/components/Icons";
+import { ChevronLeft, ChevronRight, More, Plus, Print, Trash } from "@/components/Icons";
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
@@ -162,6 +162,26 @@ export default function FichaBuilder({
     setItems((prev) => [...prev, item]);
   }
 
+  // Sobe/desce um exercício dentro do dia e regrava a ordem (0, 1, 2…)
+  async function handleMoveItem(itemId: string, direction: -1 | 1) {
+    const item = items.find((i) => i.id === itemId);
+    if (!item) return;
+    const list = items.filter((i) => i.day_id === item.day_id).sort((a, b) => a.order_index - b.order_index);
+    const from = list.findIndex((i) => i.id === itemId);
+    const to = from + direction;
+    if (to < 0 || to >= list.length) return;
+    [list[from], list[to]] = [list[to], list[from]];
+    const changed = list
+      .map((i, idx) => ({ ...i, order_index: idx }))
+      .filter((i) => items.find((o) => o.id === i.id)!.order_index !== i.order_index);
+    setItems((prev) => prev.map((i) => changed.find((c) => c.id === i.id) ?? i));
+    const results = await Promise.all(
+      changed.map((c) => supabase.from("workout_items").update({ order_index: c.order_index }).eq("id", c.id)),
+    );
+    const failed = results.find((r) => r.error);
+    if (failed?.error) alert(failed.error.message);
+  }
+
   return (
     <div>
       <div className="flex items-center justify-between">
@@ -173,22 +193,12 @@ export default function FichaBuilder({
           Voltar ao aluno
         </Link>
 
-        <div className="flex flex-wrap justify-end gap-2">
-          <button type="button" onClick={() => setPlanning(true)} className="btn-ghost">
-            Planejar ciclo
-          </button>
-          <button type="button" onClick={handleSaveTemplate} disabled={savingTemplate} className="btn-ghost">
-            {savingTemplate ? "Salvando..." : "Salvar como modelo"}
-          </button>
-          <Link
-            href={`/painel/alunos/${studentId}/ficha/${workoutId}/imprimir`}
-            target="_blank"
-            className="btn-ghost"
-          >
-            <Print width={16} height={16} />
-            PDF
-          </Link>
-        </div>
+        <ActionsMenu
+          onPlan={() => setPlanning(true)}
+          onSaveTemplate={handleSaveTemplate}
+          savingTemplate={savingTemplate}
+          pdfHref={`/painel/alunos/${studentId}/ficha/${workoutId}/imprimir`}
+        />
       </div>
       {planning && <CyclePlanner workout={workout} studentId={studentId} onClose={() => setPlanning(false)} />}
 
@@ -238,6 +248,7 @@ export default function FichaBuilder({
               onItemProgressionChange={handleItemProgressionChange}
               onDeleteItem={handleDeleteItem}
               onItemAdded={handleItemAdded}
+              onMoveItem={handleMoveItem}
             />
           ))}
       </div>
@@ -277,7 +288,9 @@ function DayCard({
   onItemProgressionChange,
   onDeleteItem,
   onItemAdded,
+  onMoveItem,
 }: {
+  onMoveItem: (itemId: string, direction: -1 | 1) => void;
   onItemConfigChange: (itemId: string, config: BlockConfig) => void;
   onItemProgressionChange: (itemId: string, progression: Progression) => void;
   day: WorkoutDay;
@@ -294,6 +307,15 @@ function DayCard({
   const [newExerciseName, setNewExerciseName] = useState("");
   const [newKind, setNewKind] = useState<ItemKind>("strength");
   const [addingItem, setAddingItem] = useState(false);
+  // Exercícios abertos para edição (fechados mostram só o resumo)
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const toggle = (id: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   const datalistId = `exercise-library-${day.id}`;
 
   async function handleAddExercise(e: FormEvent) {
@@ -332,6 +354,8 @@ function DayCard({
     }
 
     onItemAdded(data as WorkoutItem);
+    // O novo já abre para ajustar séries/reps
+    setExpanded((prev) => new Set(prev).add((data as WorkoutItem).id));
     setNewExerciseName("");
   }
 
@@ -359,11 +383,16 @@ function DayCard({
         </button>
       </div>
 
-      <div className="mt-4 space-y-3">
-        {items.map((item) => (
+      <div className="mt-4 space-y-2">
+        {items.map((item, idx) => (
           <ItemRow
             key={item.id}
             item={item}
+            expanded={expanded.has(item.id)}
+            onToggle={() => toggle(item.id)}
+            onMove={(dir) => onMoveItem(item.id, dir)}
+            isFirst={idx === 0}
+            isLast={idx === items.length - 1}
             onFieldBlur={onItemFieldBlur}
             onRestBlur={onItemRestBlur}
             onConfigChange={onItemConfigChange}
@@ -416,6 +445,11 @@ function DayCard({
 
 function ItemRow({
   item,
+  expanded,
+  onToggle,
+  onMove,
+  isFirst,
+  isLast,
   onFieldBlur,
   onRestBlur,
   onConfigChange,
@@ -423,6 +457,11 @@ function ItemRow({
   onDelete,
 }: {
   item: WorkoutItem;
+  expanded: boolean;
+  onToggle: () => void;
+  onMove: (direction: -1 | 1) => void;
+  isFirst: boolean;
+  isLast: boolean;
   onFieldBlur: (itemId: string, field: ItemTextField, value: string) => void;
   onRestBlur: (itemId: string, value: string) => void;
   onConfigChange: (itemId: string, config: BlockConfig) => void;
@@ -431,37 +470,66 @@ function ItemRow({
 }) {
   const progression: Progression = item.progression ?? { type: "double" };
   if (isBlock(item)) {
-    return <BlockRow item={item} onFieldBlur={onFieldBlur} onConfigChange={onConfigChange} onDelete={onDelete} />;
+    return (
+      <div className="rounded-xl border border-ink-700 bg-ink-850 p-3">
+        <ItemSummary
+          title={item.name}
+          chip={KIND_LABEL[item.kind]}
+          summary={describeBlock(item.kind, item.config ?? {})}
+          expanded={expanded}
+          onToggle={onToggle}
+          onMove={onMove}
+          isFirst={isFirst}
+          isLast={isLast}
+        />
+        {expanded && (
+          <BlockRow item={item} onFieldBlur={onFieldBlur} onConfigChange={onConfigChange} onDelete={onDelete} />
+        )}
+      </div>
+    );
   }
   return (
     <div className="rounded-xl border border-ink-700 bg-ink-850 p-3">
-      <div className="flex items-start gap-3">
-        <ExerciseThumb
-          imageUrl={item.image_url}
-          muscleGroup={item.muscle_group}
-          name={item.name}
-          className="h-12 w-12"
-        />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="truncate font-medium text-zinc-100">{item.name}</p>
-            {item.muscle_group && <span className="chip">{item.muscle_group}</span>}
-          </div>
-          <ExerciseDemo
+      <ItemSummary
+        title={item.name}
+        chip={item.muscle_group}
+        summary={[
+            item.sets && item.reps ? `${item.sets} × ${item.reps}` : item.sets || item.reps,
+            item.load,
+            item.rest_seconds ? `${item.rest_seconds}s` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        thumb={
+          <ExerciseThumb
+            imageUrl={item.image_url}
+            muscleGroup={item.muscle_group}
             name={item.name}
-            image={item.image_url}
-            image2={item.image2_url}
-            video={item.media_url}
+            className="h-10 w-10"
           />
-        </div>
+        }
+        expanded={expanded}
+        onToggle={onToggle}
+        onMove={onMove}
+        isFirst={isFirst}
+        isLast={isLast}
+      />
+      {expanded && (
+        <>
+      <div className="mt-3 flex items-start justify-between gap-3">
+        <ExerciseDemo
+          name={item.name}
+          image={item.image_url}
+          image2={item.image2_url}
+          video={item.media_url}
+        />
         <button
           type="button"
           onClick={() => onDelete(item.id)}
-          aria-label="Excluir exercício"
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-zinc-400
-                     hover:bg-ink-800 hover:text-red-400"
+          className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-xs text-zinc-400 hover:bg-ink-800 hover:text-red-400"
         >
-          <Trash width={16} height={16} />
+          <Trash width={14} height={14} />
+          Excluir
         </button>
       </div>
 
@@ -549,9 +617,140 @@ function ItemRow({
         )}
       </div>
       {progression.type === "double" && (
-        <p className="mt-1 text-xs text-zinc-500">
+        <p className="mt-1 text-xs text-zinc-400">
           Use uma faixa em Reps (ex.: 8-12): ao bater o topo em todas as séries, a carga sobe e as reps voltam ao início.
         </p>
+      )}
+        </>
+      )}
+    </div>
+  );
+}
+
+// Linha compacta de um item: nome, resumo, subir/descer e abrir para editar.
+function ItemSummary({
+  title,
+  chip,
+  summary,
+  thumb,
+  expanded,
+  onToggle,
+  onMove,
+  isFirst,
+  isLast,
+}: {
+  title: string;
+  chip: string | null;
+  summary: string;
+  thumb?: React.ReactNode;
+  expanded: boolean;
+  onToggle: () => void;
+  onMove: (direction: -1 | 1) => void;
+  isFirst: boolean;
+  isLast: boolean;
+}) {
+  const moveBtn =
+    "grid h-10 w-9 place-items-center rounded-lg text-zinc-400 hover:bg-ink-800 hover:text-zinc-100 disabled:opacity-25";
+  return (
+    <div className="flex items-center gap-2">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={expanded}
+        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+      >
+        {thumb}
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="break-words font-medium text-zinc-100">{title}</span>
+            {chip && <span className="chip">{chip}</span>}
+          </span>
+          {summary && <span className="mt-0.5 block text-xs text-zinc-400">{summary}</span>}
+        </span>
+        <ChevronRight
+          width={16}
+          height={16}
+          className={`shrink-0 text-zinc-400 transition-transform ${expanded ? "rotate-90" : ""}`}
+        />
+      </button>
+      <div className="flex shrink-0 flex-col">
+        <button type="button" onClick={() => onMove(-1)} disabled={isFirst} aria-label="Subir" className={moveBtn}>
+          <ChevronRight width={16} height={16} className="-rotate-90" />
+        </button>
+        <button type="button" onClick={() => onMove(1)} disabled={isLast} aria-label="Descer" className={moveBtn}>
+          <ChevronRight width={16} height={16} className="rotate-90" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// Ações da ficha num menu "⋯" (no celular, três botões ocupavam três linhas)
+function ActionsMenu({
+  onPlan,
+  onSaveTemplate,
+  savingTemplate,
+  pdfHref,
+}: {
+  onPlan: () => void;
+  onSaveTemplate: () => void;
+  savingTemplate: boolean;
+  pdfHref: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+  const itemClass = "flex w-full items-center gap-2 px-4 py-3 text-left text-sm text-zinc-200 hover:bg-ink-800";
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label="Mais ações da ficha"
+        className="btn-ghost h-11 px-3"
+      >
+        <More width={18} height={18} />
+      </button>
+      {open && (
+        <div
+          role="menu"
+          className="absolute right-0 z-30 mt-2 w-56 overflow-hidden rounded-xl border border-ink-700 bg-ink-900 shadow-xl"
+        >
+          <button
+            role="menuitem"
+            type="button"
+            className={itemClass}
+            onClick={() => {
+              setOpen(false);
+              onPlan();
+            }}
+          >
+            Planejar ciclo
+          </button>
+          <button
+            role="menuitem"
+            type="button"
+            disabled={savingTemplate}
+            className={itemClass}
+            onClick={() => {
+              setOpen(false);
+              onSaveTemplate();
+            }}
+          >
+            {savingTemplate ? "Salvando..." : "Salvar como modelo"}
+          </button>
+          <a role="menuitem" href={pdfHref} target="_blank" rel="noreferrer" className={itemClass} onClick={() => setOpen(false)}>
+            <Print width={16} height={16} />
+            PDF / imprimir
+          </a>
+        </div>
       )}
     </div>
   );
@@ -608,24 +807,17 @@ function BlockRow({
     onConfigChange(item.id, next);
   }
 
+  // O nome, o tipo e o resumo ficam na linha compacta (ItemSummary) acima
   return (
-    <div className="rounded-xl border border-ink-700 bg-ink-850 p-3">
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="truncate font-medium text-zinc-100">{item.name}</p>
-            <span className="chip">{KIND_LABEL[item.kind]}</span>
-          </div>
-          <p className="mt-1 text-xs text-zinc-400">{describeBlock(item.kind, config)}</p>
-        </div>
+    <div className="mt-3">
+      <div className="flex justify-end">
         <button
           type="button"
           onClick={() => onDelete(item.id)}
-          aria-label="Excluir bloco"
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-zinc-400
-                     hover:bg-ink-800 hover:text-red-400"
+          className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs text-zinc-400 hover:bg-ink-800 hover:text-red-400"
         >
-          <Trash width={16} height={16} />
+          <Trash width={14} height={14} />
+          Excluir bloco
         </button>
       </div>
 

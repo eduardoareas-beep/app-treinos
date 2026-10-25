@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { dispatchPush } from "@/lib/dispatchPush";
-import { QUEUE_EVENT, flushQueue, listQueue, precachePages, retryFailed, type QueuedSession } from "@/lib/offline";
+import { QUEUE_EVENT, SW_URL, flushQueue, listQueue, precachePages, retryFailed, type QueuedSession } from "@/lib/offline";
 
 const RETRY_MS = 30_000;
 
@@ -28,7 +28,7 @@ export default function OfflineManager() {
 
   useEffect(() => {
     setOnline(navigator.onLine);
-    navigator.serviceWorker?.register("/sw.js").catch(() => {});
+    navigator.serviceWorker?.register(SW_URL).catch(() => {});
     refresh();
     flush();
 

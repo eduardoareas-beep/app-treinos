@@ -85,7 +85,7 @@ export default function AnamneseTab({
 
   return (
     <div className="card p-5">
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label className="label">Objetivo</label>
           <textarea

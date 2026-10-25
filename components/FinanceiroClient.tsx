@@ -182,7 +182,7 @@ export default function FinanceiroClient({
         </button>
       </div>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="card p-4">
           <p className="label">Recebido</p>
           <p className="mt-1 text-xl font-bold text-emerald-400">
@@ -205,7 +205,7 @@ export default function FinanceiroClient({
 
       {showForm && (
         <div className="card mt-4 p-5">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="label">Cliente*</label>
               <select
@@ -292,7 +292,7 @@ export default function FinanceiroClient({
           </p>
         </div>
       ) : (
-        <div className="mt-6 grid gap-3 sm:grid-cols-2">
+        <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {sorted.map((payment) => {
             const isLate = !payment.paid && payment.due_date < today;
             const studentName = studentsById.get(payment.student_id) ?? "Aluno";
