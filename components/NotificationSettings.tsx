@@ -83,7 +83,7 @@ export default function NotificationSettings({
             </div>
             <input
               type="checkbox"
-              className="h-5 w-5 accent-[#c3f53c]"
+              className="h-5 w-5 accent-brand-400"
               checked={prefs[o.key]}
               onChange={() => toggle(o.key)}
             />

@@ -254,7 +254,7 @@ export default function ImportAlunos({
                 key={m}
                 type="button"
                 onClick={() => setMode(m)}
-                className={`rounded-lg py-2 text-sm font-semibold ${mode === m ? "bg-brand-300 text-ink-950" : "text-zinc-400 hover:text-zinc-100"}`}
+                className={`rounded-lg py-2 text-sm font-semibold ${mode === m ? "bg-brand-300 text-on-brand" : "text-zinc-400 hover:text-zinc-100"}`}
               >
                 {m === "arquivo" ? "Enviar arquivo" : "Colar da planilha"}
               </button>

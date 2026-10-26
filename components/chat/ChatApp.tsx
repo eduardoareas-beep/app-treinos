@@ -279,7 +279,7 @@ export default function ChatApp({
                       {t.last_body ?? (t.kind === "group" ? `${t.member_count} membros` : "Diga oi 👋")}
                     </p>
                     {t.unread > 0 && (
-                      <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-brand-300 px-1.5 text-[11px] font-bold text-ink-950">
+                      <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-brand-300 px-1.5 text-[11px] font-bold text-on-brand">
                         {t.unread}
                       </span>
                     )}
@@ -343,7 +343,7 @@ export default function ChatApp({
                       {showName && <p className="mb-0.5 px-1 text-[11px] text-zinc-500">{m.sender_name}</p>}
                       <div
                         className={`rounded-2xl px-3.5 py-2 text-sm ${
-                          mine ? "bg-brand-300 text-ink-950" : "bg-ink-800 text-zinc-100"
+                          mine ? "bg-brand-300 text-on-brand" : "bg-ink-800 text-zinc-100"
                         }`}
                       >
                         {m.deleted_at ? (

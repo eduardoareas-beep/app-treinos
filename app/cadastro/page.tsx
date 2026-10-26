@@ -150,7 +150,7 @@ function Cadastro() {
               onClick={() => setTab("personal")}
               className={`rounded-lg py-2 text-sm font-semibold transition-colors ${
                 tab === "personal"
-                  ? "bg-brand-300 text-ink-950"
+                  ? "bg-brand-300 text-on-brand"
                   : "text-zinc-400 hover:text-zinc-100"
               }`}
             >
@@ -161,7 +161,7 @@ function Cadastro() {
               onClick={() => setTab("aluno")}
               className={`rounded-lg py-2 text-sm font-semibold transition-colors ${
                 tab === "aluno"
-                  ? "bg-brand-300 text-ink-950"
+                  ? "bg-brand-300 text-on-brand"
                   : "text-zinc-400 hover:text-zinc-100"
               }`}
             >

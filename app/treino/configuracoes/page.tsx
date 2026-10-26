@@ -1,5 +1,6 @@
 import { requireAluno } from "@/lib/auth";
 import NotificationSettings from "@/components/NotificationSettings";
+import ThemeSettings from "@/components/ThemeSettings";
 import ChangePassword from "@/components/ChangePassword";
 import type { NotificationPrefs } from "@/lib/types";
 
@@ -14,7 +15,9 @@ export default async function ConfiguracoesPage() {
   return (
     <div className="max-w-xl space-y-4">
       <h1 className="text-xl font-bold">Configurações</h1>
-      <h2 className="pt-2 text-sm font-semibold uppercase tracking-wide text-zinc-400">Notificações</h2>
+      <h2 className="pt-2 text-sm font-semibold uppercase tracking-wide text-zinc-400">Aparência</h2>
+      <ThemeSettings />
+      <h2 className="pt-4 text-sm font-semibold uppercase tracking-wide text-zinc-400">Notificações</h2>
       <NotificationSettings
         userId={user.id}
         role="aluno"

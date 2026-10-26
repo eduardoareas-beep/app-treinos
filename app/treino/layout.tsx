@@ -1,6 +1,7 @@
 import { requireAluno } from "@/lib/auth";
 import Link from "next/link";
 import { Chat, Logo } from "@/components/Icons";
+import ThemeToggle from "@/components/ThemeToggle";
 import LogoutButton from "@/components/LogoutButton";
 import NotificationBell from "@/components/NotificationBell";
 import UnreadBadge from "@/components/UnreadBadge";
@@ -45,6 +46,7 @@ export default async function TreinoLayout({
               <UnreadBadge className="absolute -right-1 -top-1" />
             </Link>
             <NotificationBell settingsHref="/treino/configuracoes" />
+            <ThemeToggle className="grid h-9 w-9 place-items-center rounded-xl border border-ink-700 bg-ink-850 text-zinc-300 hover:bg-ink-800" />
             <LogoutButton
               withLabel={false}
               className="grid h-9 w-9 place-items-center rounded-xl border border-ink-700 bg-ink-850 text-zinc-300 hover:bg-ink-800"

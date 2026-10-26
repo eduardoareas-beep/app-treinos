@@ -148,7 +148,7 @@ export default function ScheduleEditor({
             type="button"
             onClick={() => changeMode(m.id)}
             className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-semibold ${
-              workout.schedule_mode === m.id ? "bg-brand-300 text-ink-950" : "text-zinc-400"
+              workout.schedule_mode === m.id ? "bg-brand-300 text-on-brand" : "text-zinc-400"
             }`}
           >
             {m.label}
@@ -216,7 +216,7 @@ export default function ScheduleEditor({
                   aria-label={`Treino de ${WEEKDAYS_SHORT[wd]}`}
                   className={`w-full appearance-none rounded-lg border px-0 py-2 text-center text-sm font-bold outline-none ${
                     entry
-                      ? "border-brand-300 bg-brand-300 text-ink-950"
+                      ? "border-brand-300 bg-brand-300 text-on-brand"
                       : "border-ink-700 bg-ink-850 text-zinc-500"
                   }`}
                   value={entry?.day_id ?? ""}

@@ -2,6 +2,88 @@
 @tailwind components;
 @tailwind utilities;
 
+
+/* Tema escuro é o padrão; "claro" é aplicado por data-tema no <html> (ver lib/theme.ts).
+   Valores em canais RGB para o Tailwind aceitar opacidade (bg-ink-950/95). */
+:root {
+  color-scheme: dark;
+  --ink-950: 10 11 13;
+  --ink-900: 16 18 21;
+  --ink-850: 21 24 28;
+  --ink-800: 28 32 39;
+  --ink-700: 38 43 51;
+  --ink-600: 58 65 76;
+  --zinc-50: 250 250 250;
+  --zinc-100: 244 244 245;
+  --zinc-200: 228 228 231;
+  --zinc-300: 212 212 216;
+  --zinc-400: 161 161 170;
+  --zinc-500: 113 113 122;
+  --zinc-600: 82 82 91;
+  --zinc-700: 63 63 70;
+  --zinc-800: 39 39 42;
+  --zinc-900: 24 24 27;
+  --zinc-950: 9 9 11;
+  --chart-brand: #c3f53c;
+  --scrollbar: #3a414c;
+}
+
+html[data-tema="claro"] {
+  color-scheme: light;
+  --ink-950: 246 247 249;
+  --ink-900: 255 255 255;
+  --ink-850: 241 243 246;
+  --ink-800: 230 233 238;
+  --ink-700: 208 213 221;
+  --ink-600: 170 177 189;
+  /* escala invertida: zinc-100 vira o texto principal (quase preto) */
+  --zinc-50: 9 9 11;
+  --zinc-100: 24 24 27;
+  --zinc-200: 39 39 42;
+  --zinc-300: 63 63 70;
+  --zinc-400: 82 82 91;
+  --zinc-500: 99 99 107;
+  --zinc-600: 161 161 170;
+  --zinc-700: 212 212 216;
+  --zinc-800: 228 228 231;
+  --zinc-900: 244 244 245;
+  --zinc-950: 250 250 250;
+  --chart-brand: #4d7c0f;
+  --scrollbar: #b6bcc7;
+}
+
+/* Folha branca de papel (ficha para imprimir): zinc volta à escala normal, qualquer que seja o tema. */
+[data-tema="papel"] {
+  --zinc-100: 244 244 245;
+  --zinc-200: 228 228 231;
+  --zinc-300: 212 212 216;
+  --zinc-400: 161 161 170;
+  --zinc-500: 113 113 122;
+  --zinc-600: 82 82 91;
+  --zinc-900: 24 24 27;
+}
+
+/* Tema claro: verde-limão e cores de status feitos para fundo escuro viram tons escuros no texto. */
+html[data-tema="claro"] .text-brand-300,
+html[data-tema="claro"] .text-brand-400,
+html[data-tema="claro"] .hover\:text-brand-300:hover,
+html[data-tema="claro"] .text-brand-300\/70 { color: #4d7c0f; }
+html[data-tema="claro"] .text-red-200,
+html[data-tema="claro"] .text-red-300,
+html[data-tema="claro"] .text-red-400,
+html[data-tema="claro"] .hover\:text-red-400:hover { color: #b91c1c; }
+html[data-tema="claro"] .text-amber-100,
+html[data-tema="claro"] .text-amber-200,
+html[data-tema="claro"] .text-amber-300 { color: #92400e; }
+html[data-tema="claro"] .text-emerald-400 { color: #047857; }
+html[data-tema="claro"] .text-sky-300 { color: #0369a1; }
+html[data-tema="claro"] .text-orange-300 { color: #c2410c; }
+html[data-tema="claro"] .bg-amber-950 { background-color: #fffbeb; }
+html[data-tema="claro"] .border-amber-900 { border-color: #fcd34d; }
+html[data-tema="claro"] .bg-red-950 { background-color: #fef2f2; }
+html[data-tema="claro"] .border-red-900 { border-color: #fecaca; }
+html[data-tema="claro"] .card { box-shadow: 0 1px 2px rgb(16 24 40 / 0.06); }
+
 body {
   @apply bg-ink-950 text-zinc-100 antialiased;
   font-family: var(--font-geist-sans), system-ui, sans-serif;
@@ -25,7 +107,7 @@ body {
            disabled:pointer-events-none;
   }
   .btn-primary {
-    @apply btn bg-brand-300 text-ink-950 hover:bg-brand-200;
+    @apply btn bg-brand-300 text-on-brand hover:bg-brand-200;
   }
   .btn-ghost {
     @apply btn border border-ink-700 bg-ink-850 text-zinc-100 hover:bg-ink-800;
@@ -38,7 +120,7 @@ body {
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: #3a414c transparent;
+  scrollbar-color: var(--scrollbar) transparent;
 }
 
 @media print {

@@ -20,13 +20,22 @@ const config: Config = {
           700: "#4d7c0f",
         },
         ink: {
-          950: "#0a0b0d",
-          900: "#101215",
-          850: "#15181c",
-          800: "#1c2027",
-          700: "#262b33",
-          600: "#3a414c",
+          950: "rgb(var(--ink-950) / <alpha-value>)",
+          900: "rgb(var(--ink-900) / <alpha-value>)",
+          850: "rgb(var(--ink-850) / <alpha-value>)",
+          800: "rgb(var(--ink-800) / <alpha-value>)",
+          700: "rgb(var(--ink-700) / <alpha-value>)",
+          600: "rgb(var(--ink-600) / <alpha-value>)",
         },
+        // Texto sobre superfícies de cor viva (botão verde etc.): sempre escuro, nos dois temas.
+        "on-brand": "#0a0b0d",
+        // A escala zinc troca com o tema (ver globals.css).
+        zinc: Object.fromEntries(
+          [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((n) => [
+            n,
+            `rgb(var(--zinc-${n}) / <alpha-value>)`,
+          ]),
+        ),
       },
       fontFamily: {
         sans: ["var(--font-geist-sans)", "system-ui", "sans-serif"],

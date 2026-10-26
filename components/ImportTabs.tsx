@@ -36,7 +36,7 @@ export default function ImportTabs({
             type="button"
             onClick={() => setTab(id)}
             className={`rounded-lg py-2 text-sm font-semibold transition-colors ${
-              tab === id ? "bg-brand-300 text-ink-950" : "text-zinc-400 hover:bg-ink-800 hover:text-zinc-200"
+              tab === id ? "bg-brand-300 text-on-brand" : "text-zinc-400 hover:bg-ink-800 hover:text-zinc-200"
             }`}
           >
             {label}

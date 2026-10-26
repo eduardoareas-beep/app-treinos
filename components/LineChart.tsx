@@ -5,7 +5,7 @@ export type Point = { label: string; value: number };
 export default function LineChart({
   data,
   unit = "",
-  color = "#c3f53c",
+  color = "var(--chart-brand)",
   height = 160,
 }: {
   data: Point[];
@@ -47,21 +47,21 @@ export default function LineChart({
           const val = max - t * range;
           return (
             <g key={t}>
-              <line x1={padX} y1={gy} x2={w - padX} y2={gy} stroke="#262b33" strokeWidth={1} />
-              <text x={4} y={gy + 3} fill="#6b7280" fontSize={9}>
+              <line x1={padX} y1={gy} x2={w - padX} y2={gy} className="stroke-ink-700" strokeWidth={1} />
+              <text x={4} y={gy + 3} className="fill-zinc-500" fontSize={9}>
                 {val.toFixed(range < 10 ? 1 : 0)}
               </text>
             </g>
           );
         })}
-        {data.length > 1 && <polygon points={area} fill={color} opacity={0.12} />}
+        {data.length > 1 && <polygon points={area} style={{ fill: color }} opacity={0.12} />}
         {data.length > 1 && (
-          <polyline points={line} fill="none" stroke={color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+          <polyline points={line} fill="none" style={{ stroke: color }} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
         )}
         {data.map((d, i) => (
           <g key={i}>
-            <circle cx={x(i)} cy={y(d.value)} r={3.5} fill={color} />
-            <text x={x(i)} y={h - 4} fill="#6b7280" fontSize={8} textAnchor="middle">
+            <circle cx={x(i)} cy={y(d.value)} r={3.5} style={{ fill: color }} />
+            <text x={x(i)} y={h - 4} className="fill-zinc-500" fontSize={8} textAnchor="middle">
               {d.label}
             </text>
           </g>

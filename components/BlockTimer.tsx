@@ -7,10 +7,10 @@ import type { WorkoutItem } from "@/lib/types";
 type Status = "ready" | "running" | "paused" | "finished";
 
 const PHASE_STYLE: Record<Phase["type"], string> = {
-  work: "bg-brand-300 text-ink-950",
-  rest: "bg-sky-400 text-ink-950",
-  warmup: "bg-amber-300 text-ink-950",
-  cooldown: "bg-violet-300 text-ink-950",
+  work: "bg-brand-300 text-on-brand",
+  rest: "bg-sky-400 text-on-brand",
+  warmup: "bg-amber-300 text-on-brand",
+  cooldown: "bg-violet-300 text-on-brand",
 };
 
 // Timer em tela cheia para um bloco (Tabata, AMRAP, EMOM, For Time, corrida).

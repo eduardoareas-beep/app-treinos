@@ -36,7 +36,7 @@ export default function MuscleBalanceChart({
               type="button"
               onClick={() => setWeeks(p.weeks)}
               className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
-                weeks === p.weeks ? "bg-brand-300 text-ink-950" : "text-zinc-400 hover:bg-ink-800"
+                weeks === p.weeks ? "bg-brand-300 text-on-brand" : "text-zinc-400 hover:bg-ink-800"
               }`}
             >
               {p.label}

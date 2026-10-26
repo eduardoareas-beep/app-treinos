@@ -126,7 +126,7 @@ export default function ProgressoView({ series }: { series: ExerciseSeries[] }) 
                   type="button"
                   onClick={() => setMetric(m.id)}
                   className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
-                    activeMetric === m.id ? "bg-brand-300 text-ink-950" : "text-zinc-400"
+                    activeMetric === m.id ? "bg-brand-300 text-on-brand" : "text-zinc-400"
                   }`}
                 >
                   {m.label}

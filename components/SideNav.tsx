@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Logo, Users, List, Dumbbell, Calendar, Money, Chat, Settings } from "@/components/Icons";
+import ThemeToggle from "@/components/ThemeToggle";
 import LogoutButton from "@/components/LogoutButton";
 import NotificationBell from "@/components/NotificationBell";
 import UnreadBadge from "@/components/UnreadBadge";
@@ -31,6 +32,7 @@ export default function SideNav() {
         <Logo />
         <div className="flex items-center gap-2">
           <NotificationBell settingsHref="/painel/configuracoes" />
+          <ThemeToggle className="grid h-9 w-9 place-items-center rounded-xl border border-ink-700 bg-ink-850 text-zinc-300 hover:bg-ink-800" />
           <LogoutButton
             withLabel={false}
             className="grid h-9 w-9 place-items-center rounded-xl border border-ink-700 bg-ink-850 text-zinc-300 hover:bg-ink-800"
@@ -47,7 +49,7 @@ export default function SideNav() {
               key={href}
               href={href}
               className={`relative flex flex-1 flex-col items-center gap-1 rounded-xl py-2 text-[10px] font-medium ${
-                active ? "bg-brand-300 text-ink-950" : "text-zinc-400"
+                active ? "bg-brand-300 text-on-brand" : "text-zinc-400"
               }`}
             >
               <Icon width={18} height={18} />
@@ -74,7 +76,7 @@ export default function SideNav() {
                 href={href}
                 className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
                   active
-                    ? "bg-brand-300 text-ink-950"
+                    ? "bg-brand-300 text-on-brand"
                     : "text-zinc-300 hover:bg-ink-850"
                 }`}
               >
@@ -89,12 +91,14 @@ export default function SideNav() {
         <Link
           href="/painel/configuracoes"
           className={`mb-2 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium ${
-            pathname.startsWith("/painel/configuracoes") ? "bg-brand-300 text-ink-950" : "text-zinc-300 hover:bg-ink-850"
+            pathname.startsWith("/painel/configuracoes") ? "bg-brand-300 text-on-brand" : "text-zinc-300 hover:bg-ink-850"
           }`}
         >
           <Settings width={18} height={18} />
           Configurações
         </Link>
+
+        <ThemeToggle className="mb-2 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-zinc-300 hover:bg-ink-850" withLabel />
 
         <LogoutButton className="flex items-center gap-3 rounded-xl border border-ink-700 bg-ink-850 px-3 py-2.5 text-sm font-medium text-zinc-100 hover:bg-ink-800" />
       </aside>
