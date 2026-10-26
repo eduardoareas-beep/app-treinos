@@ -21,6 +21,7 @@ import type { Adherence, DayState } from "@/lib/adherence";
 import TreinosTab from "@/components/aluno/TreinosTab";
 import AvaliacoesTab from "@/components/aluno/AvaliacoesTab";
 import AnamneseTab from "@/components/aluno/AnamneseTab";
+import InviteCard, { type InviteInfo } from "@/components/InviteCard";
 
 type Tab = "treinos" | "frequencia" | "evolucao" | "avaliacoes" | "anamnese";
 
@@ -29,6 +30,8 @@ export default function AlunoDetail({
   series,
   groupCounts,
   student,
+  personalName,
+  invite,
   initialWorkouts,
   initialAssessments,
   initialAnamnese,
@@ -45,6 +48,8 @@ export default function AlunoDetail({
   series: ExerciseSeries[]; // evolução por exercício, calculada no servidor
   groupCounts: GroupDayCount[]; // séries por dia e grupo muscular
   student: Student;
+  personalName: string | null;
+  invite: InviteInfo | null;
   initialWorkouts: Workout[];
   initialAssessments: Assessment[];
   initialAnamnese: Anamnese | null;
@@ -104,6 +109,9 @@ export default function AlunoDetail({
         )}
       </div>
 
+      <InviteCard student={student} personalName={personalName} invite={invite} />
+
+      {!student.user_id && (
       <div className="card mt-4 flex flex-col items-center gap-2 p-6 text-center">
         <p className="label">Código de convite</p>
         <p className="text-3xl font-extrabold tracking-widest text-brand-300">
@@ -127,6 +135,7 @@ export default function AlunoDetail({
           código para vincular o acesso.
         </p>
       </div>
+      )}
 
       <div className="mt-6 flex gap-1 overflow-x-auto rounded-xl border border-ink-700 bg-ink-900 p-1">
         {(

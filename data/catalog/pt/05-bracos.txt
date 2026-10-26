@@ -1,0 +1,81 @@
+Barbell_Curl|Rosca direta com barra|rosca direta;barbell curl|Em pé, segure a barra com as palmas para cima na largura dos ombros. Flexione os cotovelos levando a barra até os ombros sem balançar o tronco. Desça devagar estendendo os braços.||
+EZ-Bar_Curl|Rosca direta com barra W|rosca W;rosca com barra EZ|Em pé, segure a barra W com as palmas voltadas para cima. Flexione os cotovelos levando a barra até os ombros. Desça devagar mantendo os cotovelos junto ao corpo.||
+Close-Grip_EZ_Bar_Curl|Rosca fechada com barra W|rosca pegada fechada W|Em pé, segure a barra W pela parte interna. Flexione os cotovelos até os ombros. Desça devagar.||
+Close-Grip_Standing_Barbell_Curl|Rosca fechada com barra|rosca pegada fechada|Em pé, segure a barra com as mãos próximas. Flexione os cotovelos levando a barra aos ombros. Desça devagar.||
+Wide-Grip_Standing_Barbell_Curl|Rosca aberta com barra|rosca pegada aberta|Em pé, segure a barra com pegada mais larga que os ombros. Flexione os cotovelos levando a barra aos ombros. Desça devagar.||
+Dumbbell_Bicep_Curl|Rosca direta com halteres|rosca com halteres|Em pé, segure um halter em cada mão ao lado do corpo. Flexione os cotovelos levando os halteres aos ombros. Desça devagar.||
+Dumbbell_Alternate_Bicep_Curl|Rosca alternada em pé|rosca alternada|Em pé com os halteres ao lado do corpo. Flexione um cotovelo de cada vez girando a palma para cima. Desça devagar e alterne os braços.||
+Alternate_Incline_Dumbbell_Curl|Rosca alternada no banco inclinado|rosca inclinada alternada|Sente-se no banco inclinado com os braços estendidos para baixo. Flexione um cotovelo de cada vez. Desça devagar e alterne.||
+Incline_Dumbbell_Curl|Rosca inclinada com halteres|rosca inclinada|Sente-se no banco inclinado com os braços para trás do corpo. Flexione os cotovelos levando os halteres aos ombros. Desça devagar alongando o bíceps.||
+Hammer_Curls|Rosca martelo com halteres|martelo;hammer curl|Em pé com halteres, palmas voltadas uma para a outra. Flexione os cotovelos mantendo os punhos neutros. Desça devagar.||
+Alternate_Hammer_Curl|Rosca martelo alternada|martelo alternado;Rosca martelo|Em pé com halteres em pegada neutra. Flexione um cotovelo de cada vez. Desça devagar e alterne.||
+Incline_Hammer_Curls|Rosca martelo inclinada|martelo no banco inclinado|Sentado no banco inclinado com halteres em pegada neutra. Flexione os cotovelos. Desça devagar alongando.||
+Cross_Body_Hammer_Curl|Rosca martelo cruzada|rosca martelo cruzando o corpo|Em pé com halteres em pegada neutra. Flexione levando o halter em direção ao ombro oposto. Desça devagar e alterne.||
+Cable_Hammer_Curls_-_Rope_Attachment|Rosca martelo na corda|rosca martelo no cabo|Em pé de frente para a polia baixa, segure a corda com pegada neutra. Flexione os cotovelos. Desça devagar.||Polia (cabo)
+Concentration_Curls|Rosca concentrada|concentrada;concentration curl|Sentado com o cotovelo apoiado na parte interna da coxa, segure o halter. Flexione o cotovelo levando o halter ao ombro. Desça devagar.||
+Standing_Concentration_Curl|Rosca concentrada em pé|concentrada em pé|Incline o tronco à frente com o braço estendido segurando o halter. Flexione o cotovelo sem balançar. Desça devagar.||
+Preacher_Curl|Rosca Scott com barra|preacher curl;Rosca scott|Apoie os braços no banco Scott e segure a barra. Flexione os cotovelos até os ombros. Desça devagar sem estender totalmente.||
+Cable_Preacher_Curl|Rosca Scott no cabo|scott na polia|Apoie os braços no banco Scott e segure a barra do cabo. Flexione os cotovelos até os ombros. Desça devagar.||
+One_Arm_Dumbbell_Preacher_Curl|Rosca Scott unilateral|scott com halter|Apoie um braço no banco Scott segurando o halter. Flexione o cotovelo até o ombro. Desça devagar e troque de lado.||
+Two-Arm_Dumbbell_Preacher_Curl|Rosca Scott com halteres|scott com dois halteres|Apoie os braços no banco Scott segurando halteres. Flexione os cotovelos. Desça devagar.||
+Machine_Preacher_Curls|Rosca Scott na máquina|scott máquina|Sente-se na máquina Scott com os braços apoiados e segure as alças. Flexione os cotovelos. Desça devagar.||
+Machine_Bicep_Curl|Rosca na máquina|rosca máquina|Sente-se na máquina com os braços apoiados. Flexione os cotovelos contra a resistência. Retorne devagar.||
+High_Cable_Curls|Rosca na polia alta|rosca no cabo;Rosca no cabo|Em pé entre as polias altas, segure as alças com os braços abertos. Flexione os cotovelos levando as mãos em direção à cabeça. Retorne devagar.||
+Standing_Biceps_Cable_Curl|Rosca no cabo em pé|rosca polia baixa|Em pé de frente para a polia baixa, segure a barra. Flexione os cotovelos até os ombros. Retorne devagar.||
+Standing_One-Arm_Cable_Curl|Rosca unilateral no cabo|rosca polia unilateral|Em pé de frente para a polia baixa, segure a alça com uma mão. Flexione o cotovelo até o ombro. Retorne devagar e troque de lado.||
+Overhead_Cable_Curl|Rosca acima da cabeça no cabo|rosca double bíceps no cabo|Em pé entre as polias altas, segure as alças com os braços abertos. Flexione os cotovelos como em pose de bíceps. Retorne devagar.||
+Lying_Cable_Curl|Rosca deitado no cabo|rosca deitado polia|Deite de costas de frente para a polia baixa e segure a barra. Flexione os cotovelos até os ombros. Retorne devagar.||
+Reverse_Barbell_Curl|Rosca inversa com barra|rosca inversa|Em pé, segure a barra com as palmas voltadas para baixo. Flexione os cotovelos levando a barra aos ombros. Desça devagar.|Bíceps|
+Reverse_Cable_Curl|Rosca inversa no cabo|rosca inversa polia|Em pé de frente para a polia baixa, segure a barra com palmas para baixo. Flexione os cotovelos. Retorne devagar.|Bíceps|Polia (cabo)
+Standing_Dumbbell_Reverse_Curl|Rosca inversa com halteres|rosca inversa halteres|Em pé com halteres e palmas para baixo. Flexione os cotovelos. Desça devagar.|Bíceps|
+Zottman_Curl|Rosca Zottman|zottman|Em pé, flexione os halteres com as palmas para cima. No topo, gire as palmas para baixo e desça devagar. Repita.||
+Drag_Curl|Rosca arrastada|drag curl|Em pé, flexione a barra arrastando-a rente ao corpo, levando os cotovelos para trás. Desça devagar.||
+Spider_Curl|Rosca aranha|spider curl|Deite de bruços no banco inclinado com os braços pendentes segurando a barra ou halteres. Flexione os cotovelos. Desça devagar.||
+Dumbbell_Prone_Incline_Curl|Rosca de bruços no banco|rosca no banco inclinado de bruços|Deite de bruços no banco inclinado com os halteres. Flexione os cotovelos. Desça devagar.||
+Seated_Dumbbell_Curl|Rosca sentada com halteres|rosca sentado|Sentado com as costas apoiadas e os halteres ao lado do corpo. Flexione os cotovelos. Desça devagar.||
+Barbell_Curls_Lying_Against_An_Incline|Rosca com barra de bruços no banco inclinado|rosca contra o banco|Deite de bruços no banco inclinado com a barra. Flexione os cotovelos. Desça devagar.||
+Triceps_Pushdown|Tríceps na polia com barra|tríceps pulley;tríceps polia|Em pé de frente para a polia alta, segure a barra com os cotovelos junto ao corpo. Estenda os cotovelos empurrando a barra para baixo. Retorne devagar.||
+Triceps_Pushdown_-_Rope_Attachment|Tríceps na polia com corda|tríceps corda;pulley corda;Tríceps pulley (corda)|Em pé de frente para a polia alta, segure a corda. Estenda os cotovelos separando a corda no final. Retorne devagar.||
+Triceps_Pushdown_-_V-Bar_Attachment|Tríceps na polia com barra V|tríceps barra V|Em pé de frente para a polia alta, segure a barra V. Estenda os cotovelos empurrando para baixo. Retorne devagar.||
+Reverse_Grip_Triceps_Pushdown|Tríceps na polia pegada invertida|tríceps invertido;tríceps pulley invertido|Em pé de frente para a polia alta, segure a barra com palmas para cima. Estenda os cotovelos empurrando para baixo. Retorne devagar.||
+Cable_One_Arm_Tricep_Extension|Tríceps unilateral na polia|tríceps unilateral polia|Em pé de frente para a polia alta, segure a alça com uma mão. Estenda o cotovelo empurrando para baixo. Retorne devagar e troque de lado.||
+Low_Cable_Triceps_Extension|Tríceps na polia baixa|tríceps polia baixa|Em pé de costas para a polia baixa, segure a alça atrás da cabeça. Estenda os cotovelos acima da cabeça. Retorne devagar.||
+Cable_Rope_Overhead_Triceps_Extension|Tríceps testa na corda acima da cabeça|tríceps francês na polia|De costas para a polia, segure a corda atrás da cabeça. Estenda os cotovelos à frente e para cima. Retorne devagar.||
+Triceps_Overhead_Extension_with_Rope|Tríceps francês com corda|francês na corda|De costas para a polia alta, segure a corda atrás da cabeça. Estenda os cotovelos acima da cabeça. Retorne devagar.||
+Cable_Lying_Triceps_Extension|Tríceps testa no cabo|testa na polia|Deite no banco de frente para a polia, segure a barra. Estenda os cotovelos mantendo os braços fixos. Retorne devagar.||
+Cable_Incline_Triceps_Extension|Tríceps inclinado no cabo|tríceps inclinado polia|Deite no banco inclinado de frente para a polia. Estenda os cotovelos. Retorne devagar.||
+Kneeling_Cable_Triceps_Extension|Tríceps ajoelhado no cabo|tríceps ajoelhado|Ajoelhe-se de costas para a polia alta com a corda atrás da cabeça. Estenda os cotovelos. Retorne devagar.||
+Lying_Triceps_Press|Tríceps testa com barra|tríceps testa;skullcrusher;Tríceps testa com barra|Deite no banco segurando a barra acima do peito. Flexione os cotovelos levando a barra em direção à testa. Estenda de volta mantendo os braços fixos.||
+EZ-Bar_Skullcrusher|Tríceps testa com barra W|testa com barra W|Deite no banco segurando a barra W acima do peito. Flexione os cotovelos levando a barra à testa. Estenda de volta.||
+Lying_Dumbbell_Tricep_Extension|Tríceps testa com halteres|testa com halteres|Deite no banco com halteres acima do peito. Flexione os cotovelos levando os halteres ao lado da cabeça. Estenda de volta.||
+Decline_EZ_Bar_Triceps_Extension|Tríceps testa declinado|testa declinado|Deite no banco declinado com a barra W. Flexione os cotovelos em direção à testa. Estenda de volta.||
+Incline_Barbell_Triceps_Extension|Tríceps testa inclinado|testa inclinado|Deite no banco inclinado com a barra. Flexione os cotovelos atrás da cabeça. Estenda de volta.||
+Seated_Triceps_Press|Tríceps francês com halter|tríceps francês;french press;Tríceps francês com halter|Sentado, segure um halter com as duas mãos acima da cabeça. Flexione os cotovelos descendo o halter atrás da cabeça. Estenda de volta.||
+Standing_Dumbbell_Triceps_Extension|Tríceps francês em pé|francês em pé|Em pé, segure um halter acima da cabeça com as duas mãos. Flexione os cotovelos descendo o halter atrás da cabeça. Estenda de volta.||
+Standing_Overhead_Barbell_Triceps_Extension|Tríceps francês com barra|francês barra|Em pé, segure a barra acima da cabeça. Flexione os cotovelos descendo a barra atrás da cabeça. Estenda de volta.||
+Dumbbell_One-Arm_Triceps_Extension|Tríceps francês unilateral|francês unilateral|Segure um halter com uma mão acima da cabeça. Flexione o cotovelo descendo o halter atrás da cabeça. Estenda de volta.||
+Standing_One-Arm_Dumbbell_Triceps_Extension|Tríceps unilateral em pé|francês unilateral em pé|Em pé com um halter acima da cabeça. Flexione o cotovelo atrás da cabeça. Estenda de volta e troque de lado.||
+Tricep_Dumbbell_Kickback|Tríceps coice com halter|coice;kickback;Tríceps coice (kickback)|Incline o tronco à frente com o cotovelo junto ao corpo a 90 graus. Estenda o antebraço para trás contraindo o tríceps. Retorne devagar.||
+Standing_Bent-Over_Two-Arm_Dumbbell_Triceps_Extension|Tríceps coice com dois halteres|coice bilateral|Incline o tronco à frente com os cotovelos junto ao corpo. Estenda os antebraços para trás. Retorne devagar.||
+Seated_Bent-Over_One-Arm_Dumbbell_Triceps_Extension|Tríceps coice sentado|coice sentado|Sentado, incline o tronco à frente com o cotovelo junto ao corpo. Estenda o antebraço para trás. Retorne devagar.||
+Machine_Triceps_Extension|Tríceps na máquina|tríceps máquina|Sente-se na máquina e segure as alças. Estenda os cotovelos empurrando contra a resistência. Retorne devagar.||
+Dip_Machine|Mergulho na máquina|paralelas na máquina|Sente-se na máquina e segure as alças. Empurre estendendo os cotovelos. Retorne devagar.||
+Dips_-_Triceps_Version|Mergulho nas paralelas (tríceps)|paralelas tríceps;dips tríceps|Apoie-se nas paralelas com o tronco ereto. Desça flexionando os cotovelos para trás. Empurre estendendo os braços.||Paralelas
+Parallel_Bar_Dip|Paralelas|mergulho nas barras paralelas|Apoie-se nas barras paralelas com os braços estendidos. Desça flexionando os cotovelos até os ombros ficarem na altura dos cotovelos. Empurre de volta.||Paralelas
+Ring_Dips|Mergulho nas argolas|dips argola|Apoie-se nas argolas com os braços estendidos. Desça flexionando os cotovelos. Empurre de volta mantendo as argolas estáveis.||Argolas
+Bench_Dips|Mergulho no banco|tríceps no banco;bench dip;Mergulho no banco (bench dip)|Apoie as mãos no banco atrás do corpo com as pernas estendidas à frente. Desça flexionando os cotovelos. Empurre de volta estendendo os braços.||Banco
+Weighted_Bench_Dip|Mergulho no banco com carga|bench dip com peso|Com as mãos no banco e um peso nas coxas. Desça flexionando os cotovelos. Empurre de volta.||Banco
+Body_Tricep_Press|Tríceps testa com peso corporal|tríceps no TRX;extensão de tríceps no chão|Apoie as mãos em uma barra ou suporte com o corpo inclinado. Flexione os cotovelos descendo a cabeça. Estenda de volta.||Barra
+JM_Press|JM press|jm press|Deite no banco segurando a barra com pegada fechada. Desça flexionando os cotovelos em direção ao queixo. Empurre de volta.||
+Tate_Press|Tate press|tate press|Deite no banco com halteres acima do peito. Flexione os cotovelos descendo os halteres até o peito. Estenda de volta.||
+Close-Grip_Dumbbell_Press|Supino fechado com halteres|supino halteres fechado|Deite no banco segurando os halteres juntos. Desça até o peito com os cotovelos junto ao corpo. Empurre de volta.|Tríceps|
+Close-Grip_EZ-Bar_Press|Supino fechado com barra W|supino fechado W|Deite no banco com a barra W em pegada fechada. Desça até o peito. Empurre de volta.|Tríceps|
+Palms-Up_Barbell_Wrist_Curl_Over_A_Bench|Rosca de punho com barra|rosca de punho;wrist curl|Sentado, apoie os antebraços no banco com as palmas para cima segurando a barra. Flexione os punhos elevando a barra. Desça devagar.||
+Palms-Down_Wrist_Curl_Over_A_Bench|Rosca de punho inversa|rosca de punho pronada|Apoie os antebraços no banco com as palmas para baixo. Estenda os punhos elevando a barra. Desça devagar.||
+Seated_Dumbbell_Palms-Up_Wrist_Curl|Rosca de punho com halteres|punho com halter|Sentado, apoie os antebraços nas coxas com palmas para cima segurando halteres. Flexione os punhos. Desça devagar.||
+Seated_Dumbbell_Palms-Down_Wrist_Curl|Rosca de punho inversa com halteres|punho invertido|Sentado, apoie os antebraços nas coxas com palmas para baixo. Estenda os punhos. Desça devagar.||
+Cable_Wrist_Curl|Rosca de punho no cabo|punho na polia|Sentado de frente para a polia baixa com os antebraços apoiados, segure a barra com palmas para cima. Flexione os punhos. Retorne devagar.||Polia (cabo)
+Wrist_Roller|Rolo de punho|wrist roller|Segure o bastão com os braços estendidos à frente. Enrole a corda girando os punhos até elevar o peso. Desça devagar.||Rolo de punho
+Plate_Pinch|Pinça de anilha|pinch grip|Segure duas anilhas lisas juntas com os dedos e o polegar. Mantenha a pegada pelo tempo planejado.||Anilha
+Standing_Palms-Up_Barbell_Behind_The_Back_Wrist_Curl|Rosca de punho atrás das costas|punho atrás do corpo|Em pé com a barra atrás das costas, palmas para trás. Flexione os punhos elevando a barra. Desça devagar.||
+Finger_Curls|Rosca de dedos|finger curl|Segure a barra com os dedos abertos. Deixe a barra rolar até as pontas dos dedos e feche as mãos. Repita.||

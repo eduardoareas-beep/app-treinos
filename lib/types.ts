@@ -4,6 +4,7 @@ export type Profile = {
   id: string;
   role: Role;
   full_name: string | null;
+  onboarding_dismissed_at?: string | null; // checklist do painel dispensado
   created_at: string;
 };
 
@@ -35,6 +36,7 @@ export type Exercise = {
   image2_url: string | null; // posição final (para animar o movimento)
   media_url: string | null; // vídeo (ex: YouTube)
   instructions: string | null;
+  catalog_id?: string | null; // personalização de um item de exercise_catalog
   created_at: string;
 };
 
@@ -73,6 +75,7 @@ export type WorkoutItem = {
   id: string;
   day_id: string;
   exercise_id: string | null;
+  catalog_id?: string | null; // exercício do catálogo global usado sem copiar
   name: string;
   muscle_group: string | null;
   image_url: string | null;
@@ -212,6 +215,7 @@ export type NotificationPrefs = {
   student_finished: boolean;
   weekly_digest: boolean;
   quiet_hours: boolean;
+  billing: boolean;
 };
 
 export const MUSCLE_GROUPS = [
@@ -354,4 +358,31 @@ export type Payment = {
   paid: boolean;
   paid_date: string | null;
   created_at: string;
+  subscription_id?: string | null;
+  provider?: "manual" | "asaas";
+  invoice_url?: string | null;
+  status?: "pending" | "confirmed" | "received" | "overdue" | "refunded" | "canceled";
+  net_amount?: number | null;
+};
+
+export type Subscription = {
+  id: string;
+  personal_id: string;
+  student_id: string;
+  description: string;
+  amount: number;
+  due_day: number;
+  cycle: "MONTHLY" | "QUARTERLY" | "SEMIANNUALLY";
+  start_date: string;
+  status: "active" | "canceled";
+  provider: "manual" | "asaas";
+};
+
+export type BillingSettings = {
+  personal_id: string;
+  policy: "avisar" | "bloquear";
+  block_after_days: number;
+  reminders: Partial<Record<"d_minus_3" | "d0" | "d_plus_1" | "d_plus_3" | "d_plus_7", boolean>>;
+  reminder_texts: Partial<Record<"d_minus_3" | "d0" | "d_plus_1" | "d_plus_3" | "d_plus_7", { title?: string; body?: string }>>;
+  pix_key_manual: string | null;
 };

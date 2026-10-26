@@ -195,6 +195,9 @@ export default async function TreinoPage() {
           <Link href="/treino/avaliacoes" className="btn-ghost px-3 py-2 text-xs">
             Avaliações
           </Link>
+          <Link href="/treino/pagamentos" className="btn-ghost px-3 py-2 text-xs">
+            Pagamentos
+          </Link>
         </div>
       </div>
 

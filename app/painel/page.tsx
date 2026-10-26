@@ -5,11 +5,13 @@ import { sortByAttention, STATUS_INFO, type AdherenceStatus } from "@/lib/adhere
 import { loadChurn } from "@/lib/churn";
 import { weeklyPortfolio } from "@/lib/charts";
 import WeeklyAdherenceChart from "@/components/charts/WeeklyAdherenceChart";
+import OnboardingChecklist from "@/components/OnboardingChecklist";
+import { computeChecklist } from "@/lib/onboarding";
 
 export default async function PainelPage() {
   const { supabase, profile, user } = await requirePersonal();
 
-  const [{ count: studentsCount }, { count: exercisesCount }, { count: workoutsCount }, { students, adherence, workouts, schedule, logs, risk }] =
+  const [{ count: studentsCount }, { count: exercisesCount }, { count: workoutsCount }, { students, adherence, workouts, schedule, logs, risk }, { count: invitesCount }, { count: finishedCount }, { count: pushCount }] =
     await Promise.all([
       supabase
         .from("students")
@@ -24,7 +26,23 @@ export default async function PainelPage() {
         .select("*", { count: "exact", head: true })
         .eq("personal_id", user.id),
       loadChurn(supabase, user.id),
+      supabase.from("student_invites").select("*", { count: "exact", head: true }).eq("personal_id", user.id),
+      supabase
+        .from("session_logs")
+        .select("id, students!inner(personal_id)", { count: "exact", head: true })
+        .eq("students.personal_id", user.id),
+      supabase.from("push_subscriptions").select("*", { count: "exact", head: true }).eq("user_id", user.id),
     ]);
+
+  const checklist = computeChecklist({
+    students: studentsCount ?? 0,
+    workouts: workoutsCount ?? 0,
+    invited: (invitesCount ?? 0) > 0 || students.some((s) => !!s.user_id),
+    finishedSessions: finishedCount ?? 0,
+    pushSubscribed: (pushCount ?? 0) > 0,
+    dismissedAt: profile?.onboarding_dismissed_at ?? null,
+    firstStudentId: [...students].sort((a, b) => a.created_at.localeCompare(b.created_at))[0]?.id ?? null,
+  });
 
   const counts: Record<AdherenceStatus, number> = {
     em_dia: 0,
@@ -62,6 +80,10 @@ export default async function PainelPage() {
       <p className="mt-1 text-sm text-zinc-400">
         Aqui está um resumo da sua operação.
       </p>
+
+      {!checklist.hidden && (
+        <OnboardingChecklist personalId={user.id} checklist={checklist} canCreateSample={(studentsCount ?? 0) === 0} />
+      )}
 
       <div className={`card mt-6 p-5 ${atRisk.length > 0 ? "border-red-900/60" : ""}`}>
         <div className="flex items-baseline justify-between gap-3">

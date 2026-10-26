@@ -5,6 +5,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 import LogoutButton from "@/components/LogoutButton";
 import NotificationBell from "@/components/NotificationBell";
 import UnreadBadge from "@/components/UnreadBadge";
+import BillingBanner from "@/components/BillingBanner";
 import OfflineManager from "@/components/OfflineManager";
 
 export default async function TreinoLayout({
@@ -16,10 +17,17 @@ export default async function TreinoLayout({
   const { supabase } = await requireAluno();
   // Último acesso, usado no risco de churn. A função grava no máximo 1x por hora;
   // falha aqui nunca bloqueia a tela.
-  await supabase.rpc("touch_last_seen").then(
-    () => undefined,
-    () => undefined,
-  );
+  const [, billing] = await Promise.all([
+    supabase.rpc("touch_last_seen").then(
+      () => undefined,
+      () => undefined,
+    ),
+    // Faixa de mensalidade em atraso; sem a função ou com erro, não mostra nada.
+    supabase.rpc("my_billing_status").then(
+      (r) => r.data as string | null,
+      () => null,
+    ),
+  ]);
 
   return (
     <div className="min-h-screen">
@@ -46,6 +54,7 @@ export default async function TreinoLayout({
           </div>
         </div>
       </header>
+      {(billing === "atrasado" || billing === "bloqueado") && <BillingBanner status={billing} />}
       <div className="mx-auto max-w-2xl">
         <OfflineManager />
       </div>

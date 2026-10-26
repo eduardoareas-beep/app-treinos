@@ -1,0 +1,46 @@
+One-Arm_Kettlebell_Swings|Swing com kettlebell|kettlebell swing;balanço com kettlebell;Kettlebell swing|Em pé com os pés afastados, segure o kettlebell com uma mão. Empurre o quadril para trás e depois à frente, impulsionando o kettlebell até a altura do peito. Deixe-o voltar e repita com o tronco firme.|Corpo inteiro|
+Kettlebell_Thruster|Thruster com kettlebell|thruster;Thruster|Segure o kettlebell junto ao peito e agache. Ao subir, empurre-o acima da cabeça em um movimento contínuo. Desça com controle.|Corpo inteiro|
+Kettlebell_Hang_Clean|Clean com kettlebell|clean kettlebell|Com o kettlebell entre as pernas, estenda o quadril e puxe-o até o ombro. Desça com controle.|Corpo inteiro|
+One-Arm_Kettlebell_Snatch|Snatch com kettlebell|arranco com kettlebell|Com o kettlebell entre as pernas, estenda o quadril e leve-o acima da cabeça em um movimento. Desça com controle.|Corpo inteiro|
+One-Arm_Kettlebell_Row|Remada com kettlebell|remada unilateral kettlebell|Incline o tronco à frente segurando o kettlebell. Puxe-o até o quadril. Desça devagar e troque de lado.||
+Two-Arm_Kettlebell_Row|Remada com dois kettlebells|remada bilateral kettlebell|Incline o tronco à frente com um kettlebell em cada mão. Puxe-os até o quadril. Desça devagar.||
+One-Arm_Kettlebell_Floor_Press|Supino no chão com kettlebell|floor press kettlebell|Deite no chão segurando o kettlebell. Empurre acima do peito. Desça até o cotovelo tocar o chão.||
+One-Arm_Kettlebell_Military_Press_To_The_Side|Desenvolvimento lateral com kettlebell|press lateral kettlebell|Em pé com o kettlebell no ombro. Empurre-o acima da cabeça inclinando levemente o tronco. Desça com controle.||
+One-Arm_Kettlebell_Push_Press|Push press com kettlebell|push press kettlebell|Com o kettlebell no ombro, flexione levemente os joelhos e estenda empurrando-o acima da cabeça. Desça com controle.|Ombros|
+Kettlebell_Windmill|Moinho de vento com kettlebell|windmill|Com o kettlebell acima da cabeça, incline o tronco lateralmente descendo a mão livre pela perna. Volte com controle.||
+Kettlebell_One-Legged_Deadlift|Terra unilateral com kettlebell|terra em uma perna kettlebell|Segure o kettlebell e incline o tronco à frente com uma perna estendida para trás. Volte contraindo glúteos e posteriores.||
+Kettlebell_Turkish_Get-Up_Squat_style|Levantamento turco|turkish get-up|Deitado com o kettlebell acima do ombro, levante-se em etapas até ficar em pé mantendo o braço estendido. Volte revertendo o movimento.|Corpo inteiro|
+Kettlebell_Sumo_High_Pull|Puxada alta sumô com kettlebell|sumo high pull|Em posição sumô com o kettlebell entre os pés. Estenda quadris e joelhos puxando-o até o queixo. Desça com controle.|Corpo inteiro|
+Double_Kettlebell_Push_Press|Push press com dois kettlebells|push press duplo|Com um kettlebell em cada ombro, flexione os joelhos e estenda empurrando ambos acima da cabeça.|Ombros|
+Front_Squats_With_Two_Kettlebells|Agachamento frontal com kettlebells|front squat kettlebells|Segure um kettlebell em cada ombro. Agache mantendo o tronco ereto. Suba empurrando o chão.||
+Hang_Clean|Arremesso (hang clean)|hang clean|Com a barra à frente das coxas, estenda o quadril e puxe-a até os ombros. Receba a barra em meia-agachada. Desça com controle.|Corpo inteiro|
+Power_Clean|Power clean|arremesso de potência|Do chão, estenda quadris e joelhos puxando a barra até os ombros. Receba em meia-agachada. Desça com controle.|Corpo inteiro|
+Clean|Clean|arremesso|Do chão, puxe a barra explosivamente e receba-a nos ombros em agachamento profundo. Levante-se e desça a barra com controle.|Corpo inteiro|
+Clean_and_Press|Clean com desenvolvimento|clean and press;arremesso e desenvolvimento|Faça um clean e, com a barra nos ombros, empurre-a acima da cabeça. Desça a barra com controle.|Corpo inteiro|
+Clean_and_Jerk|Arremesso olímpico (clean & jerk)|clean and jerk;arremesso e envión|Puxe a barra até os ombros e, após flexionar os joelhos, empurre-a acima da cabeça. Estabilize e desça com controle.|Corpo inteiro|
+Snatch|Arranco (snatch)|snatch|Do chão, puxe a barra explosivamente acima da cabeça com pegada aberta. Receba em agachamento profundo e levante-se.|Corpo inteiro|
+Power_Snatch|Power snatch|arranco de potência|Do chão, puxe a barra acima da cabeça com pegada aberta e receba em meia-agachada. Desça com controle.|Corpo inteiro|
+Hang_Snatch|Hang snatch|arranco suspenso|Com a barra à frente das coxas, estenda o quadril e leve-a acima da cabeça com pegada aberta. Desça com controle.|Corpo inteiro|
+Snatch_Pull|Puxada de arranco|snatch pull|Do chão, puxe a barra explosivamente com pegada aberta até a altura do peito. Desça com controle.|Corpo inteiro|
+Clean_Pull|Puxada de arremesso|clean pull|Do chão, puxe a barra explosivamente com os braços estendidos até o peito. Desça com controle.|Corpo inteiro|
+Clean_Shrug|Encolhimento de arremesso|shrug de clean|Com a barra à frente das coxas, estenda o quadril e eleve os ombros. Desça com controle.||
+Power_Jerk|Power jerk|jerk de potência|Com a barra nos ombros, flexione levemente os joelhos e estenda empurrando a barra acima da cabeça. Receba em meia-agachada.|Corpo inteiro|
+Split_Jerk|Split jerk|jerk em afundo|Com a barra nos ombros, impulsione e receba a barra acima da cabeça em afundo. Estabilize e finalize.|Corpo inteiro|
+Front_Box_Jump|Salto frontal no caixote|box jump|Em pé diante de um caixote, agache e salte explosivamente aterrissando em cima dele. Desça com controle.|Pernas|Caixote
+Lateral_Box_Jump|Salto lateral no caixote|box jump lateral|Em pé ao lado do caixote, salte lateralmente aterrissando em cima. Desça com controle.|Pernas|Caixote
+Bench_Jump|Salto no banco|salto sobre o banco|Em pé diante de um banco, agache levemente balançando os braços para trás. Salte explosivamente para cima do banco, aterrisse suave e desça com controle.|Pernas|Banco
+Knee_Tuck_Jump|Salto com joelhos ao peito|tuck jump|Salte explosivamente trazendo os joelhos ao peito. Aterrisse suave e repita.|Pernas|Peso corporal
+Split_Jump|Salto em afundo|split jump|Em posição de afundo, salte trocando as pernas no ar. Aterrisse suave e repita.|Pernas|Peso corporal
+Standing_Long_Jump|Salto horizontal|salto em distância|Em pé com os pés na largura dos ombros, agache e salte para a frente o mais longe possível. Aterrisse suave.|Pernas|Peso corporal
+Lateral_Bound|Salto lateral|bound lateral|Salte lateralmente de uma perna para a outra, aterrissando com controle.|Pernas|Peso corporal
+Hurdle_Hops|Saltos sobre barreiras|hurdle hop|Salte sobre pequenas barreiras com os dois pés. Aterrisse suave e salte novamente.|Pernas|Barreiras
+Medicine_Ball_Chest_Pass|Arremesso de medicine ball no peito|chest pass medicine ball|Com um parceiro ou de frente para uma parede, segure a bola junto ao peito. Empurre a bola com força à frente estendendo os braços. Receba e repita.|Peito|Medicine ball
+Overhead_Slam|Arremesso de bola ao chão|slam ball|Segure a bola acima da cabeça e arremesse-a ao chão com força. Pegue-a e repita.|Corpo inteiro|Medicine ball
+One-Arm_Medicine_Ball_Slam|Arremesso unilateral ao chão|slam com um braço|Segure a bola acima da cabeça com uma mão e arremesse-a ao chão. Pegue e repita.|Corpo inteiro|Medicine ball
+Standing_Two-Arm_Overhead_Throw|Arremesso por cima da cabeça|overhead throw|Segure a bola atrás da cabeça e arremesse-a à frente com força. Pegue e repita.|Corpo inteiro|Medicine ball
+Landmine_180s|Landmine 180|rotação landmine|Segure a ponta da barra fixa no chão com as duas mãos. Gire a barra de um lado ao outro em arco, girando o tronco.|Abdômen|Barra
+Sledgehammer_Swings|Marretada|golpe de marreta|Segure a marreta com as duas mãos e golpeie um pneu de cima para baixo. Alterne os lados.|Corpo inteiro|Marreta
+Rope_Climb|Subida na corda|escalada na corda|Segure a corda e suba usando braços e pernas. Desça com controle.|Costas|Corda
+Dumbbell_Clean|Clean com halteres|arremesso com halteres|Com os halteres ao lado do corpo, estenda o quadril e leve-os aos ombros. Desça com controle.|Corpo inteiro|
+Zottman_Preacher_Curl|Rosca Zottman no Scott|zottman scott|No banco Scott, flexione com palmas para cima e desça com palmas para baixo. Repita com controle.||
+Side_Laterals_to_Front_Raise|Elevação lateral e frontal|lateral para frontal|Em pé, eleve os halteres lateralmente e depois à frente em sequência. Desça devagar.||

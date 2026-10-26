@@ -1,6 +1,6 @@
 // Mapeamento NOME (pt-BR, igual ao de lib/exercisesSeed.ts) -> fotos reais
 // locais em public/exercises/, baixadas do dataset público free-exercise-db
-// (MIT, github.com/yuhonas/free-exercise-db). "image" = posição inicial
+// (Unlicense / domínio público, github.com/yuhonas/free-exercise-db). "image" = posição inicial
 // (0.jpg), "image2" = posição final (1.jpg) — usadas para animar o
 // movimento em ExerciseDemo.
 //

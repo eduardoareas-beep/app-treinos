@@ -1402,7 +1402,7 @@ as $$
      and (last_seen_at is null or last_seen_at < now() - interval '1 hour');
 $$;
 
-=======
+-- =====================================================================
 --  TROCA DE EXERCÍCIO PELO ALUNO (docs/specs-troca-exercicio.md)
 -- =====================================================================
 -- Sugestões da IA contam por aluno (15/24 h) e não entram na cota do personal.
@@ -1414,3 +1414,642 @@ alter table public.ai_usage add constraint ai_usage_feature_check
   check (feature in ('generate_workout', 'import_workout', 'substitute_exercise'));
 create index if not exists ai_usage_student_idx on public.ai_usage (student_id, created_at desc)
   where student_id is not null;
+
+-- =====================================================================
+--  COBRANÇA E INADIMPLÊNCIA (docs/specs-proximas-features.md, seção 1)
+--  Parte 1: mensalidade recorrente manual, régua e política de atraso.
+-- =====================================================================
+create table if not exists public.subscriptions (
+  id                       uuid primary key default gen_random_uuid(),
+  personal_id              uuid not null references public.profiles (id) on delete cascade,
+  student_id               uuid not null references public.students (id) on delete cascade,
+  description              text not null default 'Mensalidade',
+  amount                   numeric(10,2) not null check (amount > 0),
+  due_day                  smallint not null check (due_day between 1 and 28),
+  billing_type             text not null default 'UNDEFINED'
+                           check (billing_type in ('UNDEFINED', 'PIX', 'CREDIT_CARD')),
+  status                   text not null default 'active' check (status in ('active', 'canceled')),
+  provider_subscription_id text unique,
+  created_at               timestamptz not null default now()
+);
+alter table public.subscriptions add column if not exists provider text not null default 'manual';
+alter table public.subscriptions add column if not exists cycle text not null default 'MONTHLY';
+alter table public.subscriptions add column if not exists start_date date not null default current_date;
+do $$ begin
+  alter table public.subscriptions add constraint subscriptions_provider_check
+    check (provider in ('manual', 'asaas'));
+exception when duplicate_object then null; end $$;
+do $$ begin
+  alter table public.subscriptions add constraint subscriptions_cycle_check
+    check (cycle in ('MONTHLY', 'QUARTERLY', 'SEMIANNUALLY'));
+exception when duplicate_object then null; end $$;
+create index if not exists subscriptions_personal_idx on public.subscriptions (personal_id);
+create index if not exists subscriptions_student_idx on public.subscriptions (student_id);
+
+alter table public.payments add column if not exists subscription_id uuid
+  references public.subscriptions (id) on delete set null;
+alter table public.payments add column if not exists provider text not null default 'manual';
+alter table public.payments add column if not exists provider_payment_id text;
+alter table public.payments add column if not exists invoice_url text;
+alter table public.payments add column if not exists status text not null default 'pending';
+alter table public.payments add column if not exists net_amount numeric(10,2);
+do $$ begin
+  alter table public.payments add constraint payments_provider_check
+    check (provider in ('manual', 'asaas'));
+exception when duplicate_object then null; end $$;
+do $$ begin
+  alter table public.payments add constraint payments_status_check
+    check (status in ('pending', 'confirmed', 'received', 'overdue', 'refunded', 'canceled'));
+exception when duplicate_object then null; end $$;
+-- Cobranças já pagas antes desta migração passam a constar como recebidas.
+update public.payments set status = 'received' where paid and status = 'pending';
+-- Índice único completo (não parcial): o upsert do webhook usa on conflict (provider_payment_id).
+create unique index if not exists payments_provider_payment_key
+  on public.payments (provider_payment_id);
+-- Idempotência do cron: uma cobrança por assinatura e vencimento.
+create unique index if not exists payments_subscription_due_uidx
+  on public.payments (subscription_id, due_date);
+create index if not exists payments_student_idx on public.payments (student_id, due_date);
+
+create table if not exists public.billing_settings (
+  personal_id       uuid primary key references public.profiles (id) on delete cascade,
+  policy            text not null default 'avisar' check (policy in ('avisar', 'bloquear')),
+  block_after_days  smallint not null default 7 check (block_after_days between 3 and 30),
+  reminders         jsonb not null default
+    '{"d_minus_3":true,"d0":true,"d_plus_1":true,"d_plus_3":true,"d_plus_7":true}',
+  reminder_texts    jsonb not null default '{}',
+  pix_key_manual    text
+);
+alter table public.students add column if not exists billing_waived_until date; -- cortesia
+alter table public.notification_prefs add column if not exists billing boolean not null default true;
+
+alter table public.subscriptions    enable row level security;
+alter table public.billing_settings enable row level security;
+
+drop policy if exists subscriptions_personal_all on public.subscriptions;
+create policy subscriptions_personal_all on public.subscriptions
+  for all using (personal_id = auth.uid()) with check (personal_id = auth.uid());
+drop policy if exists subscriptions_aluno_select on public.subscriptions;
+create policy subscriptions_aluno_select on public.subscriptions
+  for select using (student_id in (select public.my_student_ids()));
+
+-- Política de atraso: só o personal dono. O aluno usa my_billing_info().
+drop policy if exists billing_settings_personal_all on public.billing_settings;
+create policy billing_settings_personal_all on public.billing_settings
+  for all using (personal_id = auth.uid()) with check (personal_id = auth.uid());
+
+-- O aluno enxerga só as próprias cobranças (e recibos).
+drop policy if exists payments_aluno_select on public.payments;
+create policy payments_aluno_select on public.payments
+  for select using (student_id in (select public.my_student_ids()));
+
+-- ok / atrasado / bloqueado. Espelha billingStatus() em lib/billing.ts.
+create or replace function public.my_billing_status()
+returns text
+language sql stable security definer set search_path = public
+as $$
+  with me as (
+    select s.id, s.personal_id, s.billing_waived_until
+      from public.students s where s.user_id = auth.uid() limit 1
+  ),
+  t as (select (now() at time zone 'America/Sao_Paulo')::date as d),
+  late as (
+    select min(p.due_date) as due
+      from public.payments p, me, t
+     where p.student_id = me.id and not p.paid
+       and p.status not in ('canceled', 'refunded') and p.due_date < t.d
+  )
+  select case
+    when late.due is null then 'ok'
+    when coalesce(bs.policy, 'avisar') <> 'bloquear' then 'atrasado'
+    when me.billing_waived_until is not null and me.billing_waived_until >= t.d then 'atrasado'
+    when (t.d - late.due) > coalesce(bs.block_after_days, 7) then 'bloqueado'
+    else 'atrasado'
+  end
+  from me left join public.billing_settings bs on bs.personal_id = me.personal_id, late, t;
+$$;
+
+-- Dados mínimos para o aluno pagar: nome do personal e chave Pix manual.
+create or replace function public.my_billing_info()
+returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  select jsonb_build_object(
+    'status', public.my_billing_status(),
+    'personal_name', coalesce(pr.full_name, 'Seu personal'),
+    'pix_key_manual', bs.pix_key_manual
+  )
+  from public.students s
+  left join public.profiles pr on pr.id = s.personal_id
+  left join public.billing_settings bs on bs.personal_id = s.personal_id
+  where s.user_id = auth.uid()
+  limit 1;
+$$;
+
+-- =====================================================================
+--  COBRANÇA — Parte 2: Asaas (conta própria do personal, opção A)
+-- =====================================================================
+create table if not exists public.payment_accounts (
+  personal_id     uuid primary key references public.profiles (id) on delete cascade,
+  provider        text not null default 'asaas' check (provider in ('asaas')),
+  environment     text not null check (environment in ('sandbox', 'production')),
+  api_key_enc     text not null,        -- AES-256-GCM no servidor (PAYMENT_KEY_SECRET)
+  api_key_last4   text not null,
+  webhook_token   text not null unique, -- gerado pelo app; o Asaas devolve no header asaas-access-token
+  connected_at    timestamptz not null default now()
+);
+alter table public.payment_accounts enable row level security;
+-- Sem nenhuma policy e sem privilégio: só o servidor (service role) lê e escreve.
+revoke all on public.payment_accounts from anon, authenticated;
+
+-- A tela lê só isto: nunca a chave nem o token.
+create or replace view public.my_payment_account
+with (security_invoker = false) as
+  select personal_id, provider, environment, api_key_last4, connected_at
+    from public.payment_accounts where personal_id = auth.uid();
+grant select on public.my_payment_account to authenticated;
+
+alter table public.students add column if not exists cpf text;
+alter table public.students add column if not exists asaas_customer_id text;
+
+create table if not exists public.webhook_events (
+  id            text primary key,       -- id do evento enviado pelo Asaas
+  personal_id   uuid references public.profiles (id) on delete cascade,
+  event         text not null,
+  payload       jsonb not null,
+  received_at   timestamptz not null default now(),
+  processed_at  timestamptz
+);
+alter table public.webhook_events enable row level security; -- só service role
+revoke all on public.webhook_events from anon, authenticated;
+
+--  ONBOARDING, IMPORTAR ALUNOS E CONVITE POR LINK (docs/specs-proximas-features.md, seção 4)
+-- =====================================================================
+alter table public.profiles add column if not exists onboarding_dismissed_at timestamptz;
+-- Lote de uma importação de planilha; permite desfazer em 24 h.
+alter table public.students add column if not exists import_batch uuid;
+create index if not exists students_import_batch_idx on public.students (import_batch)
+  where import_batch is not null;
+
+-- ---------- CONVITES POR LINK ----------
+-- Guarda só o hash (sha256) do token; o token em si vai apenas no link.
+create table if not exists public.student_invites (
+  id          uuid primary key default gen_random_uuid(),
+  student_id  uuid not null references public.students (id) on delete cascade,
+  personal_id uuid not null references public.profiles (id) on delete cascade,
+  token_hash  text not null unique,
+  expires_at  timestamptz not null default now() + interval '14 days',
+  used_at     timestamptz,
+  revoked_at  timestamptz,
+  created_at  timestamptz not null default now()
+);
+create index if not exists student_invites_student_idx on public.student_invites (student_id, created_at desc);
+alter table public.student_invites enable row level security;
+
+drop policy if exists invites_personal_select on public.student_invites;
+create policy invites_personal_select on public.student_invites
+  for select using (personal_id = auth.uid());
+-- Sem policy de insert/update/delete: tudo passa pelas funções abaixo.
+
+-- ---------- LIMITE DE TENTATIVAS ----------
+create table if not exists public.claim_attempts (
+  id          bigserial primary key,
+  user_id     uuid references auth.users (id) on delete cascade,
+  ip          inet,
+  ok          boolean not null,
+  created_at  timestamptz not null default now()
+);
+create index if not exists claim_attempts_user_idx on public.claim_attempts (user_id, created_at desc);
+create index if not exists claim_attempts_ip_idx on public.claim_attempts (ip, created_at desc);
+alter table public.claim_attempts enable row level security;
+-- Sem policies: só as funções security definer leem e gravam.
+
+-- IP do cliente, como o PostgREST repassa nos cabeçalhos (null se indisponível).
+create or replace function public.claim_client_ip()
+returns inet
+language plpgsql stable
+as $$
+declare
+  v text;
+begin
+  v := nullif(trim(split_part(
+         coalesce(current_setting('request.headers', true)::json ->> 'x-forwarded-for', ''), ',', 1)), '');
+  return v::inet;
+exception when others then
+  return null;
+end;
+$$;
+
+-- Bloqueia por 15 min depois de 10 erros do usuário (ou 30 do mesmo IP,
+-- que é mais folgado porque várias pessoas dividem o mesmo IP).
+create or replace function public.claim_assert_not_blocked()
+returns void
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_ip inet := public.claim_client_ip();
+begin
+  if (select count(*) from public.claim_attempts
+       where user_id = auth.uid() and not ok
+         and created_at > now() - interval '15 minutes') >= 10
+     or (v_ip is not null and (select count(*) from public.claim_attempts
+       where ip = v_ip and not ok
+         and created_at > now() - interval '15 minutes') >= 30)
+  then
+    raise exception 'Muitas tentativas. Tente de novo em 15 minutos.' using errcode = 'P0001';
+  end if;
+end;
+$$;
+
+create or replace function public.claim_log_attempt(p_ok boolean)
+returns void
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  insert into public.claim_attempts (user_id, ip, ok)
+  values (auth.uid(), public.claim_client_ip(), p_ok);
+  -- faxina: o histórico só importa por 15 min
+  delete from public.claim_attempts where created_at < now() - interval '1 day';
+end;
+$$;
+
+-- claim_student por código, agora com limite de tentativas. Erro de código
+-- devolve uma linha vazia (id nulo) em vez de exceção: a exceção desfaria o
+-- registro da tentativa. Não revela se o código existe.
+create or replace function public.claim_student(code text)
+returns public.students
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  s public.students;
+begin
+  if auth.uid() is null then
+    raise exception 'Não autenticado';
+  end if;
+  perform public.claim_assert_not_blocked();
+
+  update public.students
+     set user_id = auth.uid()
+   where upper(invite_code) = upper(trim(code))
+     and user_id is null
+     and not exists (select 1 from public.students x where x.personal_id = auth.uid())
+  returning * into s;
+
+  if s.id is null then
+    perform public.claim_log_attempt(false);
+    return s;
+  end if;
+
+  perform public.claim_log_attempt(true);
+  update public.profiles set role = 'aluno' where id = auth.uid();
+  return s;
+end;
+$$;
+
+-- Estado de um link, sem exigir login (a página /convite/<token> é pública).
+-- Só devolve nomes quando o link está válido.
+create or replace function public.get_invite_preview(p_token text)
+returns json
+language plpgsql stable
+security definer set search_path = public, extensions
+as $$
+declare
+  i public.student_invites;
+  s public.students;
+  v_personal text;
+begin
+  select * into i from public.student_invites
+   where token_hash = encode(digest(coalesce(p_token, ''), 'sha256'), 'hex');
+  if i.id is null then return json_build_object('status', 'invalid'); end if;
+  if i.revoked_at is not null then return json_build_object('status', 'revoked'); end if;
+  if i.used_at is not null then return json_build_object('status', 'used'); end if;
+  if i.expires_at < now() then return json_build_object('status', 'expired'); end if;
+
+  select * into s from public.students where id = i.student_id;
+  if s.user_id is not null then return json_build_object('status', 'used'); end if;
+  select full_name into v_personal from public.profiles where id = i.personal_id;
+
+  return json_build_object(
+    'status', 'ok',
+    'personal_name', coalesce(v_personal, 'Seu personal'),
+    'student_name', s.full_name,
+    'student_email', s.email
+  );
+end;
+$$;
+grant execute on function public.get_invite_preview(text) to anon, authenticated;
+
+-- Vincula o usuário logado ao aluno do link (uso único). Erros de link
+-- (inexistente, usado, vencido, revogado) contam como tentativa errada e
+-- devolvem linha vazia, como claim_student.
+create or replace function public.claim_student_by_token(p_token text)
+returns public.students
+language plpgsql
+security definer set search_path = public, extensions
+as $$
+declare
+  i public.student_invites;
+  s public.students;
+begin
+  if auth.uid() is null then
+    raise exception 'Não autenticado';
+  end if;
+  perform public.claim_assert_not_blocked();
+
+  select * into i from public.student_invites
+   where token_hash = encode(digest(coalesce(p_token, ''), 'sha256'), 'hex')
+     and used_at is null and revoked_at is null and expires_at > now()
+   for update;
+
+  if i.id is not null then
+    update public.students set user_id = auth.uid()
+     where id = i.student_id and user_id is null
+       and not exists (select 1 from public.students x where x.personal_id = auth.uid())
+    returning * into s;
+  end if;
+
+  if s.id is null then
+    perform public.claim_log_attempt(false);
+    return s;
+  end if;
+
+  update public.student_invites set used_at = now() where id = i.id;
+  perform public.claim_log_attempt(true);
+  update public.profiles set role = 'aluno' where id = auth.uid();
+  return s;
+end;
+$$;
+
+-- Gera links (um por aluno), revogando os que ainda estavam ativos. Devolve o
+-- token em texto só aqui: depois só existe o hash.
+create or replace function public.create_student_invites(p_student_ids uuid[])
+returns table (student_id uuid, token text)
+language plpgsql
+security definer set search_path = public, extensions
+as $$
+declare
+  v_id uuid;
+  v_token text;
+begin
+  if not exists (select 1 from public.profiles where id = auth.uid() and role = 'personal') then
+    raise exception 'Apenas personais geram convites';
+  end if;
+  if coalesce(array_length(p_student_ids, 1), 0) > 500 then
+    raise exception 'No máximo 500 convites por vez';
+  end if;
+
+  foreach v_id in array p_student_ids loop
+    -- só alunos meus e ainda sem vínculo
+    if exists (select 1 from public.students s
+                where s.id = v_id and s.personal_id = auth.uid() and s.user_id is null) then
+      update public.student_invites i set revoked_at = now()
+       where i.student_id = v_id and i.used_at is null and i.revoked_at is null;
+
+      v_token := translate(encode(gen_random_bytes(18), 'base64'), '+/', '-_');
+      insert into public.student_invites (student_id, personal_id, token_hash)
+      values (v_id, auth.uid(), encode(digest(v_token, 'sha256'), 'hex'));
+
+      student_id := v_id;
+      token := v_token;
+      return next;
+    end if;
+  end loop;
+end;
+$$;
+
+create or replace function public.revoke_student_invites(p_student_id uuid)
+returns void
+language sql
+security definer set search_path = public
+as $$
+  update public.student_invites i set revoked_at = now()
+   where i.student_id = p_student_id and i.personal_id = auth.uid()
+     and i.used_at is null and i.revoked_at is null;
+$$;
+
+-- O personal desvincula um aluno (ex.: link usado pela pessoa errada). O
+-- aluno volta a ficar sem conta ligada e ganha novo código de convite.
+create or replace function public.unlink_student(p_student_id uuid)
+returns void
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  update public.students
+     set user_id = null,
+         invite_code = upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 6))
+   where id = p_student_id and personal_id = auth.uid() and user_id is not null;
+end;
+$$;
+
+-- Desfazer importação: só em até 24 h e só quem ainda não foi vinculado.
+create or replace function public.undo_import_batch(p_batch uuid)
+returns integer
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  n integer;
+begin
+  delete from public.students
+   where import_batch = p_batch and personal_id = auth.uid()
+     and user_id is null
+     and created_at > now() - interval '24 hours';
+  get diagnostics n = row_count;
+  return n;
+end;
+$$;
+
+revoke execute on function public.claim_assert_not_blocked() from public, anon, authenticated;
+revoke execute on function public.claim_log_attempt(boolean) from public, anon, authenticated;
+revoke execute on function public.create_student_invites(uuid[]) from public, anon;
+revoke execute on function public.revoke_student_invites(uuid) from public, anon;
+revoke execute on function public.unlink_student(uuid) from public, anon;
+revoke execute on function public.undo_import_batch(uuid) from public, anon;
+revoke execute on function public.claim_student_by_token(text) from public, anon;
+
+
+-- =====================================================================
+--  BIBLIOTECA GLOBAL DE EXERCÍCIOS (docs/specs-proximas-features.md, item 3)
+-- =====================================================================
+-- Catálogo único e somente leitura (escrita só pela service role, via
+-- `npm run catalog:import`). `exercises` segue por personal e guarda os
+-- exercícios criados por ele e as personalizações (catalog_id preenchido).
+create extension if not exists pg_trgm;
+
+-- Minúsculas e sem acento, IMMUTABLE (usável em índice). Sem depender de unaccent.
+create or replace function public.norm_text(t text)
+returns text
+language sql immutable parallel safe
+as $$
+  select translate(lower(coalesce(t, '')),
+    'áàâãäéèêëíìîïóòôõöúùûüçñ', 'aaaaaeeeeiiiiooooouuuucn');
+$$;
+
+create table if not exists public.exercise_catalog (
+  id            uuid primary key default gen_random_uuid(),
+  name          text not null,
+  aliases       text[] not null default '{}',
+  muscle_group  text not null,
+  secondary     text[] not null default '{}',
+  equipment     text,
+  level         text check (level in ('iniciante', 'intermediario', 'avancado')),
+  mechanic      text check (mechanic in ('composto', 'isolado')),
+  instructions  text,
+  images        text[] not null default '{}',
+  video_url     text,
+  source        text not null,
+  source_id     text,
+  license       text not null,
+  reviewed      boolean not null default false,
+  search_text   text not null default '',
+  created_at    timestamptz not null default now()
+);
+
+-- Chave de idempotência da importação: (source, source_id)
+create unique index if not exists exercise_catalog_source_uidx
+  on public.exercise_catalog (source, source_id);
+
+-- Texto de busca (nome + apelidos, sem acento), mantido por trigger
+create or replace function public.exercise_catalog_set_search()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.search_text := public.norm_text(new.name || ' ' || array_to_string(new.aliases, ' '));
+  return new;
+end;
+$$;
+drop trigger if exists exercise_catalog_search_trg on public.exercise_catalog;
+create trigger exercise_catalog_search_trg
+  before insert or update of name, aliases on public.exercise_catalog
+  for each row execute function public.exercise_catalog_set_search();
+
+create index if not exists exercise_catalog_search_idx
+  on public.exercise_catalog using gin (search_text gin_trgm_ops);
+create index if not exists exercise_catalog_group_idx
+  on public.exercise_catalog (muscle_group) where reviewed;
+
+alter table public.exercise_catalog enable row level security;
+-- Leitura para qualquer usuário logado, só do que foi revisado. Sem políticas de
+-- escrita: só a service role (que ignora a RLS) altera o catálogo.
+drop policy if exists exercise_catalog_read on public.exercise_catalog;
+create policy exercise_catalog_read on public.exercise_catalog
+  for select to authenticated using (reviewed);
+
+alter table public.exercises
+  add column if not exists catalog_id uuid references public.exercise_catalog (id) on delete set null;
+alter table public.workout_items
+  add column if not exists catalog_id uuid references public.exercise_catalog (id) on delete set null;
+create index if not exists exercises_catalog_idx on public.exercises (catalog_id) where catalog_id is not null;
+create index if not exists workout_items_catalog_idx on public.workout_items (catalog_id) where catalog_id is not null;
+
+-- Busca por nome/apelido, sem acento e tolerante a erro leve de digitação.
+-- Ordem: nome exato, começa com, contém, depois por similaridade.
+create or replace function public.search_exercise_catalog(
+  q text default '',
+  p_group text default null,
+  p_equipment text default null,
+  p_level text default null,
+  p_limit int default 40,
+  p_offset int default 0
+)
+returns setof public.exercise_catalog
+language sql stable
+as $$
+  with n as (select public.norm_text(trim(q)) as t)
+  select c.*
+  from public.exercise_catalog c, n
+  where c.reviewed
+    and (p_group is null or c.muscle_group = p_group)
+    and (p_equipment is null or c.equipment = p_equipment)
+    and (p_level is null or c.level = p_level)
+    and (n.t = ''
+         or c.search_text like '%' || n.t || '%'
+         or word_similarity(n.t, c.search_text) >= 0.45)
+  order by
+    case
+      when n.t = '' then 0
+      when public.norm_text(c.name) = n.t then 3
+      when c.search_text like n.t || '%' then 2
+      when c.search_text like '%' || n.t || '%' then 1
+      else 0
+    end desc,
+    word_similarity(n.t, c.search_text) desc,
+    c.name
+  limit least(greatest(p_limit, 1), 200)
+  offset greatest(p_offset, 0);
+$$;
+grant execute on function public.search_exercise_catalog(text, text, text, text, int, int) to authenticated;
+
+-- Denúncia "exercício errado": fila de revisão (lida só pelo servidor)
+create table if not exists public.exercise_reports (
+  id           uuid primary key default gen_random_uuid(),
+  catalog_id   uuid not null references public.exercise_catalog (id) on delete cascade,
+  reporter_id  uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  reason       text not null check (char_length(reason) between 3 and 500),
+  status       text not null default 'aberta' check (status in ('aberta', 'resolvida', 'descartada')),
+  created_at   timestamptz not null default now()
+);
+create index if not exists exercise_reports_status_idx on public.exercise_reports (status, created_at);
+alter table public.exercise_reports enable row level security;
+drop policy if exists exercise_reports_insert on public.exercise_reports;
+create policy exercise_reports_insert on public.exercise_reports
+  for insert to authenticated with check (reporter_id = auth.uid());
+drop policy if exists exercise_reports_own_select on public.exercise_reports;
+create policy exercise_reports_own_select on public.exercise_reports
+  for select to authenticated using (reporter_id = auth.uid());
+
+-- Vídeos enviados pelo personal (MP4 curto, até 3 MB). Caminho: {personal_id}/{arquivo}
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('exercise-media', 'exercise-media', false, 3145728, array['video/mp4'])
+on conflict (id) do update
+  set file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists exercise_media_personal_all on storage.objects;
+create policy exercise_media_personal_all on storage.objects
+  for all using (
+    bucket_id = 'exercise-media' and (storage.foldername(name))[1] = auth.uid()::text
+  )
+  with check (
+    bucket_id = 'exercise-media' and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+-- Migra os exercícios já carregados do seed para o catálogo, só os que casam 1:1
+-- por nome/apelido (sem acento). Não apaga nem altera nome/mídia de ninguém: apenas
+-- preenche catalog_id (em exercises e nos itens de ficha que apontam para eles).
+-- Roda ao fim de `npm run catalog:import`; pode ser repetida.
+create or replace function public.link_seed_exercises_to_catalog()
+returns table (exercises_linked int, items_linked int)
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_ex int;
+  v_it int;
+begin
+  with names as (
+    select c.id, public.norm_text(c.name) as n from public.exercise_catalog c where c.reviewed
+    union all
+    select c.id, public.norm_text(a) from public.exercise_catalog c, unnest(c.aliases) a where c.reviewed
+  ), uniq as (
+    select n, (array_agg(distinct id))[1] as id
+    from names group by n having count(distinct id) = 1
+  )
+  update public.exercises e set catalog_id = u.id
+  from uniq u
+  where e.catalog_id is null and public.norm_text(e.name) = u.n;
+  get diagnostics v_ex = row_count;
+
+  update public.workout_items wi set catalog_id = e.catalog_id
+  from public.exercises e
+  where wi.exercise_id = e.id and wi.catalog_id is null and e.catalog_id is not null;
+  get diagnostics v_it = row_count;
+
+  return query select v_ex, v_it;
+end;
+$$;
+revoke all on function public.link_seed_exercises_to_catalog() from public, anon, authenticated;
