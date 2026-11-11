@@ -680,7 +680,9 @@ export default function TreinoExec({
         />
       )}
 
-      <div className="fixed bottom-0 left-1/2 z-20 w-full max-w-2xl -translate-x-1/2 space-y-2 border-t border-ink-700 bg-ink-950/95 p-4 backdrop-blur">
+      {/* pb: área segura embaixo (home indicator), por cima da qual o botão de
+          finalizar e o cronômetro de descanso não devem ficar. */}
+      <div className="fixed bottom-0 left-1/2 z-20 w-full max-w-2xl -translate-x-1/2 space-y-2 border-t border-ink-700 bg-ink-950/95 px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur">
         {restItemId && (
           <div className="card flex items-center justify-between gap-3 p-3">
             <div>

@@ -185,6 +185,8 @@ export default function ScheduleEditor({
           <input
             id="weeks"
             type="number"
+            inputMode="numeric"
+            onWheel={(e) => e.currentTarget.blur()}
             min={1}
             max={52}
             placeholder="Sem término"

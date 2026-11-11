@@ -583,6 +583,8 @@ function ItemRow({
           <label className="label">Descanso (s)</label>
           <input
             type="number"
+            inputMode="numeric"
+            onWheel={(e) => e.currentTarget.blur()}
             defaultValue={item.rest_seconds ?? ""}
             onBlur={(e) => onRestBlur(item.id, e.target.value)}
             className="input"
@@ -621,6 +623,8 @@ function ItemRow({
             <input
               key={`${item.id}-${progression.step_kg ?? ""}`}
               type="number"
+              inputMode="decimal"
+              onWheel={(e) => e.currentTarget.blur()}
               step="0.5"
               min={0}
               defaultValue={progression.step_kg ?? ""}
@@ -880,6 +884,8 @@ function BlockRow({
             <label className="label">{f.label}</label>
             <input
               type="number"
+              inputMode="numeric"
+              onWheel={(e) => e.currentTarget.blur()}
               min={0}
               defaultValue={(config[f.key] as number | undefined) ?? ""}
               onBlur={(e) => setNumber(f.key, e.target.value)}

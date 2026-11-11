@@ -117,6 +117,8 @@ export default function CyclePlanner({
                   <label className="label">Semanas</label>
                   <input
                     type="number"
+                    inputMode="numeric"
+                    onWheel={(e) => e.currentTarget.blur()}
                     min={1}
                     max={16}
                     className="input"
@@ -150,6 +152,8 @@ export default function CyclePlanner({
                     <label className="label">Descanso (s)</label>
                     <input
                       type="number"
+                      inputMode="numeric"
+                      onWheel={(e) => e.currentTarget.blur()}
                       className="input"
                       value={p.rest_seconds ?? ""}
                       onChange={(e) => update(i, { rest_seconds: e.target.value ? Number(e.target.value) : null })}

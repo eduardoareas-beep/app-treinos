@@ -31,7 +31,9 @@ export default async function TreinoLayout({
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-10 border-b border-ink-700 bg-ink-950/90 backdrop-blur">
+      {/* sticky: no app instalado como PWA, o conteúdo chega até o notch; o
+          padding da área segura mantém logo e ícones abaixo dele. */}
+      <header className="sticky top-0 z-10 border-b border-ink-700 bg-ink-950/90 pt-[env(safe-area-inset-top)] backdrop-blur">
         <div className="mx-auto flex max-w-2xl items-center justify-between px-5 py-3.5">
           <Link href="/treino">
             <Logo />
