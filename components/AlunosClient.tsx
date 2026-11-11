@@ -33,7 +33,11 @@ export default function AlunosClient({
   const [riskFilter, setRiskFilter] = useState<ChurnLevel | null>(initialRisk);
   const [sortKey, setSortKey] = useState<SortKey>(initialRisk ? "risco" : initialStatus ? "status" : "recentes");
 
+  const [query, setQuery] = useState("");
+  const needle = normalize(query.trim());
+
   const visible = students
+    .filter((s) => !needle || normalize(`${s.full_name} ${s.email ?? ""} ${s.phone ?? ""}`).includes(needle))
     .filter((s) => !statusFilter || adherence[s.id]?.status === statusFilter)
     .filter((s) => !riskFilter || risk[s.id]?.level === riskFilter)
     .sort((a, b) => {
@@ -98,7 +102,7 @@ export default function AlunosClient({
 
   return (
     <div>
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Alunos</h1>
           <p className="mt-1 text-sm text-zinc-400">
@@ -217,7 +221,15 @@ export default function AlunosClient({
         </div>
       ) : (
         <>
-        <div className="mt-4 flex flex-wrap items-center gap-2">
+        <input
+          type="search"
+          className="input mt-4"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Buscar por nome, e-mail ou telefone"
+          aria-label="Buscar aluno"
+        />
+        <div className="mt-3 flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => {
@@ -265,7 +277,9 @@ export default function AlunosClient({
         </div>
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {visible.length === 0 && (
-            <p className="text-sm text-zinc-400">Nenhum aluno com esse filtro.</p>
+            <p className="text-sm text-zinc-400">
+              {needle ? `Nenhum aluno encontrado para “${query.trim()}”.` : "Nenhum aluno com esse filtro."}
+            </p>
           )}
           {visible.map((student) => {
             const a = adherence[student.id];
@@ -319,4 +333,9 @@ export default function AlunosClient({
       )}
     </div>
   );
+}
+
+// Busca sem diferenciar maiúsculas nem acentos ("jose" encontra "José")
+function normalize(text: string) {
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }

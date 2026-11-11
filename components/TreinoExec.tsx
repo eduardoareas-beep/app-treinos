@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useEffect } from "react";
+import { useWakeLock } from "@/lib/useWakeLock";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { dispatchPush } from "@/lib/dispatchPush";
@@ -190,12 +191,15 @@ export default function TreinoExec({
   const [restItemId, setRestItemId] = useState<string | null>(null);
   const [restEndAt, setRestEndAt] = useState<number | null>(null);
   const [restSecondsLeft, setRestSecondsLeft] = useState(0);
+  // Criado no toque que marca a série (o navegador só libera som após um gesto)
+  const restAudio = useRef<AudioContext | null>(null);
 
   useEffect(() => {
     if (!restEndAt) return;
     const tick = () => {
       const left = Math.round((restEndAt - Date.now()) / 1000);
       if (left <= 0) {
+        signalRestEnd(restAudio.current);
         setRestSecondsLeft(0);
         setRestEndAt(null);
         setRestItemId(null);
@@ -218,6 +222,9 @@ export default function TreinoExec({
 
   const touched =
     Object.values(rows).some((list) => list.some((r) => r.done)) || Object.keys(blockResults).length > 0;
+  // Treino em andamento: a tela não apaga entre uma série e outra
+  useWakeLock(touched);
+  useEffect(() => () => void restAudio.current?.close().catch(() => {}), []);
   useEffect(() => {
     if (!draftReady || pendingDraft || !touched) return;
     saveDraft(day.id, { startedAt, rows, blockResults, swaps });
@@ -255,6 +262,12 @@ export default function TreinoExec({
   const progressPct = totalSets > 0 ? Math.round((doneSets / totalSets) * 100) : 0;
 
   function startRest(seconds: number, itemId: string) {
+    try {
+      restAudio.current ??= new AudioContext();
+      restAudio.current.resume().catch(() => {});
+    } catch {
+      // sem áudio: o aviso fica só na vibração e na tela
+    }
     setRestItemId(itemId);
     setRestEndAt(Date.now() + seconds * 1000);
     setRestSecondsLeft(seconds);
@@ -1112,4 +1125,23 @@ function SuggestionChip({ suggestion: s }: { suggestion?: Suggestion }) {
       )}
     </button>
   );
+}
+
+// Fim do descanso: dois bipes curtos e vibração (onde o aparelho permitir).
+function signalRestEnd(ctx: AudioContext | null) {
+  try {
+    navigator.vibrate?.([200, 100, 200]);
+    if (!ctx) return;
+    for (const at of [0, 0.25]) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = 880;
+      gain.gain.value = 0.2;
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(ctx.currentTime + at);
+      osc.stop(ctx.currentTime + at + 0.18);
+    }
+  } catch {
+    // aviso é um extra; nunca interrompe o treino
+  }
 }

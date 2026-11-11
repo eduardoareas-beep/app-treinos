@@ -32,6 +32,15 @@ export default function SideNav() {
         <Logo />
         <div className="flex items-center gap-2">
           <NotificationBell settingsHref="/painel/configuracoes" />
+          <Link
+            href="/painel/configuracoes"
+            aria-label="Configurações"
+            className={`grid h-9 w-9 place-items-center rounded-xl border border-ink-700 hover:bg-ink-800 ${
+              pathname.startsWith("/painel/configuracoes") ? "bg-brand-300 text-on-brand" : "bg-ink-850 text-zinc-300"
+            }`}
+          >
+            <Settings width={18} height={18} />
+          </Link>
           <ThemeToggle className="grid h-9 w-9 place-items-center rounded-xl border border-ink-700 bg-ink-850 text-zinc-300 hover:bg-ink-800" />
           <LogoutButton
             withLabel={false}
