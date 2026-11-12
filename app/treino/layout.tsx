@@ -1,12 +1,12 @@
 import { requireAluno } from "@/lib/auth";
 import Link from "next/link";
-import { Chat, Logo } from "@/components/Icons";
+import { Chat, Logo, Settings } from "@/components/Icons";
 import ThemeToggle from "@/components/ThemeToggle";
-import LogoutButton from "@/components/LogoutButton";
 import NotificationBell from "@/components/NotificationBell";
 import UnreadBadge from "@/components/UnreadBadge";
 import BillingBanner from "@/components/BillingBanner";
 import OfflineManager from "@/components/OfflineManager";
+import AlunoBottomNav from "@/components/AlunoBottomNav";
 
 export default async function TreinoLayout({
   children,
@@ -48,11 +48,14 @@ export default async function TreinoLayout({
               <UnreadBadge className="absolute -right-1 -top-1" />
             </Link>
             <NotificationBell settingsHref="/treino/configuracoes" />
-            <ThemeToggle className="grid h-9 w-9 place-items-center rounded-xl border border-ink-700 bg-ink-850 text-zinc-300 hover:bg-ink-800" />
-            <LogoutButton
-              withLabel={false}
+            <Link
+              href="/treino/configuracoes"
+              aria-label="Configurações"
               className="grid h-9 w-9 place-items-center rounded-xl border border-ink-700 bg-ink-850 text-zinc-300 hover:bg-ink-800"
-            />
+            >
+              <Settings width={18} height={18} />
+            </Link>
+            <ThemeToggle className="grid h-9 w-9 place-items-center rounded-xl border border-ink-700 bg-ink-850 text-zinc-300 hover:bg-ink-800" />
           </div>
         </div>
       </header>
@@ -60,7 +63,9 @@ export default async function TreinoLayout({
       <div className="mx-auto max-w-2xl">
         <OfflineManager />
       </div>
-      <main className="mx-auto max-w-2xl px-5 py-6">{children}</main>
+      {/* pb-20: espaço da bottom-nav fixa, para o conteúdo não ficar embaixo dela */}
+      <main className="mx-auto max-w-2xl px-5 pb-20 py-6">{children}</main>
+      <AlunoBottomNav />
     </div>
   );
 }
