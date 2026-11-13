@@ -4,6 +4,7 @@ import { pushConfigured, sendPending } from "@/lib/push";
 import { computeAdherence } from "@/lib/adherence";
 import { addDays, todayISO, toISODate, weekdayOf } from "@/lib/dates";
 import { runBilling } from "@/lib/billingCron";
+import { buildCheckinReminders, generateMonthlyReports } from "@/lib/checkinCron";
 import { currentWorkout, plannedDays, type LogLite } from "@/lib/schedule";
 import type { ScheduleEntry, Student, Workout, WorkoutDay } from "@/lib/types";
 
@@ -139,6 +140,16 @@ export async function GET(request: NextRequest) {
     console.error("cron billing falhou", e instanceof Error ? e.message : "erro");
   }
 
+  // Check-in semanal: lembrete de hoje + devolutiva mensal (só no dia 1).
+  // Uma falha aqui não derruba o resto do cron.
+  let monthlyReportsCreated = 0;
+  try {
+    rows.push(...(await buildCheckinReminders(admin, today)));
+    monthlyReportsCreated = (await generateMonthlyReports(admin, today)).created;
+  } catch (e) {
+    console.error("cron de check-in falhou", e instanceof Error ? e.message : "erro");
+  }
+
   if (rows.length) {
     await admin.from("notifications").upsert(rows, { onConflict: "dedupe_key", ignoreDuplicates: true });
   }
@@ -155,5 +166,11 @@ export async function GET(request: NextRequest) {
   }
 
   const push = pushConfigured() ? await sendPending(admin) : { skipped: "push não configurado" };
-  return NextResponse.json({ created: rows.length, billingCreated, importsRemoved: oldImports?.length ?? 0, push });
+  return NextResponse.json({
+    created: rows.length,
+    billingCreated,
+    monthlyReportsCreated,
+    importsRemoved: oldImports?.length ?? 0,
+    push,
+  });
 }

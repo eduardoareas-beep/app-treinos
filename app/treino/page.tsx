@@ -2,11 +2,12 @@ import Link from "next/link";
 import { requireAluno } from "@/lib/auth";
 import ClaimForm from "@/components/ClaimForm";
 import { PrecacheDays } from "@/components/OfflineManager";
-import { ChevronRight, Flame, TrendUp } from "@/components/Icons";
+import { Chat, ChevronRight, Flame, TrendUp } from "@/components/Icons";
 import { addDays, formatShort, todayISO, toISODate, WEEKDAYS_LONG, WEEKDAYS_SHORT, weekdayOf } from "@/lib/dates";
 import { currentWorkout, getToday, plannedDays, weekNumber, type LogLite } from "@/lib/schedule";
 import { DEFAULT_WEEKLY_TARGET } from "@/lib/adherence";
 import { weeklyStreak } from "@/lib/charts";
+import { weekStartOf } from "@/lib/checkin";
 import type { ScheduleEntry, Student, Workout, WorkoutDay } from "@/lib/types";
 
 export default async function TreinoPage() {
@@ -48,6 +49,28 @@ export default async function TreinoPage() {
 
   // Fichas agendadas para o futuro só aparecem a partir da data de início.
   const workout = currentWorkout((workouts ?? []) as Workout[], today);
+
+  // Check-in semanal pendente: tem atribuição ativa e ainda não respondeu esta semana.
+  const weekStart = weekStartOf(today);
+  const [{ data: checkinAssignment }, { data: checkinResponse }] = await Promise.all([
+    supabase.from("checkin_assignments").select("id").eq("student_id", student.id).eq("active", true).limit(1).maybeSingle(),
+    supabase
+      .from("checkin_responses")
+      .select("status")
+      .eq("student_id", student.id)
+      .eq("week_start", weekStart)
+      .maybeSingle(),
+  ]);
+  const checkinPending = Boolean(checkinAssignment) && checkinResponse?.status !== "enviado" && checkinResponse?.status !== "respondido";
+
+  const { data: latestReport } = await supabase
+    .from("monthly_reports")
+    .select("month")
+    .eq("student_id", student.id)
+    .eq("status", "liberado")
+    .order("month", { ascending: false })
+    .limit(1)
+    .maybeSingle();
 
   const days: WorkoutDay[] = [];
   const itemCounts: Record<string, number> = {};
@@ -173,6 +196,19 @@ export default async function TreinoPage() {
         </div>
       )}
 
+      {checkinPending && (
+        <Link href="/treino/checkin" className="card flex items-center gap-3 p-4 hover:bg-ink-850">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-300/15 text-brand-300">
+            <Chat width={20} height={20} />
+          </span>
+          <div>
+            <p className="text-sm font-semibold">Hora do check-in 📋</p>
+            <p className="text-xs text-zinc-400">1 minuto para contar como foi sua semana</p>
+          </div>
+          <ChevronRight width={18} height={18} className="ml-auto text-zinc-500" />
+        </Link>
+      )}
+
       <div className="card flex items-center gap-3 p-4">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-300/15 text-brand-300">
           <Flame width={20} height={20} />
@@ -198,6 +234,11 @@ export default async function TreinoPage() {
           <Link href="/treino/pagamentos" className="btn-ghost px-3 py-2 text-xs">
             Pagamentos
           </Link>
+          {latestReport && (
+            <Link href={`/treino/meu-mes/${(latestReport.month as string).slice(0, 7)}`} className="btn-ghost px-3 py-2 text-xs">
+              Meu mês
+            </Link>
+          )}
         </div>
       </div>
 

@@ -386,3 +386,79 @@ export type BillingSettings = {
   reminder_texts: Partial<Record<"d_minus_3" | "d0" | "d_plus_1" | "d_plus_3" | "d_plus_7", { title?: string; body?: string }>>;
   pix_key_manual: string | null;
 };
+
+// ---------- Check-in semanal e devolutiva mensal ----------
+export type CheckinQuestionType = "numero" | "escala" | "sim_nao" | "texto" | "foto";
+
+export type CheckinQuestion = {
+  id: string;
+  type: CheckinQuestionType;
+  label: string;
+  required: boolean;
+};
+
+export type CheckinForm = {
+  id: string;
+  personal_id: string;
+  name: string;
+  questions: CheckinQuestion[];
+  created_at: string;
+};
+
+export type CheckinAssignment = {
+  id: string;
+  form_id: string;
+  personal_id: string;
+  student_id: string;
+  weekday: number; // 0 (domingo) a 6 (sábado)
+  remind_at: string; // HH:MM
+  active: boolean;
+  created_at: string;
+};
+
+export type CheckinAnswerValue = string | number | boolean | null;
+
+export type CheckinResponseStatus = "rascunho" | "enviado" | "respondido";
+
+export type CheckinResponse = {
+  id: string;
+  student_id: string;
+  personal_id: string;
+  form_id: string | null;
+  week_start: string; // ISO date, sempre domingo
+  answers: Record<string, CheckinAnswerValue>;
+  photos: string[];
+  status: CheckinResponseStatus;
+  coach_reply: string | null;
+  replied_at: string | null;
+  submitted_at: string | null;
+  created_at: string;
+};
+
+export type MonthlyReportMetrics = {
+  workouts_done: number;
+  workouts_planned: number;
+  adherence_pct: number;
+  best_streak_weeks: number;
+  loads_up: { exercise_name: string; before_kg: number; after_kg: number }[];
+  new_records: number;
+  weight_change_kg: number | null;
+  checkins_responded: number;
+  checkins_total: number;
+  first_photo: string | null;
+  last_photo: string | null;
+};
+
+export type MonthlyReportStatus = "rascunho" | "liberado";
+
+export type MonthlyReport = {
+  id: string;
+  student_id: string;
+  personal_id: string;
+  month: string; // ISO date, primeiro dia do mês
+  metrics: MonthlyReportMetrics;
+  coach_note: string | null;
+  status: MonthlyReportStatus;
+  released_at: string | null;
+  created_at: string;
+};

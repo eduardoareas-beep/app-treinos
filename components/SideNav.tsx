@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Logo, Users, List, Dumbbell, Calendar, Money, Chat, Settings } from "@/components/Icons";
+import { Logo, Users, List, Dumbbell, Calendar, Money, Chat, Settings, Check } from "@/components/Icons";
 import ThemeToggle from "@/components/ThemeToggle";
 import LogoutButton from "@/components/LogoutButton";
 import NotificationBell from "@/components/NotificationBell";
@@ -16,6 +16,10 @@ const ITEMS = [
   { href: "/painel/agenda", label: "Agenda", Icon: Calendar },
   { href: "/painel/financeiro", label: "Financeiro", Icon: Money },
 ];
+
+// Só no menu lateral do desktop: a barra inferior do celular já está cheia
+// com os 6 itens acima.
+const DESKTOP_ONLY_ITEMS = [{ href: "/painel/checkins", label: "Check-ins", Icon: Check }];
 
 function isActive(pathname: string, href: string) {
   if (href === "/painel") return pathname === "/painel";
@@ -79,7 +83,7 @@ export default function SideNav() {
         </div>
 
         <nav className="mt-6 flex flex-1 flex-col gap-1">
-          {ITEMS.map(({ href, label, Icon }) => {
+          {[...ITEMS, ...DESKTOP_ONLY_ITEMS].map(({ href, label, Icon }) => {
             const active = isActive(pathname, href);
             return (
               <Link
