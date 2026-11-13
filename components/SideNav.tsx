@@ -31,11 +31,21 @@ export default function SideNav() {
 
   return (
     <>
-      {/* Mobile: header fixo no topo */}
-      <header className="fixed inset-x-0 top-0 z-40 flex h-14 items-center justify-between border-b border-ink-700 bg-ink-950/95 px-4 backdrop-blur md:hidden">
+      {/* Mobile: header fixo no topo. min-h (em vez de h-14) + padding da área
+          segura: no iPhone, o conteúdo desce abaixo do notch/ilha dinâmica. */}
+      <header className="fixed inset-x-0 top-0 z-40 flex min-h-14 items-center justify-between border-b border-ink-700 bg-ink-950/95 px-4 pt-[env(safe-area-inset-top)] backdrop-blur md:hidden">
         <Logo />
         <div className="flex items-center gap-2">
           <NotificationBell settingsHref="/painel/configuracoes" />
+          <Link
+            href="/painel/configuracoes"
+            aria-label="Configurações"
+            className={`grid h-9 w-9 place-items-center rounded-xl border border-ink-700 hover:bg-ink-800 ${
+              pathname.startsWith("/painel/configuracoes") ? "bg-brand-300 text-on-brand" : "bg-ink-850 text-zinc-300"
+            }`}
+          >
+            <Settings width={18} height={18} />
+          </Link>
           <ThemeToggle className="grid h-9 w-9 place-items-center rounded-xl border border-ink-700 bg-ink-850 text-zinc-300 hover:bg-ink-800" />
           <LogoutButton
             withLabel={false}
@@ -44,8 +54,9 @@ export default function SideNav() {
         </div>
       </header>
 
-      {/* Mobile: bottom nav fixa */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-ink-700 bg-ink-950/95 px-2 py-2 backdrop-blur md:hidden">
+      {/* Mobile: bottom nav fixa. Padding extra embaixo: área da barra de
+          gestos/home indicator do iPhone, por cima da qual nada deve ficar. */}
+      <nav className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-ink-700 bg-ink-950/95 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur md:hidden">
         {ITEMS.map(({ href, label, Icon }) => {
           const active = isActive(pathname, href);
           return (

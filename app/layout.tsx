@@ -22,6 +22,9 @@ export const viewport: Viewport = {
     { media: "(prefers-color-scheme: dark)", color: "#0a0b0d" },
     { media: "(prefers-color-scheme: light)", color: "#ffffff" },
   ],
+  // Preenche a tela até a borda (notch/barra de gestos do iPhone) e expõe
+  // env(safe-area-inset-*), usado pelas barras fixas para não ficar sob o sistema.
+  viewportFit: "cover",
 };
 
 export default function RootLayout({

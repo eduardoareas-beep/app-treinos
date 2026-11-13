@@ -277,6 +277,8 @@ export default function AgendaClient({
               <label className="label">Duração (min)</label>
               <input
                 type="number"
+                inputMode="numeric"
+                onWheel={(e) => e.currentTarget.blur()}
                 min={1}
                 className="input"
                 value={durationMin}
