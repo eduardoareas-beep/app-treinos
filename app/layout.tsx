@@ -25,6 +25,8 @@ export const viewport: Viewport = {
   // Preenche a tela até a borda (notch/barra de gestos do iPhone) e expõe
   // env(safe-area-inset-*), usado pelas barras fixas para não ficar sob o sistema.
   viewportFit: "cover",
+  // Teclado encolhe o layout (Android) em vez de só sobrepor — mesmo comportamento do iOS.
+  interactiveWidget: "resizes-content",
 };
 
 export default function RootLayout({

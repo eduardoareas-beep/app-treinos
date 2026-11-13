@@ -622,7 +622,7 @@ export default function TreinoExec({
                         inputMode="numeric"
                         autoComplete="off"
                         aria-label={`Repetições da série ${idx + 1}`}
-                        className={`input text-center text-sm ${valueTone} ${row.done ? "border-brand-300/40" : ""}`}
+                        className={`input text-center ${valueTone} ${row.done ? "border-brand-300/40" : ""}`}
                         value={row.reps}
                         onChange={(e) => updateRow(item.id, idx, { reps: e.target.value, edited: true })}
                       />
@@ -632,7 +632,7 @@ export default function TreinoExec({
                         autoComplete="off"
                         aria-label={`Carga da série ${idx + 1}`}
                         placeholder="—"
-                        className={`input text-center text-sm ${valueTone} ${row.done ? "border-brand-300/40" : ""}`}
+                        className={`input text-center ${valueTone} ${row.done ? "border-brand-300/40" : ""}`}
                         value={row.load}
                         onChange={(e) => updateRow(item.id, idx, { load: e.target.value, edited: true })}
                       />
@@ -1024,7 +1024,7 @@ function SwapSheet({
         aria-modal="true"
         aria-labelledby="swap-title"
         onClick={(e) => e.stopPropagation()}
-        className="mx-auto max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-ink-700 bg-ink-900 p-5 pb-8 sm:rounded-2xl"
+        className="mx-auto max-h-[85vh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-2xl border border-ink-700 bg-ink-900 p-5 pb-8 sm:rounded-2xl"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">

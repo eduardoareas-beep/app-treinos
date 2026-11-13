@@ -84,9 +84,31 @@ html[data-tema="claro"] .bg-red-950 { background-color: #fef2f2; }
 html[data-tema="claro"] .border-red-900 { border-color: #fecaca; }
 html[data-tema="claro"] .card { box-shadow: 0 1px 2px rgb(16 24 40 / 0.06); }
 
+html {
+  /* Some the gray/blue flash no tap do iOS/Android; cada tappable já tem seu :active próprio. */
+  -webkit-tap-highlight-color: transparent;
+  /* Sem inflação de fonte ao girar pro landscape. */
+  -webkit-text-size-adjust: 100%;
+}
+
+html,
+body {
+  /* App com navegação fixa própria: pull-to-refresh/rubber-band do navegador só confunde. */
+  overscroll-behavior: none;
+}
+
 body {
   @apply bg-ink-950 text-zinc-100 antialiased;
   font-family: var(--font-geist-sans), system-ui, sans-serif;
+}
+
+button,
+a,
+[role="button"] {
+  /* Tira o delay de 300ms do primeiro tap e o callout/seleção de texto num botão. */
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 @layer components {
@@ -94,7 +116,8 @@ body {
     @apply rounded-2xl border border-ink-700 bg-ink-900;
   }
   .input {
-    @apply w-full rounded-xl border border-ink-700 bg-ink-850 px-3.5 py-2.5 text-sm
+    /* text-base (16px), não text-sm (14px): abaixo de 16px o Safari dá zoom no foco e não volta. */
+    @apply w-full rounded-xl border border-ink-700 bg-ink-850 px-3.5 py-2.5 text-base
            text-zinc-100 placeholder:text-zinc-500 outline-none
            focus:border-brand-400 focus:ring-1 focus:ring-brand-400/40;
   }

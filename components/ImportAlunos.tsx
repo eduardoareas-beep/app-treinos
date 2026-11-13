@@ -284,7 +284,7 @@ export default function ImportAlunos({
             <div className="space-y-3">
               <textarea
                 rows={7}
-                className="input font-mono text-xs"
+                className="input font-mono text-base"
                 placeholder={"Copie as células (com o cabeçalho) e cole aqui:\nnome\te-mail\ttelefone\nMaria Souza\tmaria@exemplo.com\t(11) 99999-0001"}
                 value={pasted}
                 onChange={(e) => setPasted(e.target.value)}
