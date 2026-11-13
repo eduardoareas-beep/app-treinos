@@ -192,8 +192,13 @@ $$;
 
 -- ---------- PROFILES ----------
 drop policy if exists profiles_select_own on public.profiles;
-create policy profiles_select_own on public.profiles
-  for select using (id = (select auth.uid()));
+create policy profiles_select on public.profiles
+  for select using (
+    id = (select auth.uid())
+    or public.is_my_personal(id)
+    or exists (select 1 from public.students s
+               where s.user_id = profiles.id and s.personal_id = (select auth.uid()))
+  );
 
 drop policy if exists profiles_upsert_own on public.profiles;
 create policy profiles_upsert_own on public.profiles
@@ -205,89 +210,122 @@ create policy profiles_update_own on public.profiles
 
 -- ---------- STUDENTS ----------
 drop policy if exists students_personal_all on public.students;
-create policy students_personal_all on public.students
-  for all using (personal_id = (select auth.uid()))
-  with check (personal_id = (select auth.uid()));
-
 drop policy if exists students_aluno_select on public.students;
-create policy students_aluno_select on public.students
-  for select using (user_id = (select auth.uid()));
+create policy students_select on public.students
+  for select using (personal_id = (select auth.uid()) or user_id = (select auth.uid()));
+create policy students_insert on public.students
+  for insert with check (personal_id = (select auth.uid()));
+create policy students_update on public.students
+  for update using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()));
+create policy students_delete on public.students
+  for delete using (personal_id = (select auth.uid()));
 
 -- ---------- EXERCISES ----------
 drop policy if exists exercises_personal_all on public.exercises;
-create policy exercises_personal_all on public.exercises
-  for all using (personal_id = (select auth.uid()))
-  with check (personal_id = (select auth.uid()));
-
 drop policy if exists exercises_aluno_select on public.exercises;
-create policy exercises_aluno_select on public.exercises
-  for select using (public.is_my_personal(personal_id));
+create policy exercises_select on public.exercises
+  for select using (personal_id = (select auth.uid()) or public.is_my_personal(personal_id));
+create policy exercises_insert on public.exercises
+  for insert with check (personal_id = (select auth.uid()));
+create policy exercises_update on public.exercises
+  for update using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()));
+create policy exercises_delete on public.exercises
+  for delete using (personal_id = (select auth.uid()));
 
 -- ---------- WORKOUTS ----------
 drop policy if exists workouts_personal_all on public.workouts;
-create policy workouts_personal_all on public.workouts
-  for all using (personal_id = (select auth.uid()))
-  with check (personal_id = (select auth.uid()));
-
 drop policy if exists workouts_aluno_select on public.workouts;
-create policy workouts_aluno_select on public.workouts
-  for select using (student_id in (select public.my_student_ids()));
+create policy workouts_select on public.workouts
+  for select using (
+    personal_id = (select auth.uid())
+    or student_id in (select public.my_student_ids())
+  );
+create policy workouts_insert on public.workouts
+  for insert with check (personal_id = (select auth.uid()));
+create policy workouts_update on public.workouts
+  for update using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()));
+create policy workouts_delete on public.workouts
+  for delete using (personal_id = (select auth.uid()));
 
 -- ---------- WORKOUT_DAYS ----------
 drop policy if exists days_personal_all on public.workout_days;
-create policy days_personal_all on public.workout_days
-  for all using (
-    exists (select 1 from public.workouts w
-            where w.id = workout_id and w.personal_id = (select auth.uid()))
-  )
-  with check (
-    exists (select 1 from public.workouts w
-            where w.id = workout_id and w.personal_id = (select auth.uid()))
-  );
-
 drop policy if exists days_aluno_select on public.workout_days;
-create policy days_aluno_select on public.workout_days
+create policy days_select on public.workout_days
   for select using (
     exists (select 1 from public.workouts w
             where w.id = workout_id
-              and w.student_id in (select public.my_student_ids()))
+              and (w.personal_id = (select auth.uid())
+                   or w.student_id in (select public.my_student_ids())))
+  );
+create policy days_insert on public.workout_days
+  for insert with check (
+    exists (select 1 from public.workouts w
+            where w.id = workout_id and w.personal_id = (select auth.uid()))
+  );
+create policy days_update on public.workout_days
+  for update using (
+    exists (select 1 from public.workouts w
+            where w.id = workout_id and w.personal_id = (select auth.uid()))
+  ) with check (
+    exists (select 1 from public.workouts w
+            where w.id = workout_id and w.personal_id = (select auth.uid()))
+  );
+create policy days_delete on public.workout_days
+  for delete using (
+    exists (select 1 from public.workouts w
+            where w.id = workout_id and w.personal_id = (select auth.uid()))
   );
 
 -- ---------- WORKOUT_ITEMS ----------
 drop policy if exists items_personal_all on public.workout_items;
-create policy items_personal_all on public.workout_items
-  for all using (
-    exists (select 1 from public.workout_days d
-            join public.workouts w on w.id = d.workout_id
-            where d.id = day_id and w.personal_id = (select auth.uid()))
-  )
-  with check (
-    exists (select 1 from public.workout_days d
-            join public.workouts w on w.id = d.workout_id
-            where d.id = day_id and w.personal_id = (select auth.uid()))
-  );
-
 drop policy if exists items_aluno_select on public.workout_items;
-create policy items_aluno_select on public.workout_items
+create policy items_select on public.workout_items
   for select using (
     exists (select 1 from public.workout_days d
             join public.workouts w on w.id = d.workout_id
             where d.id = day_id
-              and w.student_id in (select public.my_student_ids()))
+              and (w.personal_id = (select auth.uid())
+                   or w.student_id in (select public.my_student_ids())))
+  );
+create policy items_insert on public.workout_items
+  for insert with check (
+    exists (select 1 from public.workout_days d
+            join public.workouts w on w.id = d.workout_id
+            where d.id = day_id and w.personal_id = (select auth.uid()))
+  );
+create policy items_update on public.workout_items
+  for update using (
+    exists (select 1 from public.workout_days d
+            join public.workouts w on w.id = d.workout_id
+            where d.id = day_id and w.personal_id = (select auth.uid()))
+  ) with check (
+    exists (select 1 from public.workout_days d
+            join public.workouts w on w.id = d.workout_id
+            where d.id = day_id and w.personal_id = (select auth.uid()))
+  );
+create policy items_delete on public.workout_items
+  for delete using (
+    exists (select 1 from public.workout_days d
+            join public.workouts w on w.id = d.workout_id
+            where d.id = day_id and w.personal_id = (select auth.uid()))
   );
 
 -- ---------- SESSION_LOGS ----------
 drop policy if exists logs_aluno_all on public.session_logs;
-create policy logs_aluno_all on public.session_logs
-  for all using (student_id in (select public.my_student_ids()))
-  with check (student_id in (select public.my_student_ids()));
-
 drop policy if exists logs_personal_select on public.session_logs;
-create policy logs_personal_select on public.session_logs
+create policy logs_select on public.session_logs
   for select using (
-    exists (select 1 from public.students s
-            where s.id = student_id and s.personal_id = (select auth.uid()))
+    student_id in (select public.my_student_ids())
+    or exists (select 1 from public.students s
+               where s.id = student_id and s.personal_id = (select auth.uid()))
   );
+create policy logs_insert on public.session_logs
+  for insert with check (student_id in (select public.my_student_ids()));
+create policy logs_update on public.session_logs
+  for update using (student_id in (select public.my_student_ids()))
+  with check (student_id in (select public.my_student_ids()));
+create policy logs_delete on public.session_logs
+  for delete using (student_id in (select public.my_student_ids()));
 
 -- =====================================================================
 --  FASE 2 — avaliação física, anamnese, agenda, financeiro
@@ -388,10 +426,7 @@ alter table public.anamneses    enable row level security;
 alter table public.appointments enable row level security;
 alter table public.payments     enable row level security;
 
-drop policy if exists assessments_personal_all on public.assessments;
-create policy assessments_personal_all on public.assessments
-  for all using (personal_id = (select auth.uid()))
-  with check (personal_id = (select auth.uid()));
+-- política de assessments criada mais abaixo (assessments_select), já une personal + aluno.
 
 drop policy if exists anamneses_personal_all on public.anamneses;
 create policy anamneses_personal_all on public.anamneses
@@ -403,10 +438,7 @@ create policy appointments_personal_all on public.appointments
   for all using (personal_id = (select auth.uid()))
   with check (personal_id = (select auth.uid()));
 
-drop policy if exists payments_personal_all on public.payments;
-create policy payments_personal_all on public.payments
-  for all using (personal_id = (select auth.uid()))
-  with check (personal_id = (select auth.uid()));
+-- política de payments criada mais abaixo (payments_select), já une personal + aluno.
 
 -- =====================================================================
 --  STORAGE  (fotos de progresso)
@@ -434,13 +466,7 @@ create policy progress_photos_personal_all on storage.objects
 -- =====================================================================
 
 -- ---------- PROFILES: personal e aluno enxergam o nome um do outro ----------
-drop policy if exists profiles_select_related on public.profiles;
-create policy profiles_select_related on public.profiles
-  for select using (
-    public.is_my_personal(id)
-    or exists (select 1 from public.students s
-               where s.user_id = profiles.id and s.personal_id = (select auth.uid()))
-  );
+-- (política unificada com profiles_select acima; nada a fazer aqui)
 
 -- ---------- CALENDÁRIO ----------
 alter table public.workouts add column if not exists start_date date;
@@ -460,22 +486,31 @@ create table if not exists public.workout_schedule (
 alter table public.workout_schedule enable row level security;
 
 drop policy if exists schedule_personal_all on public.workout_schedule;
-create policy schedule_personal_all on public.workout_schedule
-  for all using (
-    exists (select 1 from public.workouts w
-            where w.id = workout_id and w.personal_id = (select auth.uid()))
-  )
-  with check (
-    exists (select 1 from public.workouts w
-            where w.id = workout_id and w.personal_id = (select auth.uid()))
-  );
-
 drop policy if exists schedule_aluno_select on public.workout_schedule;
-create policy schedule_aluno_select on public.workout_schedule
+create policy schedule_select on public.workout_schedule
   for select using (
     exists (select 1 from public.workouts w
             where w.id = workout_id
-              and w.student_id in (select public.my_student_ids()))
+              and (w.personal_id = (select auth.uid())
+                   or w.student_id in (select public.my_student_ids())))
+  );
+create policy schedule_insert on public.workout_schedule
+  for insert with check (
+    exists (select 1 from public.workouts w
+            where w.id = workout_id and w.personal_id = (select auth.uid()))
+  );
+create policy schedule_update on public.workout_schedule
+  for update using (
+    exists (select 1 from public.workouts w
+            where w.id = workout_id and w.personal_id = (select auth.uid()))
+  ) with check (
+    exists (select 1 from public.workouts w
+            where w.id = workout_id and w.personal_id = (select auth.uid()))
+  );
+create policy schedule_delete on public.workout_schedule
+  for delete using (
+    exists (select 1 from public.workouts w
+            where w.id = workout_id and w.personal_id = (select auth.uid()))
   );
 
 alter table public.session_logs add column if not exists scheduled_date date;
@@ -508,16 +543,20 @@ create index if not exists session_sets_session_idx on public.session_sets (sess
 alter table public.session_sets enable row level security;
 
 drop policy if exists sets_aluno_all on public.session_sets;
-create policy sets_aluno_all on public.session_sets
-  for all using (student_id in (select public.my_student_ids()))
-  with check (student_id in (select public.my_student_ids()));
-
 drop policy if exists sets_personal_select on public.session_sets;
-create policy sets_personal_select on public.session_sets
+create policy sets_select on public.session_sets
   for select using (
-    exists (select 1 from public.students s
-            where s.id = student_id and s.personal_id = (select auth.uid()))
+    student_id in (select public.my_student_ids())
+    or exists (select 1 from public.students s
+               where s.id = student_id and s.personal_id = (select auth.uid()))
   );
+create policy sets_insert on public.session_sets
+  for insert with check (student_id in (select public.my_student_ids()));
+create policy sets_update on public.session_sets
+  for update using (student_id in (select public.my_student_ids()))
+  with check (student_id in (select public.my_student_ids()));
+create policy sets_delete on public.session_sets
+  for delete using (student_id in (select public.my_student_ids()));
 
 -- Conclui o treino de forma atômica (log + séries). Roda com as permissões
 -- de quem chama, então a RLS de session_logs/session_sets continua valendo.
@@ -1087,10 +1126,20 @@ update public.assessments set protocol = 'pollock7'
    and fold_triceps is not null and fold_subscapular is not null and fold_abdominal is not null
    and fold_suprailiac is not null and fold_thigh is not null;
 
--- O aluno lê (só leitura) as avaliações do próprio cadastro
+-- O aluno lê (só leitura) as avaliações do próprio cadastro.
+drop policy if exists assessments_personal_all on public.assessments;
 drop policy if exists assessments_aluno_select on public.assessments;
-create policy assessments_aluno_select on public.assessments
-  for select using (student_id in (select public.my_student_ids()));
+create policy assessments_select on public.assessments
+  for select using (
+    personal_id = (select auth.uid())
+    or student_id in (select public.my_student_ids())
+  );
+create policy assessments_insert on public.assessments
+  for insert with check (personal_id = (select auth.uid()));
+create policy assessments_update on public.assessments
+  for update using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()));
+create policy assessments_delete on public.assessments
+  for delete using (personal_id = (select auth.uid()));
 
 -- ---------- Tipos de bloco na ficha ----------
 alter table public.workout_items add column if not exists kind text not null default 'strength';
@@ -1380,7 +1429,7 @@ $$;
 --  RISCO DE CHURN: esforço percebido e último acesso (docs/specs-churn-rpe.md)
 -- ==============================================================-- =====================================================================
 -- Nota de esforço (Borg CR10) que o aluno dá no fim do treino. O aluno já
--- pode atualizar os próprios registros pela policy logs_aluno_all.
+-- pode atualizar os próprios registros pela policy logs_update.
 alter table public.session_logs add column if not exists rpe smallint;
 do $$ begin
   alter table public.session_logs add constraint session_logs_rpe_check
@@ -1487,21 +1536,38 @@ alter table public.subscriptions    enable row level security;
 alter table public.billing_settings enable row level security;
 
 drop policy if exists subscriptions_personal_all on public.subscriptions;
-create policy subscriptions_personal_all on public.subscriptions
-  for all using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()));
 drop policy if exists subscriptions_aluno_select on public.subscriptions;
-create policy subscriptions_aluno_select on public.subscriptions
-  for select using (student_id in (select public.my_student_ids()));
+create policy subscriptions_select on public.subscriptions
+  for select using (
+    personal_id = (select auth.uid())
+    or student_id in (select public.my_student_ids())
+  );
+create policy subscriptions_insert on public.subscriptions
+  for insert with check (personal_id = (select auth.uid()));
+create policy subscriptions_update on public.subscriptions
+  for update using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()));
+create policy subscriptions_delete on public.subscriptions
+  for delete using (personal_id = (select auth.uid()));
 
 -- Política de atraso: só o personal dono. O aluno usa my_billing_info().
 drop policy if exists billing_settings_personal_all on public.billing_settings;
 create policy billing_settings_personal_all on public.billing_settings
   for all using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()));
 
--- O aluno enxerga só as próprias cobranças (e recibos).
+-- O aluno enxerga só as próprias cobranças (e recibos); personal já tinha policy própria acima.
+drop policy if exists payments_personal_all on public.payments;
 drop policy if exists payments_aluno_select on public.payments;
-create policy payments_aluno_select on public.payments
-  for select using (student_id in (select public.my_student_ids()));
+create policy payments_select on public.payments
+  for select using (
+    personal_id = (select auth.uid())
+    or student_id in (select public.my_student_ids())
+  );
+create policy payments_insert on public.payments
+  for insert with check (personal_id = (select auth.uid()));
+create policy payments_update on public.payments
+  for update using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()));
+create policy payments_delete on public.payments
+  for delete using (personal_id = (select auth.uid()));
 
 -- ok / atrasado / bloqueado. Espelha billingStatus() em lib/billing.ts.
 create or replace function public.my_billing_status()
@@ -2148,32 +2214,60 @@ create policy checkin_forms_personal_all on public.checkin_forms
   with check (personal_id = (select auth.uid()));
 
 drop policy if exists checkin_assignments_personal_all on public.checkin_assignments;
-create policy checkin_assignments_personal_all on public.checkin_assignments
-  for all using (personal_id = (select auth.uid()))
-  with check (personal_id = (select auth.uid()));
-
 drop policy if exists checkin_assignments_aluno_select on public.checkin_assignments;
-create policy checkin_assignments_aluno_select on public.checkin_assignments
-  for select using (student_id in (select public.my_student_ids()));
+create policy checkin_assignments_select on public.checkin_assignments
+  for select using (
+    personal_id = (select auth.uid())
+    or student_id in (select public.my_student_ids())
+  );
+create policy checkin_assignments_insert on public.checkin_assignments
+  for insert with check (personal_id = (select auth.uid()));
+create policy checkin_assignments_update on public.checkin_assignments
+  for update using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()));
+create policy checkin_assignments_delete on public.checkin_assignments
+  for delete using (personal_id = (select auth.uid()));
 
+-- Único caso em que os dois lados têm escrita de verdade (aluno responde/edita, personal comenta/libera).
 drop policy if exists checkin_responses_personal_all on public.checkin_responses;
-create policy checkin_responses_personal_all on public.checkin_responses
-  for all using (personal_id = (select auth.uid()))
-  with check (personal_id = (select auth.uid()));
-
 drop policy if exists checkin_responses_aluno_all on public.checkin_responses;
-create policy checkin_responses_aluno_all on public.checkin_responses
-  for all using (student_id in (select public.my_student_ids()))
-  with check (student_id in (select public.my_student_ids()));
+create policy checkin_responses_select on public.checkin_responses
+  for select using (
+    personal_id = (select auth.uid())
+    or student_id in (select public.my_student_ids())
+  );
+create policy checkin_responses_insert on public.checkin_responses
+  for insert with check (
+    personal_id = (select auth.uid())
+    or student_id in (select public.my_student_ids())
+  );
+create policy checkin_responses_update on public.checkin_responses
+  for update using (
+    personal_id = (select auth.uid())
+    or student_id in (select public.my_student_ids())
+  ) with check (
+    personal_id = (select auth.uid())
+    or student_id in (select public.my_student_ids())
+  );
+create policy checkin_responses_delete on public.checkin_responses
+  for delete using (
+    personal_id = (select auth.uid())
+    or student_id in (select public.my_student_ids())
+  );
+create index if not exists checkin_responses_form_idx on public.checkin_responses (form_id);
 
 drop policy if exists monthly_reports_personal_all on public.monthly_reports;
-create policy monthly_reports_personal_all on public.monthly_reports
-  for all using (personal_id = (select auth.uid()))
-  with check (personal_id = (select auth.uid()));
-
 drop policy if exists monthly_reports_aluno_select on public.monthly_reports;
-create policy monthly_reports_aluno_select on public.monthly_reports
-  for select using (status = 'liberado' and student_id in (select public.my_student_ids()));
+create policy monthly_reports_select on public.monthly_reports
+  for select using (
+    personal_id = (select auth.uid())
+    or (status = 'liberado' and student_id in (select public.my_student_ids()))
+  );
+create policy monthly_reports_insert on public.monthly_reports
+  for insert with check (personal_id = (select auth.uid()));
+create policy monthly_reports_update on public.monthly_reports
+  for update using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()));
+create policy monthly_reports_delete on public.monthly_reports
+  for delete using (personal_id = (select auth.uid()));
 
 -- Fotos do check-in: bucket privado, caminho {student_id}/{arquivo}
 insert into storage.buckets (id, name, public)
