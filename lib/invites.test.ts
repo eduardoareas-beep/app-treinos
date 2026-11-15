@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { inviteListText, inviteMessage, inviteState, inviteUrl, isTokenShape, whatsappUrl } from "@/lib/invites";
+import { inviteListText, inviteMessage, inviteState, inviteUrl, isTokenShape, reengageMessage, whatsappUrl } from "@/lib/invites";
 
 test("token: 16+ caracteres base64url", () => {
   assert.ok(isTokenShape("Ab3_-Zq9Xk2LmN0pQr4StUvW"));
@@ -29,6 +29,14 @@ test("mensagem usa o primeiro nome e o nome do personal", () => {
   assert.match(m, /Carla convidou/);
   assert.match(m, /https:\/\/app.com\/convite\/abc$/);
   assert.match(inviteMessage(null, "Ana", "u"), /Seu personal convidou/);
+});
+
+test("mensagem de reengajamento usa o primeiro nome e o nome do personal, sem falar de convite", () => {
+  const m = reengageMessage("Carla", "João da Silva");
+  assert.match(m, /Oi, João!/);
+  assert.match(m, /Carla/);
+  assert.doesNotMatch(m, /convidou/);
+  assert.match(reengageMessage(null, "Ana"), /seu personal/);
 });
 
 test("estado do convite: ativo, usado, revogado e vencido", () => {

@@ -19,6 +19,13 @@ export function inviteMessage(personalName: string | null, studentName: string, 
   return `Oi${first ? `, ${first}` : ""}! ${who} convidou você para o Treino. Acesse seus treinos por aqui: ${url}`;
 }
 
+// Reengajamento (aluno sumido/em risco): não é sobre vincular a conta, é só puxar assunto.
+export function reengageMessage(personalName: string | null, studentName: string): string {
+  const first = studentName.trim().split(/\s+/)[0] || "";
+  const who = personalName?.trim() || "seu personal";
+  return `Oi${first ? `, ${first}` : ""}! Aqui é ${who}. Tudo bem? Faz um tempo que não vejo você treinar, aconteceu alguma coisa?`;
+}
+
 /** Link de WhatsApp. Sem telefone válido, abre o WhatsApp para escolher o contato. */
 export function whatsappUrl(phone: string | null | undefined, text: string): string {
   const n = whatsappNumber(phone);

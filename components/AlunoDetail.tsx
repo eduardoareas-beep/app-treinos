@@ -22,8 +22,19 @@ import TreinosTab from "@/components/aluno/TreinosTab";
 import AvaliacoesTab from "@/components/aluno/AvaliacoesTab";
 import AnamneseTab from "@/components/aluno/AnamneseTab";
 import InviteCard, { type InviteInfo } from "@/components/InviteCard";
+import { reengageMessage, whatsappUrl } from "@/lib/invites";
+import { CHURN_INFO, type ChurnRisk } from "@/lib/churn";
 
 type Tab = "treinos" | "frequencia" | "evolucao" | "avaliacoes" | "anamnese";
+
+// Ação sugerida por categoria de motivo de risco — não é 1 ação por motivo (ficaria repetitivo
+// quando há vários motivos da mesma categoria), é 1 ação por categoria presente nos motivos.
+function riskCategories(reasons: string[]) {
+  return {
+    inactivity: reasons.some((r) => /sem treinar|nunca treinou|não abre o app|frequência caiu/.test(r)),
+    billing: reasons.some((r) => /mensalidade/.test(r)),
+  };
+}
 
 export default function AlunoDetail({
   personalId,
@@ -36,11 +47,13 @@ export default function AlunoDetail({
   initialAssessments,
   initialAnamnese,
   adherence,
+  risk,
   heatmap,
   logs,
   days,
 }: {
   adherence: Adherence;
+  risk: ChurnRisk | null;
   heatmap: { date: string; state: DayState; future: boolean }[];
   logs: SessionLog[];
   days: WorkoutDay[];
@@ -56,6 +69,16 @@ export default function AlunoDetail({
 }) {
   const [tab, setTab] = useState<Tab>("treinos");
   const [copied, setCopied] = useState(false);
+
+  // Contato: chat interno quando a conta está vinculada; WhatsApp como alternativa quando não —
+  // hoje o aluno mais sumido (sem conta vinculada) era o único sem nenhuma ação de contato.
+  const contact = student.user_id
+    ? { kind: "mensagem" as const, href: `/painel/mensagens?aluno=${student.id}` }
+    : student.phone
+      ? { kind: "whatsapp" as const, href: whatsappUrl(student.phone, reengageMessage(personalName, student.full_name)) }
+      : null;
+
+  const categories = risk ? riskCategories(risk.reasons) : null;
 
   async function copyCode() {
     try {
@@ -90,14 +113,16 @@ export default function AlunoDetail({
               {student.goal || "Sem objetivo definido"}
             </p>
           </div>
-          {student.user_id && (
-            <Link
-              href={`/painel/mensagens?aluno=${student.id}`}
+          {contact && (
+            <a
+              href={contact.href}
+              target={contact.kind === "whatsapp" ? "_blank" : undefined}
+              rel={contact.kind === "whatsapp" ? "noopener noreferrer" : undefined}
               className="btn-ghost ml-auto shrink-0"
             >
               <Chat width={16} height={16} />
-              <span className="hidden sm:inline">Mensagem</span>
-            </Link>
+              <span className="hidden sm:inline">{contact.kind === "whatsapp" ? "WhatsApp" : "Mensagem"}</span>
+            </a>
           )}
         </div>
 
@@ -108,6 +133,42 @@ export default function AlunoDetail({
           </div>
         )}
       </div>
+
+      {risk && risk.level !== "baixo" && (
+        <div
+          className={`card mt-4 p-4 ${
+            risk.level === "alto" ? "border-red-900/50 bg-red-950/10" : "border-amber-900/40 bg-amber-950/10"
+          }`}
+        >
+          <p className={`font-semibold ${risk.level === "alto" ? "text-red-300" : "text-amber-200"}`}>
+            {CHURN_INFO[risk.level].label} · {risk.score}
+          </p>
+          <ul className="mt-2 space-y-1 text-sm text-zinc-300">
+            {risk.reasons.map((reason) => (
+              <li key={reason}>· {reason}</li>
+            ))}
+          </ul>
+          {(categories?.inactivity || categories?.billing) && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {categories.inactivity && contact && (
+                <a
+                  href={contact.href}
+                  target={contact.kind === "whatsapp" ? "_blank" : undefined}
+                  rel={contact.kind === "whatsapp" ? "noopener noreferrer" : undefined}
+                  className="btn-ghost"
+                >
+                  {contact.kind === "whatsapp" ? "Chamar no WhatsApp" : "Mandar mensagem"}
+                </a>
+              )}
+              {categories.billing && (
+                <Link href="/painel/financeiro" className="btn-ghost">
+                  Ver financeiro
+                </Link>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       <InviteCard student={student} personalName={personalName} invite={invite} />
 
