@@ -9,6 +9,9 @@ import { saveDraftAsWorkout } from "@/lib/saveDraft";
 import { dispatchPush } from "@/lib/dispatchPush";
 import { IMPORT_ACCEPT, MAX_IMPORT_BYTES, MAX_IMPORT_FILES } from "@/lib/ai/limits";
 import type { ImportedWorkout } from "@/lib/ai/workoutSchema";
+import { workoutState } from "@/lib/schedule";
+import { confirmDialog } from "@/lib/confirmDialog";
+import type { Workout } from "@/lib/types";
 
 type Status = "uploading" | "reading" | "ready" | "error";
 
@@ -163,11 +166,32 @@ export default function ImportClient({
         studentId = s.id;
         setStudentList((prev) => [...prev, s]);
       }
+
+      // Aluno existente pode já ter uma ficha ativa — pergunta antes de empilhar
+      // outra sem avisar (mesmo cuidado do fluxo manual e do "Gerar com IA").
+      let deactivateCurrent = false;
+      if (d.target !== "new") {
+        const { data: existing } = await supabase
+          .from("workouts")
+          .select("id, name, active, start_date, weeks")
+          .eq("student_id", studentId);
+        const active = ((existing ?? []) as Workout[]).filter((w) => workoutState(w) === "ativa");
+        if (active.length > 0) {
+          deactivateCurrent = await confirmDialog({
+            title: `${active.length === 1 ? `"${active[0].name}" está ativa` : `${active.length} fichas já estão ativas`}`,
+            description: "Desativar antes de salvar esta ficha importada, ou manter as duas ativas?",
+            confirmLabel: "Desativar e salvar",
+            cancelLabel: "Manter as duas",
+          });
+        }
+      }
+
       await saveDraftAsWorkout(supabase, {
         personalId,
         studentId,
         draft: d.workout,
         addNewToLibrary: addNew,
+        deactivateCurrent,
       });
       patchDraft(entry.key, i, { saving: false, saved: true, target: studentId });
       const allSaved = entry.drafts.every((x, j) => x.saved || j === i);

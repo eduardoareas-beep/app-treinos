@@ -11,6 +11,11 @@ import { dispatchPush } from "@/lib/dispatchPush";
 import type { DraftWorkout } from "@/lib/ai/workoutSchema";
 import type { Student } from "@/lib/types";
 
+// Ao salvar com uma ficha já ativa, pergunta o que fazer com ela em vez de
+// simplesmente empilhar as duas sem avisar (mesmo padrão de TreinosTab.tsx —
+// esse fluxo de IA é um caminho separado que também cria fichas).
+type PendingSave = "ask" | null;
+
 type Level = "iniciante" | "intermediario" | "avancado";
 
 async function callGenerate(body: Record<string, unknown>): Promise<DraftWorkout> {
@@ -29,10 +34,12 @@ export default function WorkoutGenerator({
   personalId,
   student,
   hasAnamnese,
+  activeWorkoutNames,
 }: {
   personalId: string;
   student: Student;
   hasAnamnese: boolean;
+  activeWorkoutNames: string[];
 }) {
   const router = useRouter();
   const [description, setDescription] = useState(
@@ -47,6 +54,7 @@ export default function WorkoutGenerator({
   const [saving, setSaving] = useState(false);
   const [addNew, setAddNew] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [pendingSave, setPendingSave] = useState<PendingSave>(null);
 
   const base = { studentId: student.id, description, daysPerWeek, sessionMinutes, level };
 
@@ -76,8 +84,17 @@ export default function WorkoutGenerator({
     }
   }
 
-  async function save() {
+  function requestSave() {
+    if (activeWorkoutNames.length > 0) {
+      setPendingSave("ask");
+      return;
+    }
+    save(false);
+  }
+
+  async function save(deactivateCurrent: boolean) {
     if (!draft) return;
+    setPendingSave(null);
     setSaving(true);
     setError(null);
     try {
@@ -86,6 +103,7 @@ export default function WorkoutGenerator({
         studentId: student.id,
         draft,
         addNewToLibrary: addNew,
+        deactivateCurrent,
       });
       dispatchPush();
       router.push(`/painel/alunos/${student.id}/ficha/${workoutId}`);
@@ -212,10 +230,32 @@ export default function WorkoutGenerator({
               <input type="checkbox" checked={addNew} onChange={(e) => setAddNew(e.target.checked)} />
               Adicionar exercícios novos à minha biblioteca
             </label>
-            <button type="button" onClick={save} disabled={saving || loading} className="btn-primary">
+            <button type="button" onClick={requestSave} disabled={saving || loading} className="btn-primary">
               {saving ? "Criando…" : "Criar ficha"}
             </button>
           </div>
+
+          {pendingSave && (
+            <div className="card p-4">
+              <p className="font-medium text-zinc-100">
+                {activeWorkoutNames.length === 1
+                  ? `"${activeWorkoutNames[0]}" está ativa.`
+                  : `${activeWorkoutNames.length} fichas estão ativas.`}{" "}
+                O que fazer com ela antes de criar a nova?
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" onClick={() => save(true)} className="btn-primary">
+                  Desativar e criar
+                </button>
+                <button type="button" onClick={() => save(false)} className="btn-ghost">
+                  Manter as duas e criar
+                </button>
+                <button type="button" onClick={() => setPendingSave(null)} className="btn-ghost">
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          )}
         </>
       )}
     </div>

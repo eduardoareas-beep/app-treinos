@@ -45,6 +45,7 @@ export default function OnboardingChecklist({
         studentId: student.id,
         draft: SAMPLE_WORKOUT,
         addNewToLibrary: true,
+        deactivateCurrent: false, // aluno acabou de ser criado, nunca tem ficha ativa
       });
       router.push(`/painel/alunos/${student.id}`);
       router.refresh();
