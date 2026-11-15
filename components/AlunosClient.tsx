@@ -302,16 +302,19 @@ export default function AlunosClient({
                   className="truncate text-sm text-zinc-400"
                   title={showRisk ? r.reasons.join(" · ") : undefined}
                 >
-                  {showRisk && (
+                  {showRisk ? (
+                    // Motivo de maior peso, visível como texto — um title não aparece em touch,
+                    // e esse é o dado mais importante do card (por que esse aluno está em risco).
                     <span className={r.level === "alto" ? "text-red-300" : "text-amber-200"}>
-                      {`Risco ${r.score} · `}
+                      {`Risco ${r.score} · ${r.reasons[0]}`}
                     </span>
+                  ) : a ? (
+                    `${a.rate != null ? `${Math.round(a.rate * 100)}% · ` : ""}${
+                      a.daysSince == null ? "nunca treinou" : `último há ${a.daysSince}d`
+                    }`
+                  ) : (
+                    student.goal || student.email || "Sem objetivo definido"
                   )}
-                  {a
-                    ? `${a.rate != null ? `${Math.round(a.rate * 100)}% · ` : ""}${
-                        a.daysSince == null ? "nunca treinou" : `último há ${a.daysSince}d`
-                      }`
-                    : student.goal || student.email || "Sem objetivo definido"}
                 </p>
               </div>
               {a ? (
