@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import ThemeSync from "@/components/ThemeSync";
+import Toaster from "@/components/Toaster";
+import ConfirmDialogHost from "@/components/ConfirmDialogHost";
 import { THEME_SCRIPT } from "@/lib/theme";
 
 const geistSans = localFont({
@@ -40,6 +42,8 @@ export default function RootLayout({
       <body className={`${geistSans.variable} min-h-screen`}>
         <ThemeSync />
         {children}
+        <Toaster />
+        <ConfirmDialogHost />
       </body>
     </html>
   );

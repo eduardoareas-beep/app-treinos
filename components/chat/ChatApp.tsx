@@ -4,6 +4,9 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { createClient } from "@/lib/supabase/client";
 import { dispatchPush } from "@/lib/dispatchPush";
 import { ChevronLeft, Close, ImageIcon, Plus, Send, Trash, Users } from "@/components/Icons";
+import { confirmDialog } from "@/lib/confirmDialog";
+import { toast } from "@/lib/toast";
+import { friendlyError } from "@/lib/errorMessage";
 import type { Message, Role, ThreadSummary } from "@/lib/types";
 
 export type LinkedStudent = { id: string; full_name: string; user_id: string | null };
@@ -181,10 +184,11 @@ export default function ChatApp({
   }
 
   async function handleDelete(id: string) {
-    if (!confirm("Apagar esta mensagem?")) return;
+    const ok = await confirmDialog({ title: "Apagar esta mensagem?", confirmLabel: "Apagar", danger: true });
+    if (!ok) return;
     const { error: delError } = await supabase.rpc("delete_message", { p_message_id: id });
     if (delError) {
-      alert(delError.message);
+      toast.error(friendlyError(delError));
       return;
     }
     setMessages((prev) =>
@@ -199,7 +203,7 @@ export default function ChatApp({
       p_student_id: studentId,
     });
     if (rpcError || !data) {
-      alert(rpcError?.message ?? "Não foi possível abrir a conversa.");
+      toast.error(rpcError ? friendlyError(rpcError) : "Não foi possível abrir a conversa.");
       return;
     }
     await refreshThreads();
@@ -522,17 +526,23 @@ function GroupModal({
     });
     setSaving(false);
     if (error || !data) {
-      alert(error?.message ?? "Não foi possível salvar o grupo.");
+      toast.error(error ? friendlyError(error) : "Não foi possível salvar o grupo.");
       return;
     }
     onSaved(data as string);
   }
 
   async function remove() {
-    if (!threadId || !confirm("Excluir o grupo e todas as mensagens?")) return;
+    if (!threadId) return;
+    const ok = await confirmDialog({
+      title: "Excluir o grupo e todas as mensagens?",
+      confirmLabel: "Excluir",
+      danger: true,
+    });
+    if (!ok) return;
     const { error } = await supabase.rpc("delete_group", { p_thread_id: threadId });
     if (error) {
-      alert(error.message);
+      toast.error(friendlyError(error));
       return;
     }
     onDeleted();

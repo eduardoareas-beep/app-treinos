@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import CopyText from "@/components/CopyText";
+import { confirmDialog } from "@/lib/confirmDialog";
 
 type Info = {
   connected: boolean;
@@ -43,7 +44,12 @@ export default function AsaasConnectCard() {
   }
 
   async function disconnect() {
-    if (!confirm("Desconectar o Asaas? As assinaturas já criadas continuam no Asaas, mas o app deixa de criar e cancelar cobranças.")) return;
+    const ok = await confirmDialog({
+      title: "Desconectar o Asaas?",
+      description: "As assinaturas já criadas continuam no Asaas, mas o app deixa de criar e cancelar cobranças.",
+      confirmLabel: "Desconectar",
+    });
+    if (!ok) return;
     setBusy(true);
     await fetch("/api/payments/connect", { method: "DELETE" });
     setBusy(false);

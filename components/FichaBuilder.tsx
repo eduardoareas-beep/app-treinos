@@ -13,6 +13,10 @@ import ExerciseDemo from "@/components/ExerciseDemo";
 import ExercisePicker from "@/components/ExercisePicker";
 import { itemFromCatalog, itemFromExercise, type PickerOption } from "@/lib/exerciseCatalog";
 import { ChevronLeft, ChevronRight, More, Plus, Print, Trash } from "@/components/Icons";
+import { confirmDialog } from "@/lib/confirmDialog";
+import { toast } from "@/lib/toast";
+import { friendlyError } from "@/lib/errorMessage";
+import { omitId } from "@/lib/omit";
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
@@ -56,7 +60,8 @@ export default function FichaBuilder({
     setSavingTemplate(true);
     const { error } = await supabase.rpc("save_workout_template", { p_workout_id: workoutId, p_name: name });
     setSavingTemplate(false);
-    alert(error ? error.message : "Modelo salvo. Ele aparece em “Usar modelo” e em “Aplicar modelo” na lista de alunos.");
+    if (error) toast.error(friendlyError(error));
+    else toast.success("Modelo salvo. Ele aparece em “Usar modelo” e em “Aplicar modelo” na lista de alunos.");
   }
 
   async function handleWorkoutBlur(field: "name" | "goal", value: string) {
@@ -67,7 +72,7 @@ export default function FichaBuilder({
       .from("workouts")
       .update({ [field]: parsed })
       .eq("id", workoutId);
-    if (error) alert(error.message);
+    if (error) toast.error(friendlyError(error));
   }
 
   async function handleDayTitleBlur(dayId: string, value: string) {
@@ -78,15 +83,21 @@ export default function FichaBuilder({
       .from("workout_days")
       .update({ title: parsed })
       .eq("id", dayId);
-    if (error) alert(error.message);
+    if (error) toast.error(friendlyError(error));
   }
 
   async function handleDeleteDay(dayId: string) {
-    if (!confirm("Excluir este dia de treino? Essa ação não pode ser desfeita.")) return;
+    const ok = await confirmDialog({
+      title: "Excluir este dia de treino?",
+      description: "Essa ação não pode ser desfeita.",
+      confirmLabel: "Excluir",
+      danger: true,
+    });
+    if (!ok) return;
 
     const { error } = await supabase.from("workout_days").delete().eq("id", dayId);
     if (error) {
-      alert(error.message);
+      toast.error(friendlyError(error));
       return;
     }
 
@@ -107,7 +118,7 @@ export default function FichaBuilder({
     setAddingDay(false);
 
     if (error || !data) {
-      alert(error?.message ?? "Não foi possível adicionar o dia.");
+      toast.error(error ? friendlyError(error) : "Não foi possível adicionar o dia.");
       return;
     }
 
@@ -122,7 +133,7 @@ export default function FichaBuilder({
       .from("workout_items")
       .update({ [field]: parsed })
       .eq("id", itemId);
-    if (error) alert(error.message);
+    if (error) toast.error(friendlyError(error));
   }
 
   async function handleItemRestBlur(itemId: string, value: string) {
@@ -133,31 +144,39 @@ export default function FichaBuilder({
       .from("workout_items")
       .update({ rest_seconds: parsed })
       .eq("id", itemId);
-    if (error) alert(error.message);
+    if (error) toast.error(friendlyError(error));
   }
 
   async function handleItemProgressionChange(itemId: string, progression: Progression) {
     setItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, progression } : i)));
 
     const { error } = await supabase.from("workout_items").update({ progression }).eq("id", itemId);
-    if (error) alert(error.message);
+    if (error) toast.error(friendlyError(error));
   }
 
   async function handleItemConfigChange(itemId: string, config: BlockConfig) {
     setItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, config } : i)));
 
     const { error } = await supabase.from("workout_items").update({ config }).eq("id", itemId);
-    if (error) alert(error.message);
+    if (error) toast.error(friendlyError(error));
   }
 
   async function handleDeleteItem(itemId: string) {
+    const item = items.find((i) => i.id === itemId);
     const { error } = await supabase.from("workout_items").delete().eq("id", itemId);
     if (error) {
-      alert(error.message);
+      toast.error(friendlyError(error));
       return;
     }
 
     setItems((prev) => prev.filter((i) => i.id !== itemId));
+    if (item) {
+      toast.undo("Exercício removido da ficha.", async () => {
+        const rest = omitId(item);
+        const { data } = await supabase.from("workout_items").insert(rest).select().single();
+        if (data) setItems((prev) => [...prev, data as WorkoutItem]);
+      });
+    }
   }
 
   function handleItemAdded(item: WorkoutItem) {
@@ -181,7 +200,7 @@ export default function FichaBuilder({
       changed.map((c) => supabase.from("workout_items").update({ order_index: c.order_index }).eq("id", c.id)),
     );
     const failed = results.find((r) => r.error);
-    if (failed?.error) alert(failed.error.message);
+    if (failed?.error) toast.error(friendlyError(failed.error));
   }
 
   return (
@@ -363,7 +382,7 @@ function DayCard({
     setAddingItem(false);
 
     if (error || !data) {
-      alert(error?.message ?? "Não foi possível adicionar o exercício.");
+      toast.error(error ? friendlyError(error) : "Não foi possível adicionar o exercício.");
       return;
     }
 

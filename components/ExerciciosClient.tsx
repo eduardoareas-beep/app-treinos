@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { uploadExerciseVideo } from "@/lib/supabase/storage";
+import { confirmDialog } from "@/lib/confirmDialog";
+import { toast } from "@/lib/toast";
+import { friendlyError } from "@/lib/errorMessage";
+import { omitId } from "@/lib/omit";
 import type { Exercise } from "@/lib/types";
 import { MUSCLE_GROUPS } from "@/lib/types";
 import {
@@ -64,13 +68,14 @@ export default function ExerciciosClient({
     const reason = prompt(`O que está errado em “${c.name}”?`);
     if (reason == null) return;
     if (reason.trim().length < 3) {
-      alert("Descreva o problema em poucas palavras.");
+      toast.error("Descreva o problema em poucas palavras.");
       return;
     }
     const { error } = await supabase
       .from("exercise_reports")
       .insert({ catalog_id: c.id, reporter_id: personalId, reason: reason.trim().slice(0, 500) });
-    alert(error ? error.message : "Obrigado! Vamos revisar este exercício.");
+    if (error) toast.error(friendlyError(error));
+    else toast.success("Obrigado! Vamos revisar este exercício.");
   }
 
   return (
@@ -393,14 +398,20 @@ function MineTab({
     resetForm();
   }
 
-  async function handleDelete(id: string) {
-    if (!confirm("Excluir este exercício?")) return;
-    const { error: deleteError } = await supabase.from("exercises").delete().eq("id", id);
+  async function handleDelete(exercise: Exercise) {
+    const ok = await confirmDialog({ title: "Excluir este exercício?", confirmLabel: "Excluir", danger: true });
+    if (!ok) return;
+    const { error: deleteError } = await supabase.from("exercises").delete().eq("id", exercise.id);
     if (deleteError) {
-      alert(deleteError.message);
+      toast.error(friendlyError(deleteError));
       return;
     }
-    setExercises((prev) => prev.filter((e) => e.id !== id));
+    setExercises((prev) => prev.filter((e) => e.id !== exercise.id));
+    toast.undo("Exercício excluído.", async () => {
+      const rest = omitId(exercise);
+      const { data } = await supabase.from("exercises").insert(rest).select().single();
+      if (data) setExercises((prev) => [data as Exercise, ...prev]);
+    });
   }
 
   async function handleVideo(exercise: Exercise, file: File | undefined) {
@@ -564,7 +575,7 @@ function MineTab({
                 </div>
                 <button
                   type="button"
-                  onClick={() => handleDelete(exercise.id)}
+                  onClick={() => handleDelete(exercise)}
                   className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700 text-zinc-400 hover:bg-ink-800 hover:text-red-400"
                   aria-label="Excluir exercício"
                 >

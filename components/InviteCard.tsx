@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import InviteLinks from "@/components/InviteLinks";
 import { inviteState, inviteUrl, type InviteState } from "@/lib/invites";
+import { confirmDialog } from "@/lib/confirmDialog";
 import type { Student } from "@/lib/types";
 
 export type InviteInfo = { used_at: string | null; revoked_at: string | null; expires_at: string };
@@ -42,7 +43,13 @@ export default function InviteCard({
   }
 
   async function revoke() {
-    if (!confirm("Cancelar o link? Quem o receber não conseguirá mais usar.")) return;
+    const ok = await confirmDialog({
+      title: "Cancelar o link?",
+      description: "Quem o receber não conseguirá mais usar.",
+      confirmLabel: "Revogar",
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(true);
     const supabase = createClient();
     await supabase.rpc("revoke_student_invites", { p_student_id: student.id });
@@ -52,7 +59,13 @@ export default function InviteCard({
   }
 
   async function unlink() {
-    if (!confirm(`Desvincular ${student.full_name}? A pessoa perde o acesso a esta ficha e o aluno ganha um novo código de convite.`)) return;
+    const ok = await confirmDialog({
+      title: `Desvincular ${student.full_name}?`,
+      description: "A pessoa perde o acesso a esta ficha e o aluno ganha um novo código de convite.",
+      confirmLabel: "Desvincular",
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(true);
     const supabase = createClient();
     const { error: rpcErr } = await supabase.rpc("unlink_student", { p_student_id: student.id });

@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Check, Plus } from "@/components/Icons";
+import { confirmDialog } from "@/lib/confirmDialog";
 import { decodeCsvBytes, parseDelimited } from "@/lib/csv";
 import { parseXlsx } from "@/lib/xlsx";
 import {
@@ -197,7 +198,13 @@ export default function ImportAlunos({
   }
 
   async function undo(batch: string) {
-    if (!confirm("Remover os alunos desta importação que ainda não criaram conta?")) return;
+    const ok = await confirmDialog({
+      title: "Remover os alunos desta importação?",
+      description: "Só os que ainda não criaram conta são removidos.",
+      confirmLabel: "Remover",
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(true);
     const { data, error: rpcErr } = await supabase.rpc("undo_import_batch", { p_batch: batch });
     setBusy(false);

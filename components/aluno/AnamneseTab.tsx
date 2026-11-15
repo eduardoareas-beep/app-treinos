@@ -5,6 +5,8 @@ import { createClient } from "@/lib/supabase/client";
 import type { Anamnese } from "@/lib/types";
 import { PARQ_QUESTIONS } from "@/lib/types";
 import { Check } from "@/components/Icons";
+import { toast } from "@/lib/toast";
+import { friendlyError } from "@/lib/errorMessage";
 
 type FormState = {
   objective: string;
@@ -75,7 +77,7 @@ export default function AnamneseTab({
     setSaving(false);
 
     if (error) {
-      alert(error.message);
+      toast.error(friendlyError(error));
       return;
     }
 
