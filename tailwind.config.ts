@@ -42,6 +42,11 @@ const config: Config = {
       },
     },
   },
+  future: {
+    // Sem isso, o primeiro tap num elemento com hover: deixa o estado de hover
+    // "travado" até o usuário tocar em outro lugar (touch não tem hover real).
+    hoverOnlyWhenSupported: true,
+  },
   plugins: [],
 };
 export default config;

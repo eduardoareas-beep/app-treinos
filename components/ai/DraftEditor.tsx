@@ -124,7 +124,7 @@ export default function DraftEditor<T extends DraftWorkout>({
                     <label key={field} className="text-[11px] text-zinc-500">
                       {label}
                       <input
-                        className="input mt-0.5 py-1.5 text-xs"
+                        className="input mt-0.5 py-1.5 text-base"
                         value={(it[field] as string | null) ?? ""}
                         onChange={(e) => updateItem(di, ii, { [field]: e.target.value || null })}
                       />
@@ -133,7 +133,7 @@ export default function DraftEditor<T extends DraftWorkout>({
                   <label className="text-[11px] text-zinc-500">
                     Desc. (s)
                     <input
-                      className="input mt-0.5 py-1.5 text-xs"
+                      className="input mt-0.5 py-1.5 text-base"
                       inputMode="numeric"
                       value={it.rest_seconds}
                       onChange={(e) => updateItem(di, ii, { rest_seconds: Number(e.target.value) || 0 })}
@@ -143,7 +143,7 @@ export default function DraftEditor<T extends DraftWorkout>({
                 {it.notes != null && (
                   <input
                     aria-label="Observação"
-                    className="input mt-2 py-1.5 text-xs text-zinc-300"
+                    className="input mt-2 py-1.5 text-base text-zinc-300"
                     value={it.notes}
                     onChange={(e) => updateItem(di, ii, { notes: e.target.value || null })}
                   />

@@ -249,7 +249,7 @@ export default function ChatApp({
             </select>
           </div>
         )}
-        <ul className="flex-1 overflow-y-auto">
+        <ul className="flex-1 overflow-y-auto overscroll-contain">
           {threads.length === 0 && (
             <li className="p-4 text-sm text-zinc-400">
               {isPersonal
@@ -327,7 +327,7 @@ export default function ChatApp({
               )}
             </header>
 
-            <div className="flex-1 space-y-2 overflow-y-auto p-4">
+            <div className="flex-1 space-y-2 overflow-y-auto overscroll-contain p-4">
               {loading && <p className="text-center text-xs text-zinc-500">Carregando…</p>}
               {!loading && messages.length === 0 && (
                 <p className="text-center text-sm text-zinc-500">Nenhuma mensagem ainda.</p>
