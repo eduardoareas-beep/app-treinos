@@ -8,7 +8,7 @@ import type { Student, Workout } from "@/lib/types";
 import { TEMPLATES } from "@/lib/templates";
 import { dispatchPush } from "@/lib/dispatchPush";
 import { addDays } from "@/lib/dates";
-import { endDate, weekNumber, workoutState } from "@/lib/schedule";
+import { currentWorkout, endDate, weekNumber, workoutState } from "@/lib/schedule";
 import type { ScheduleEntry } from "@/lib/types";
 
 const STATE_LABEL = {
@@ -17,7 +17,11 @@ const STATE_LABEL = {
   ativa: "Ativa",
   encerrada: "Encerrada",
 } as const;
-import { Dumbbell, Plus, Trash, Copy, List } from "@/components/Icons";
+import { Dumbbell, Plus, Trash, Copy, List, EyeOff } from "@/components/Icons";
+
+// Ao criar/aplicar uma ficha com outra já ativa, pergunta o que fazer com a atual
+// em vez de simplesmente empilhar as duas sem avisar.
+type PendingCreate = { kind: "new" } | { kind: "template"; templateId: string } | { kind: "myTemplate"; templateId: string };
 
 export default function TreinosTab({
   studentId,
@@ -34,8 +38,13 @@ export default function TreinosTab({
   const [workouts, setWorkouts] = useState<Workout[]>(initialWorkouts);
   const [creating, setCreating] = useState(false);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+  const [deactivatingId, setDeactivatingId] = useState<string | null>(null);
   const [showTemplates, setShowTemplates] = useState(false);
   const [applyingTemplateId, setApplyingTemplateId] = useState<string | null>(null);
+  const [pendingCreate, setPendingCreate] = useState<PendingCreate | null>(null);
+
+  const activeWorkouts = workouts.filter((w) => workoutState(w) === "ativa");
+  const winner = activeWorkouts.length > 1 ? currentWorkout(workouts) : null;
   // Modelos salvos pelo personal (aparecem antes dos modelos prontos)
   const [myTemplates, setMyTemplates] = useState<{ id: string; name: string; goal: string | null; days: unknown[] }[] | null>(
     null,
@@ -50,14 +59,14 @@ export default function TreinosTab({
       .then(({ data }) => setMyTemplates(data ?? []));
   }, [showTemplates, myTemplates]);
 
-  async function handleUseMyTemplate(templateId: string) {
+  async function handleUseMyTemplate(templateId: string, deactivateCurrent: boolean) {
     setApplyingTemplateId(templateId);
     const supabase = createClient();
     const { error } = await supabase.rpc("apply_template", {
       p_template_id: templateId,
       p_student_ids: [studentId],
       p_start_date: null,
-      p_deactivate_current: false,
+      p_deactivate_current: deactivateCurrent,
     });
     if (error) {
       setApplyingTemplateId(null);
@@ -77,10 +86,23 @@ export default function TreinosTab({
     router.push(created ? `/painel/alunos/${studentId}/ficha/${created.id}` : `/painel/alunos/${studentId}`);
   }
 
-  async function handleNewWorkout() {
+  async function handleNewWorkout(deactivateCurrent: boolean) {
     setCreating(true);
     const supabase = createClient();
     const name = `Ficha ${workouts.length + 1}`;
+
+    if (deactivateCurrent) {
+      const { error: deactivateError } = await supabase
+        .from("workouts")
+        .update({ active: false })
+        .eq("student_id", studentId)
+        .eq("active", true);
+      if (deactivateError) {
+        setCreating(false);
+        alert(deactivateError.message);
+        return;
+      }
+    }
 
     const { data, error } = await supabase
       .from("workouts")
@@ -118,12 +140,57 @@ export default function TreinosTab({
     setWorkouts((prev) => prev.filter((w) => w.id !== workoutId));
   }
 
-  async function handleUseTemplate(templateId: string) {
+  // Só marca active=false — nada é apagado, a ficha vira histórico (estado "Inativa").
+  async function handleDeactivateWorkout(workoutId: string) {
+    setDeactivatingId(workoutId);
+    const supabase = createClient();
+    const { error } = await supabase.from("workouts").update({ active: false }).eq("id", workoutId);
+    setDeactivatingId(null);
+
+    if (error) {
+      alert(error.message);
+      return;
+    }
+
+    setWorkouts((prev) => prev.map((w) => (w.id === workoutId ? { ...w, active: false } : w)));
+  }
+
+  // Dispara a pergunta "desativar a atual?" só quando já existe uma ficha ativa;
+  // sem isso, cria direto (comportamento de sempre).
+  function startCreate(action: PendingCreate) {
+    if (activeWorkouts.length > 0) {
+      setPendingCreate(action);
+      return;
+    }
+    runCreate(action, false);
+  }
+
+  function runCreate(action: PendingCreate, deactivateCurrent: boolean) {
+    setPendingCreate(null);
+    if (action.kind === "new") return handleNewWorkout(deactivateCurrent);
+    if (action.kind === "template") return handleUseTemplate(action.templateId, deactivateCurrent);
+    return handleUseMyTemplate(action.templateId, deactivateCurrent);
+  }
+
+  async function handleUseTemplate(templateId: string, deactivateCurrent: boolean) {
     const template = TEMPLATES.find((t) => t.id === templateId);
     if (!template) return;
 
     setApplyingTemplateId(templateId);
     const supabase = createClient();
+
+    if (deactivateCurrent) {
+      const { error: deactivateError } = await supabase
+        .from("workouts")
+        .update({ active: false })
+        .eq("student_id", studentId)
+        .eq("active", true);
+      if (deactivateError) {
+        setApplyingTemplateId(null);
+        alert(deactivateError.message);
+        return;
+      }
+    }
 
     const { data: workout, error: workoutError } = await supabase
       .from("workouts")
@@ -326,7 +393,7 @@ export default function TreinosTab({
           </button>
           <button
             type="button"
-            onClick={handleNewWorkout}
+            onClick={() => startCreate({ kind: "new" })}
             disabled={creating}
             className="btn-primary"
           >
@@ -335,6 +402,36 @@ export default function TreinosTab({
           </button>
         </div>
       </div>
+
+      {activeWorkouts.length > 1 && (
+        <div className="mt-4 rounded-xl border border-amber-900/40 bg-amber-950/10 p-3 text-sm text-amber-200">
+          Este aluno tem {activeWorkouts.length} fichas ativas ao mesmo tempo (
+          {activeWorkouts.map((w) => w.name).join(", ")}).
+          {winner && <> Ele vê: <strong>{winner.name}</strong>.</>}
+        </div>
+      )}
+
+      {pendingCreate && (
+        <div className="card mt-4 p-4">
+          <p className="font-medium text-zinc-100">
+            {activeWorkouts.length === 1
+              ? `"${activeWorkouts[0].name}" está ativa.`
+              : `${activeWorkouts.length} fichas estão ativas.`}{" "}
+            O que fazer com ela antes de criar a nova?
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" onClick={() => runCreate(pendingCreate, true)} className="btn-primary">
+              Desativar e criar
+            </button>
+            <button type="button" onClick={() => runCreate(pendingCreate, false)} className="btn-ghost">
+              Manter as duas e criar
+            </button>
+            <button type="button" onClick={() => setPendingCreate(null)} className="btn-ghost">
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
 
       {showTemplates && (
         <div className="card mt-4 grid gap-3 p-4 sm:grid-cols-2">
@@ -349,7 +446,7 @@ export default function TreinosTab({
               </p>
               <button
                 type="button"
-                onClick={() => handleUseMyTemplate(template.id)}
+                onClick={() => startCreate({ kind: "myTemplate", templateId: template.id })}
                 disabled={applyingTemplateId !== null}
                 className="btn-primary mt-3 w-full"
               >
@@ -366,7 +463,7 @@ export default function TreinosTab({
               <p className="mt-1 text-sm text-zinc-400">{template.description}</p>
               <button
                 type="button"
-                onClick={() => handleUseTemplate(template.id)}
+                onClick={() => startCreate({ kind: "template", templateId: template.id })}
                 disabled={applyingTemplateId !== null}
                 className="btn-primary mt-3 w-full"
               >
@@ -414,6 +511,18 @@ export default function TreinosTab({
               >
                 <Copy width={16} height={16} />
               </button>
+              {workoutState(workout) !== "inativa" && (
+                <button
+                  type="button"
+                  onClick={() => handleDeactivateWorkout(workout.id)}
+                  disabled={deactivatingId === workout.id}
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700 text-zinc-400 hover:bg-ink-800 hover:text-amber-300"
+                  aria-label="Desativar ficha (vira histórico, sem apagar)"
+                  title="Desativar — vira histórico, sem apagar"
+                >
+                  <EyeOff width={16} height={16} />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => handleDeleteWorkout(workout.id)}
