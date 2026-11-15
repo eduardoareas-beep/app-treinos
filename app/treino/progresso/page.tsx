@@ -35,7 +35,9 @@ export default async function ProgressoPage() {
       .from("session_sets")
       .select("session_id, exercise_id, exercise_name, set_index, reps, load_kg, done, performed_at, students!inner(user_id)")
       .eq("students.user_id", user.id)
-      .order("performed_at", { ascending: true })
+      // desc: o limit precisa manter os registros mais recentes, não os mais antigos
+      // (buildSeries reordena cronologicamente por conta própria, então a ordem aqui não importa pro resultado).
+      .order("performed_at", { ascending: false })
       .limit(5000),
     supabase.from("workouts").select("*, students!inner(user_id)").eq("students.user_id", user.id),
     supabase
