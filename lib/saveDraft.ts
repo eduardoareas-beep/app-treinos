@@ -15,8 +15,26 @@ export async function saveDraftAsWorkout(
     studentId,
     draft,
     addNewToLibrary,
-  }: { personalId: string; studentId: string; draft: DraftWorkout; addNewToLibrary: boolean },
+    deactivateCurrent,
+  }: {
+    personalId: string;
+    studentId: string;
+    draft: DraftWorkout;
+    addNewToLibrary: boolean;
+    // Se o aluno já tem uma ficha ativa, desativá-la junto (evita acumular
+    // duas fichas "ativas" ao mesmo tempo — ver docs/specs-ux-retencao-ficha.md).
+    deactivateCurrent: boolean;
+  },
 ): Promise<string> {
+  if (deactivateCurrent) {
+    const { error: deactivateError } = await supabase
+      .from("workouts")
+      .update({ active: false })
+      .eq("student_id", studentId)
+      .eq("active", true);
+    if (deactivateError) throw deactivateError;
+  }
+
   const { data: libData, error: libError } = await supabase
     .from("exercises")
     .select("*")
