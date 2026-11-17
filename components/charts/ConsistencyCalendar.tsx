@@ -55,10 +55,18 @@ export default function ConsistencyCalendar({
   return (
     <div className="card space-y-4 p-4">
       <div>
-        <p className="text-lg font-bold">
-          🔥 {streak.current} semana{streak.current === 1 ? "" : "s"} seguida{streak.current === 1 ? "" : "s"} na meta
-        </p>
-        <p className="text-xs text-zinc-400">Melhor sequência: {streak.best}</p>
+        {streak.current > 0 ? (
+          <p className="text-lg font-bold">
+            🔥 {streak.current} semana{streak.current === 1 ? "" : "s"} seguida{streak.current === 1 ? "" : "s"} na meta
+          </p>
+        ) : anyTraining ? (
+          // Sequência zerada depois de já ter treinado: reforçar que dá pra
+          // recomeçar hoje em vez de só marcar a falha (ver critique de usabilidade).
+          <p className="text-lg font-bold">💪 Toda sequência começa de novo — bora hoje?</p>
+        ) : (
+          <p className="text-lg font-bold">🔥 0 semanas seguidas na meta</p>
+        )}
+        {streak.best > 0 && <p className="text-xs text-zinc-400">Melhor sequência: {streak.best}</p>}
         <div className="mt-3 flex items-center justify-between text-xs text-zinc-400">
           <span>
             {thisWeek.done} de {thisWeek.goal} treinos esta semana

@@ -153,6 +153,20 @@ export async function GET(request: NextRequest) {
   if (rows.length) {
     await admin.from("notifications").upsert(rows, { onConflict: "dedupe_key", ignoreDuplicates: true });
   }
+  // "Hoje tem treino" tem um dedupe_key por dia (de propósito, pra cada dia gerar
+  // um lembrete), mas isso empilha uma não-lida por dia até o aluno abrir o sino —
+  // o lembrete de ontem não faz mais sentido hoje. Marca como lidos os antigos
+  // sempre que o cron roda (idempotente: já lidos não mudam).
+  try {
+    await admin
+      .from("notifications")
+      .update({ read_at: new Date().toISOString() })
+      .eq("type", "workout_reminder")
+      .is("read_at", null)
+      .lt("created_at", `${today}T00:00:00Z`);
+  } catch (e) {
+    console.error("expirar lembretes antigos falhou", e instanceof Error ? e.message : "erro");
+  }
   // Arquivos de importação ficam no máximo 7 dias
   const { data: oldImports } = await admin
     .from("import_jobs")

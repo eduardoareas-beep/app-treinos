@@ -101,8 +101,13 @@ export default function NotificationBell({
       </button>
       {open && (
         <div
-          className={`card absolute z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden shadow-2xl ${
-            align === "right" ? "right-0" : "left-0"
+          // Abaixo de sm: centrado na viewport (cabe inteiro, não importa onde o
+          // sininho está no header); a partir de sm, ancorado no botão como antes
+          // (telas largas sobram espaço nos dois lados). Sem isso, o painel pode
+          // nascer parcialmente fora da tela e cortar o próprio título (ver
+          // critique de usabilidade).
+          className={`card absolute left-1/2 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] -translate-x-1/2 overflow-hidden shadow-2xl sm:left-auto sm:w-80 sm:translate-x-0 ${
+            align === "right" ? "sm:right-0" : "sm:left-0"
           }`}
         >
           <div className="flex items-center justify-between border-b border-ink-700 px-4 py-3">

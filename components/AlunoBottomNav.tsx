@@ -16,8 +16,29 @@ function isActive(pathname: string, href: string) {
   return pathname.startsWith(href);
 }
 
+// Rotas estáticas de /treino/<segmento>. Qualquer outra coisa em
+// /treino/<algo> é a execução de um dia de treino (/treino/[dayId]), que já
+// tem seu próprio rodapé fixo (botão "Concluir treino" + timer de descanso) —
+// manter a nav global visível ali faz as duas barras fixas se sobreporem e
+// cobre o botão de concluir (ver docs do critique de usabilidade).
+const STATIC_SEGMENTS = new Set([
+  "progresso",
+  "avaliacoes",
+  "pagamentos",
+  "configuracoes",
+  "mensagens",
+  "checkin",
+  "meu-mes",
+]);
+
+function isWorkoutExecutionRoute(pathname: string) {
+  const segments = pathname.split("/").filter(Boolean);
+  return segments.length === 2 && segments[0] === "treino" && !STATIC_SEGMENTS.has(segments[1]);
+}
+
 export default function AlunoBottomNav() {
   const pathname = usePathname();
+  if (isWorkoutExecutionRoute(pathname)) return null;
 
   return (
     // Padding extra embaixo: área da barra de gestos/home indicator do iPhone,
