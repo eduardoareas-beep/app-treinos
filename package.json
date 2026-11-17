@@ -10,6 +10,8 @@
     "ios:sync": "cap sync ios",
     "ios:open": "cap open ios",
     "test": "tsx --test lib/*.test.ts",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
     "catalog:build": "tsx scripts/catalog/build.ts",
     "catalog:import": "tsx scripts/catalog/import.ts"
   },
@@ -31,6 +33,7 @@
     "@capacitor/cli": "^8.5.3",
     "@capacitor/core": "^8.5.3",
     "@capacitor/ios": "^8.5.3",
+    "@playwright/test": "^1.65.1",
     "@types/node": "^20",
     "@types/react": "^18",
     "@types/react-dom": "^18",
