@@ -18,6 +18,9 @@ const STATE_LABEL = {
   encerrada: "Encerrada",
 } as const;
 import { Dumbbell, Plus, Trash, Copy, List, EyeOff } from "@/components/Icons";
+import { confirmDialog } from "@/lib/confirmDialog";
+import { toast } from "@/lib/toast";
+import { friendlyError } from "@/lib/errorMessage";
 
 // Ao criar/aplicar uma ficha com outra já ativa, pergunta o que fazer com a atual
 // em vez de simplesmente empilhar as duas sem avisar.
@@ -70,7 +73,7 @@ export default function TreinosTab({
     });
     if (error) {
       setApplyingTemplateId(null);
-      alert(error.message);
+      toast.error(friendlyError(error));
       return;
     }
     // A ficha nova é a mais recente do aluno
@@ -99,7 +102,7 @@ export default function TreinosTab({
         .eq("active", true);
       if (deactivateError) {
         setCreating(false);
-        alert(deactivateError.message);
+        toast.error(friendlyError(deactivateError));
         return;
       }
     }
@@ -118,7 +121,7 @@ export default function TreinosTab({
     setCreating(false);
 
     if (error || !data) {
-      alert(error?.message ?? "Não foi possível criar a ficha.");
+      toast.error(error ? friendlyError(error) : "Não foi possível criar a ficha.");
       return;
     }
 
@@ -127,13 +130,19 @@ export default function TreinosTab({
   }
 
   async function handleDeleteWorkout(workoutId: string) {
-    if (!confirm("Excluir esta ficha? Essa ação não pode ser desfeita.")) return;
+    const ok = await confirmDialog({
+      title: "Excluir esta ficha?",
+      description: "Essa ação não pode ser desfeita.",
+      confirmLabel: "Excluir",
+      danger: true,
+    });
+    if (!ok) return;
 
     const supabase = createClient();
     const { error } = await supabase.from("workouts").delete().eq("id", workoutId);
 
     if (error) {
-      alert(error.message);
+      toast.error(friendlyError(error));
       return;
     }
 
@@ -148,7 +157,7 @@ export default function TreinosTab({
     setDeactivatingId(null);
 
     if (error) {
-      alert(error.message);
+      toast.error(friendlyError(error));
       return;
     }
 
@@ -187,7 +196,7 @@ export default function TreinosTab({
         .eq("active", true);
       if (deactivateError) {
         setApplyingTemplateId(null);
-        alert(deactivateError.message);
+        toast.error(friendlyError(deactivateError));
         return;
       }
     }
@@ -205,7 +214,7 @@ export default function TreinosTab({
 
     if (workoutError || !workout) {
       setApplyingTemplateId(null);
-      alert(workoutError?.message ?? "Não foi possível criar a ficha a partir do modelo.");
+      toast.error(workoutError ? friendlyError(workoutError) : "Não foi possível criar a ficha a partir do modelo.");
       return;
     }
 
@@ -225,7 +234,7 @@ export default function TreinosTab({
 
       if (dayError || !dayRow) {
         setApplyingTemplateId(null);
-        alert(dayError?.message ?? "Não foi possível criar os dias do modelo.");
+        toast.error(dayError ? friendlyError(dayError) : "Não foi possível criar os dias do modelo.");
         return;
       }
 
@@ -246,7 +255,7 @@ export default function TreinosTab({
 
         if (itemsError) {
           setApplyingTemplateId(null);
-          alert(itemsError.message);
+          toast.error(friendlyError(itemsError));
           return;
         }
       }
@@ -269,7 +278,7 @@ export default function TreinosTab({
 
     if (daysError) {
       setDuplicatingId(null);
-      alert(daysError.message);
+      toast.error(friendlyError(daysError));
       return;
     }
 
@@ -299,7 +308,7 @@ export default function TreinosTab({
 
     if (newWorkoutError || !newWorkout) {
       setDuplicatingId(null);
-      alert(newWorkoutError?.message ?? "Não foi possível duplicar a ficha.");
+      toast.error(newWorkoutError ? friendlyError(newWorkoutError) : "Não foi possível duplicar a ficha.");
       return;
     }
 
@@ -317,7 +326,7 @@ export default function TreinosTab({
 
       if (newDayError || !newDay) {
         setDuplicatingId(null);
-        alert(newDayError?.message ?? "Não foi possível duplicar os dias da ficha.");
+        toast.error(newDayError ? friendlyError(newDayError) : "Não foi possível duplicar os dias da ficha.");
         return;
       }
 
@@ -334,7 +343,7 @@ export default function TreinosTab({
 
       if (itemsError) {
         setDuplicatingId(null);
-        alert(itemsError.message);
+        toast.error(friendlyError(itemsError));
         return;
       }
 
@@ -364,7 +373,7 @@ export default function TreinosTab({
 
         if (insertItemsError) {
           setDuplicatingId(null);
-          alert(insertItemsError.message);
+          toast.error(friendlyError(insertItemsError));
           return;
         }
       }

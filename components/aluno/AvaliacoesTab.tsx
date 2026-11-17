@@ -10,6 +10,10 @@ import { uploadProgressPhoto } from "@/lib/supabase/storage";
 import AssessmentCharts from "@/components/avaliacoes/AssessmentCharts";
 import AssessmentCard from "@/components/avaliacoes/AssessmentCard";
 import { Plus } from "@/components/Icons";
+import { confirmDialog } from "@/lib/confirmDialog";
+import { toast } from "@/lib/toast";
+import { friendlyError } from "@/lib/errorMessage";
+import { omitId } from "@/lib/omit";
 
 function todayISO() {
   return new Date().toISOString().slice(0, 10);
@@ -123,7 +127,7 @@ export default function AvaliacoesTab({
 
   async function saveStudentInfo() {
     if (!birthDateInput) {
-      alert("Informe a data de nascimento.");
+      toast.error("Informe a data de nascimento.");
       return;
     }
     setSavingStudentInfo(true);
@@ -135,7 +139,7 @@ export default function AvaliacoesTab({
     setSavingStudentInfo(false);
 
     if (error) {
-      alert(error.message);
+      toast.error(friendlyError(error));
       return;
     }
 
@@ -155,7 +159,7 @@ export default function AvaliacoesTab({
         const url = await uploadProgressPhoto(supabase, personalId, studentId, file);
         newUrls.push(url);
       } catch (err) {
-        alert(err instanceof Error ? err.message : "Falha ao enviar foto.");
+        toast.error(err instanceof Error ? friendlyError(err) : "Falha ao enviar foto.");
       }
     }
 
@@ -194,7 +198,7 @@ export default function AvaliacoesTab({
     setSaving(false);
 
     if (error || !data) {
-      alert(error?.message ?? "Não foi possível salvar a avaliação.");
+      toast.error(error ? friendlyError(error) : "Não foi possível salvar a avaliação.");
       return;
     }
 
@@ -205,17 +209,26 @@ export default function AvaliacoesTab({
   }
 
   async function handleDeleteAssessment(id: string) {
-    if (!confirm("Excluir esta avaliação? Essa ação não pode ser desfeita.")) return;
+    const assessment = assessments.find((a) => a.id === id);
+    const ok = await confirmDialog({ title: "Excluir esta avaliação?", confirmLabel: "Excluir", danger: true });
+    if (!ok) return;
 
     const supabase = createClient();
     const { error } = await supabase.from("assessments").delete().eq("id", id);
 
     if (error) {
-      alert(error.message);
+      toast.error(friendlyError(error));
       return;
     }
 
     setAssessments((prev) => prev.filter((a) => a.id !== id));
+    if (assessment) {
+      toast.undo("Avaliação excluída.", async () => {
+        const rest = omitId(assessment);
+        const { data } = await supabase.from("assessments").insert(rest).select().single();
+        if (data) setAssessments((prev) => [...prev, data as Assessment].sort((a, b) => a.date.localeCompare(b.date)));
+      });
+    }
   }
 
   const history = [...assessments].reverse();

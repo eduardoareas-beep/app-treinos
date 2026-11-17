@@ -6,6 +6,8 @@ import { Calendar, ChevronRight } from "@/components/Icons";
 import { addDays, formatShort, todayISO, WEEKDAYS_SHORT } from "@/lib/dates";
 import { endDate, workoutState } from "@/lib/schedule";
 import type { ScheduleEntry, ScheduleMode, Workout, WorkoutDay } from "@/lib/types";
+import { toast } from "@/lib/toast";
+import { friendlyError } from "@/lib/errorMessage";
 
 const STATE_LABEL = {
   inativa: "Inativa",
@@ -48,7 +50,7 @@ export default function ScheduleEditor({
     setSaving(true);
     const { error } = await supabase.from("workouts").update(patch).eq("id", workout.id);
     setSaving(false);
-    if (error) alert(error.message);
+    if (error) toast.error(friendlyError(error));
   }
 
   async function setWeekday(weekday: number, dayId: string) {
@@ -69,7 +71,7 @@ export default function ScheduleEditor({
     }
     setSaving(false);
     if (error) {
-      alert(error.message);
+      toast.error(friendlyError(error));
       return;
     }
     setSchedule(next);

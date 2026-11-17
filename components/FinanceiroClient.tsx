@@ -20,6 +20,10 @@ import {
   whatsappLink,
   type Cycle,
 } from "@/lib/billing";
+import { confirmDialog } from "@/lib/confirmDialog";
+import { toast } from "@/lib/toast";
+import { friendlyError } from "@/lib/errorMessage";
+import { omitId } from "@/lib/omit";
 
 export type FinStudent = {
   id: string;
@@ -218,9 +222,18 @@ export default function FinanceiroClient({
   }
 
   async function handleCancelSub(sub: Subscription) {
-    if (!confirm(`Encerrar a mensalidade de ${name(sub.student_id)}? As cobranças já criadas continuam.`)) return;
+    const ok = await confirmDialog({
+      title: `Encerrar a mensalidade de ${name(sub.student_id)}?`,
+      description: "As cobranças já criadas continuam.",
+      confirmLabel: "Encerrar",
+      danger: true,
+    });
+    if (!ok) return;
     const res = await fetch(`/api/payments/subscriptions/${sub.id}`, { method: "DELETE" });
-    if (!res.ok) return alert((await res.json().catch(() => ({}))).error ?? "Não foi possível encerrar.");
+    if (!res.ok) {
+      toast.error((await res.json().catch(() => ({}))).error ?? "Não foi possível encerrar.");
+      return;
+    }
     setSubs((prev) => prev.filter((s) => s.id !== sub.id));
   }
 
@@ -232,20 +245,27 @@ export default function FinanceiroClient({
       status: nextPaid ? "received" : "pending",
     } as const;
     const { error: e } = await createClient().from("payments").update(patch).eq("id", payment.id);
-    if (e) return alert(e.message);
+    if (e) return toast.error(friendlyError(e));
     setPayments((prev) => prev.map((p) => (p.id === payment.id ? { ...p, ...patch } : p)));
   }
 
-  async function handleDelete(id: string) {
-    if (!confirm("Excluir este lançamento?")) return;
-    const { error: e } = await createClient().from("payments").delete().eq("id", id);
-    if (e) return alert(e.message);
-    setPayments((prev) => prev.filter((p) => p.id !== id));
+  async function handleDelete(payment: Payment) {
+    const ok = await confirmDialog({ title: "Excluir este lançamento?", confirmLabel: "Excluir", danger: true });
+    if (!ok) return;
+    const supabase = createClient();
+    const { error: e } = await supabase.from("payments").delete().eq("id", payment.id);
+    if (e) return toast.error(friendlyError(e));
+    setPayments((prev) => prev.filter((p) => p.id !== payment.id));
+    toast.undo("Lançamento excluído.", async () => {
+      const rest = omitId(payment);
+      const { data } = await supabase.from("payments").insert(rest).select().single();
+      if (data) setPayments((prev) => [...prev, data as Payment]);
+    });
   }
 
   async function setWaiver(id: string, until: string | null) {
     const { error: e } = await createClient().from("students").update({ billing_waived_until: until }).eq("id", id);
-    if (e) return alert(e.message);
+    if (e) return toast.error(friendlyError(e));
     setWaived((prev) => ({ ...prev, [id]: until }));
   }
 
@@ -594,7 +614,7 @@ export default function FinanceiroClient({
                 <p className="shrink-0 font-bold text-zinc-100">{formatBRL(Number(payment.amount))}</p>
                 <button
                   type="button"
-                  onClick={() => handleDelete(payment.id)}
+                  onClick={() => handleDelete(payment)}
                   className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700 text-zinc-400 hover:bg-ink-800 hover:text-red-400"
                   aria-label="Excluir lançamento"
                 >

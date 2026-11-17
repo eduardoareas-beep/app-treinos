@@ -4,6 +4,10 @@ import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Appointment, Student } from "@/lib/types";
 import { Calendar, Check, Plus, Trash } from "@/components/Icons";
+import { confirmDialog } from "@/lib/confirmDialog";
+import { toast } from "@/lib/toast";
+import { friendlyError } from "@/lib/errorMessage";
+import { omitId } from "@/lib/omit";
 
 type StudentLite = Pick<Student, "id" | "full_name">;
 
@@ -126,7 +130,7 @@ export default function AgendaClient({
       .eq("id", id);
 
     if (updateError) {
-      alert(updateError.message);
+      toast.error(friendlyError(updateError));
       return;
     }
 
@@ -135,21 +139,27 @@ export default function AgendaClient({
     );
   }
 
-  async function handleDelete(id: string) {
-    if (!confirm("Excluir este compromisso?")) return;
+  async function handleDelete(appointment: Appointment) {
+    const ok = await confirmDialog({ title: "Excluir este compromisso?", confirmLabel: "Excluir", danger: true });
+    if (!ok) return;
 
     const supabase = createClient();
     const { error: deleteError } = await supabase
       .from("appointments")
       .delete()
-      .eq("id", id);
+      .eq("id", appointment.id);
 
     if (deleteError) {
-      alert(deleteError.message);
+      toast.error(friendlyError(deleteError));
       return;
     }
 
-    setAppointments((prev) => prev.filter((a) => a.id !== id));
+    setAppointments((prev) => prev.filter((a) => a.id !== appointment.id));
+    toast.undo("Compromisso excluído.", async () => {
+      const rest = omitId(appointment);
+      const { data } = await supabase.from("appointments").insert(rest).select().single();
+      if (data) setAppointments((prev) => [...prev, data as Appointment]);
+    });
   }
 
   function renderCard(appointment: Appointment, faded: boolean) {
@@ -180,7 +190,7 @@ export default function AgendaClient({
           </div>
           <button
             type="button"
-            onClick={() => handleDelete(appointment.id)}
+            onClick={() => handleDelete(appointment)}
             className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700 text-zinc-400 hover:bg-ink-800 hover:text-red-400"
             aria-label="Excluir compromisso"
           >

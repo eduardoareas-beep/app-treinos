@@ -8,6 +8,8 @@ import { STATUS_INFO, type Adherence, type DayState } from "@/lib/adherence";
 import { addDays, todayISO } from "@/lib/dates";
 import { SWAP_REASONS, summarizeSwaps } from "@/lib/swap";
 import type { SessionLog, SessionSet, Student, WorkoutDay } from "@/lib/types";
+import { toast } from "@/lib/toast";
+import { friendlyError } from "@/lib/errorMessage";
 
 const STATE_STYLE: Record<DayState, string> = {
   done: "bg-brand-300",
@@ -59,7 +61,7 @@ export default function FrequenciaTab({
       .from("students")
       .update({ weekly_target: value })
       .eq("id", student.id);
-    if (error) alert(error.message);
+    if (error) toast.error(friendlyError(error));
   }
 
   // Colunas = semanas, linhas = dias da semana
