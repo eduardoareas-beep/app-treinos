@@ -16,15 +16,19 @@ export default function ApplyTemplateDialog({
   students,
   adherence,
   onClose,
+  initialSelected,
 }: {
   students: Student[];
   adherence: Record<string, Adherence>;
   onClose: () => void;
+  // Pré-seleciona quem já estava marcado na lista de alunos, em vez de obrigar
+  // o personal a re-selecionar dentro do diálogo (ver critique de usabilidade).
+  initialSelected?: string[];
 }) {
   const router = useRouter();
   const [templates, setTemplates] = useState<Template[] | null>(null);
   const [templateId, setTemplateId] = useState("");
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(initialSelected?.slice(0, MAX_STUDENTS)));
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<AdherenceStatus | "">("");
   const [startDate, setStartDate] = useState("");

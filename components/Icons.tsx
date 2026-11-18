@@ -52,6 +52,16 @@ export const Check = (p: P) => (
     <path d="M20 6 9 17l-5-5" />
   </svg>
 );
+export const GripVertical = (p: P) => (
+  <svg {...base(p)}>
+    <circle cx="9" cy="6" r="1" />
+    <circle cx="9" cy="12" r="1" />
+    <circle cx="9" cy="18" r="1" />
+    <circle cx="15" cy="6" r="1" />
+    <circle cx="15" cy="12" r="1" />
+    <circle cx="15" cy="18" r="1" />
+  </svg>
+);
 export const ChevronLeft = (p: P) => (
   <svg {...base(p)}>
     <path d="m15 18-6-6 6-6" />

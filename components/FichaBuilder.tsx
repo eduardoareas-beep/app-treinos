@@ -12,7 +12,7 @@ import ExerciseThumb from "@/components/ExerciseThumb";
 import ExerciseDemo from "@/components/ExerciseDemo";
 import ExercisePicker from "@/components/ExercisePicker";
 import { itemFromCatalog, itemFromExercise, type PickerOption } from "@/lib/exerciseCatalog";
-import { ChevronLeft, ChevronRight, More, Plus, Print, Trash } from "@/components/Icons";
+import { ChevronLeft, ChevronRight, GripVertical, More, Plus, Print, Trash } from "@/components/Icons";
 import { confirmDialog } from "@/lib/confirmDialog";
 import { toast } from "@/lib/toast";
 import { friendlyError } from "@/lib/errorMessage";
@@ -192,9 +192,27 @@ export default function FichaBuilder({
     const to = from + direction;
     if (to < 0 || to >= list.length) return;
     [list[from], list[to]] = [list[to], list[from]];
-    const changed = list
+    await applyReorder(list);
+  }
+
+  // Arrasta um exercício para a posição de outro dentro do mesmo dia (mouse/trackpad;
+  // as setas continuam disponíveis para teclado/leitor de tela — ver critique de usabilidade).
+  async function handleReorderItem(dayId: string, draggedId: string, targetId: string) {
+    if (draggedId === targetId) return;
+    const list = items.filter((i) => i.day_id === dayId).sort((a, b) => a.order_index - b.order_index);
+    const from = list.findIndex((i) => i.id === draggedId);
+    const to = list.findIndex((i) => i.id === targetId);
+    if (from === -1 || to === -1) return;
+    const [moved] = list.splice(from, 1);
+    list.splice(to, 0, moved);
+    await applyReorder(list);
+  }
+
+  async function applyReorder(orderedList: WorkoutItem[]) {
+    const changed = orderedList
       .map((i, idx) => ({ ...i, order_index: idx }))
       .filter((i) => items.find((o) => o.id === i.id)!.order_index !== i.order_index);
+    if (changed.length === 0) return;
     setItems((prev) => prev.map((i) => changed.find((c) => c.id === i.id) ?? i));
     const results = await Promise.all(
       changed.map((c) => supabase.from("workout_items").update({ order_index: c.order_index }).eq("id", c.id)),
@@ -270,6 +288,7 @@ export default function FichaBuilder({
               onDeleteItem={handleDeleteItem}
               onItemAdded={handleItemAdded}
               onMoveItem={handleMoveItem}
+              onReorderItem={(draggedId, targetId) => handleReorderItem(day.id, draggedId, targetId)}
             />
           ))}
       </div>
@@ -310,8 +329,10 @@ function DayCard({
   onDeleteItem,
   onItemAdded,
   onMoveItem,
+  onReorderItem,
 }: {
   onMoveItem: (itemId: string, direction: -1 | 1) => void;
+  onReorderItem: (draggedId: string, targetId: string) => void;
   onItemConfigChange: (itemId: string, config: BlockConfig) => void;
   onItemProgressionChange: (itemId: string, progression: Progression) => void;
   day: WorkoutDay;
@@ -325,6 +346,8 @@ function DayCard({
   onDeleteItem: (itemId: string) => void;
   onItemAdded: (item: WorkoutItem) => void;
 }) {
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [newExerciseName, setNewExerciseName] = useState("");
   // Exercício escolhido no seletor (meu ou do catálogo). Sem escolha, vale o nome digitado.
   const [picked, setPicked] = useState<PickerOption | null>(null);
@@ -432,6 +455,27 @@ function DayCard({
             onConfigChange={onItemConfigChange}
             onProgressionChange={onItemProgressionChange}
             onDelete={onDeleteItem}
+            isDragOver={dragOverId === item.id}
+            onDragStart={(e) => {
+              // O id viaja no próprio dataTransfer nativo, não em state do React: entre o
+              // dragstart e o drop os eventos do navegador podem disparar antes do re-render
+              // do componente, e ler um state "draggedId" nesse momento pode pegar um valor
+              // desatualizado. dataTransfer é síncrono com a sessão de arrastar em si.
+              e.dataTransfer.setData("text/plain", item.id);
+              e.dataTransfer.effectAllowed = "move";
+              setDraggedId(item.id);
+            }}
+            onDragEnd={() => {
+              setDraggedId(null);
+              setDragOverId(null);
+            }}
+            onDragOverRow={() => setDragOverId((prev) => (prev === item.id ? prev : item.id))}
+            onDropRow={(e) => {
+              const draggedItemId = e.dataTransfer.getData("text/plain");
+              if (draggedItemId) onReorderItem(draggedItemId, item.id);
+              setDraggedId(null);
+              setDragOverId(null);
+            }}
           />
         ))}
         {items.length === 0 && (
@@ -495,6 +539,11 @@ function ItemRow({
   onConfigChange,
   onProgressionChange,
   onDelete,
+  isDragOver,
+  onDragStart,
+  onDragEnd,
+  onDragOverRow,
+  onDropRow,
 }: {
   item: WorkoutItem;
   expanded: boolean;
@@ -507,11 +556,29 @@ function ItemRow({
   onConfigChange: (itemId: string, config: BlockConfig) => void;
   onProgressionChange: (itemId: string, progression: Progression) => void;
   onDelete: (itemId: string) => void;
+  isDragOver: boolean;
+  onDragStart: (e: React.DragEvent) => void;
+  onDragEnd: () => void;
+  onDragOverRow: () => void;
+  onDropRow: (e: React.DragEvent) => void;
 }) {
   const progression: Progression = item.progression ?? { type: "double" };
+  const dropProps = {
+    onDragOver: (e: React.DragEvent) => {
+      e.preventDefault();
+      onDragOverRow();
+    },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      onDropRow(e);
+    },
+  };
   if (isBlock(item)) {
     return (
-      <div className="rounded-xl border border-ink-700 bg-ink-850 p-3">
+      <div
+        className={`rounded-xl border bg-ink-850 p-3 ${isDragOver ? "border-brand-300" : "border-ink-700"}`}
+        {...dropProps}
+      >
         <ItemSummary
           title={item.name}
           chip={KIND_LABEL[item.kind]}
@@ -521,6 +588,8 @@ function ItemRow({
           onMove={onMove}
           isFirst={isFirst}
           isLast={isLast}
+          onDragStart={onDragStart}
+          onDragEnd={onDragEnd}
         />
         {expanded && (
           <BlockRow item={item} onFieldBlur={onFieldBlur} onConfigChange={onConfigChange} onDelete={onDelete} />
@@ -529,7 +598,10 @@ function ItemRow({
     );
   }
   return (
-    <div className="rounded-xl border border-ink-700 bg-ink-850 p-3">
+    <div
+      className={`rounded-xl border bg-ink-850 p-3 ${isDragOver ? "border-brand-300" : "border-ink-700"}`}
+      {...dropProps}
+    >
       <ItemSummary
         title={item.name}
         chip={item.muscle_group}
@@ -553,6 +625,8 @@ function ItemRow({
         onMove={onMove}
         isFirst={isFirst}
         isLast={isLast}
+        onDragStart={onDragStart}
+        onDragEnd={onDragEnd}
       />
       {expanded && (
         <>
@@ -682,6 +756,8 @@ function ItemSummary({
   onMove,
   isFirst,
   isLast,
+  onDragStart,
+  onDragEnd,
 }: {
   title: string;
   chip: string | null;
@@ -692,11 +768,22 @@ function ItemSummary({
   onMove: (direction: -1 | 1) => void;
   isFirst: boolean;
   isLast: boolean;
+  onDragStart: (e: React.DragEvent) => void;
+  onDragEnd: () => void;
 }) {
   const moveBtn =
     "grid h-10 w-9 place-items-center rounded-lg text-zinc-400 hover:bg-ink-800 hover:text-zinc-100 disabled:opacity-25";
   return (
     <div className="flex items-center gap-2">
+      <span
+        draggable
+        onDragStart={onDragStart}
+        onDragEnd={onDragEnd}
+        aria-hidden="true"
+        className="hidden shrink-0 cursor-grab touch-none text-zinc-500 hover:text-zinc-300 active:cursor-grabbing sm:grid sm:h-10 sm:w-5 sm:place-items-center"
+      >
+        <GripVertical width={16} height={16} />
+      </span>
       <button
         type="button"
         onClick={onToggle}

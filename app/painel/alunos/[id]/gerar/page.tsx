@@ -9,7 +9,7 @@ export default async function GerarFichaPage({ params }: { params: { id: string 
 
   const [{ data: student }, { data: anamnese }, { data: workouts }] = await Promise.all([
     supabase.from("students").select("*").eq("id", params.id).eq("personal_id", user.id).maybeSingle(),
-    supabase.from("anamneses").select("student_id").eq("student_id", params.id).maybeSingle(),
+    supabase.from("anamneses").select("injuries, restrictions").eq("student_id", params.id).maybeSingle(),
     supabase.from("workouts").select("id, name, active, start_date, weeks").eq("student_id", params.id),
   ]);
   if (!student) notFound();
@@ -23,6 +23,7 @@ export default async function GerarFichaPage({ params }: { params: { id: string 
       personalId={user.id}
       student={student as Student}
       hasAnamnese={Boolean(anamnese)}
+      knownRestrictions={[anamnese?.injuries, anamnese?.restrictions].filter((v): v is string => Boolean(v?.trim()))}
       activeWorkoutNames={activeWorkoutNames}
     />
   );

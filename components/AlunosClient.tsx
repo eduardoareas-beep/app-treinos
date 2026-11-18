@@ -54,6 +54,23 @@ export default function AlunosClient({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Seleção múltipla: aplicar um modelo a vários alunos de uma vez sem repetir
+  // o fluxo um a um (ver critique de usabilidade da área do personal).
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  function toggleSelected(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  function exitSelectMode() {
+    setSelectMode(false);
+    setSelectedIds(new Set());
+  }
+
   const [fullName, setFullName] = useState("");
   const [goal, setGoal] = useState("");
   const [email, setEmail] = useState("");
@@ -119,6 +136,15 @@ export default function AlunosClient({
           <button type="button" onClick={() => setApplying(true)} className="btn-ghost">
             Aplicar modelo
           </button>
+          {students.length > 0 && (
+            <button
+              type="button"
+              onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
+              className="btn-ghost"
+            >
+              {selectMode ? "Cancelar seleção" : "Selecionar"}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowForm((v) => !v)}
@@ -129,6 +155,27 @@ export default function AlunosClient({
           </button>
         </div>
       </div>
+
+      {selectMode && (
+        <div className="card mt-3 flex flex-wrap items-center justify-between gap-2 p-3">
+          <span className="text-sm text-zinc-300">
+            {selectedIds.size} aluno{selectedIds.size === 1 ? "" : "s"} selecionado{selectedIds.size === 1 ? "" : "s"}
+          </span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={selectedIds.size === 0}
+              onClick={() => setApplying(true)}
+              className="btn-primary disabled:opacity-40"
+            >
+              Aplicar modelo aos selecionados
+            </button>
+            <button type="button" onClick={exitSelectMode} className="btn-ghost">
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
 
       {showForm && (
         <div className="card mt-4 p-5">
@@ -285,12 +332,21 @@ export default function AlunosClient({
             const a = adherence[student.id];
             const r = risk[student.id];
             const showRisk = r && r.level !== "baixo";
-            return (
-            <Link
-              key={student.id}
-              href={`/painel/alunos/${student.id}`}
-              className="card flex items-center gap-3 p-4 hover:border-brand-300/60"
-            >
+            const cardClassName = `card flex items-center gap-3 p-4 text-left hover:border-brand-300/60 ${
+              selectMode && selectedIds.has(student.id) ? "border-brand-300" : ""
+            }`;
+            const cardContent = (
+              <>
+              {selectMode && (
+                <input
+                  type="checkbox"
+                  checked={selectedIds.has(student.id)}
+                  onChange={() => toggleSelected(student.id)}
+                  onClick={(e) => e.stopPropagation()}
+                  className="h-5 w-5 shrink-0"
+                  aria-label={`Selecionar ${student.full_name}`}
+                />
+              )}
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-300/15 text-sm font-bold text-brand-300">
                 {student.full_name.charAt(0).toUpperCase()}
               </span>
@@ -325,14 +381,36 @@ export default function AlunosClient({
               ) : (
                 <span className="chip shrink-0">{student.invite_code}</span>
               )}
-            </Link>
+              </>
+            );
+            return selectMode ? (
+              <button
+                key={student.id}
+                type="button"
+                onClick={() => toggleSelected(student.id)}
+                className={cardClassName}
+              >
+                {cardContent}
+              </button>
+            ) : (
+              <Link key={student.id} href={`/painel/alunos/${student.id}`} className={cardClassName}>
+                {cardContent}
+              </Link>
             );
           })}
         </div>
         </>
       )}
       {applying && (
-        <ApplyTemplateDialog students={students} adherence={adherence} onClose={() => setApplying(false)} />
+        <ApplyTemplateDialog
+          students={students}
+          adherence={adherence}
+          initialSelected={selectMode ? Array.from(selectedIds) : undefined}
+          onClose={() => {
+            setApplying(false);
+            if (selectMode) exitSelectMode();
+          }}
+        />
       )}
     </div>
   );
