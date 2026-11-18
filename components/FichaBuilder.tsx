@@ -346,7 +346,6 @@ function DayCard({
   onDeleteItem: (itemId: string) => void;
   onItemAdded: (item: WorkoutItem) => void;
 }) {
-  const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [newExerciseName, setNewExerciseName] = useState("");
   // Exercício escolhido no seletor (meu ou do catálogo). Sem escolha, vale o nome digitado.
@@ -463,17 +462,12 @@ function DayCard({
               // desatualizado. dataTransfer é síncrono com a sessão de arrastar em si.
               e.dataTransfer.setData("text/plain", item.id);
               e.dataTransfer.effectAllowed = "move";
-              setDraggedId(item.id);
             }}
-            onDragEnd={() => {
-              setDraggedId(null);
-              setDragOverId(null);
-            }}
+            onDragEnd={() => setDragOverId(null)}
             onDragOverRow={() => setDragOverId((prev) => (prev === item.id ? prev : item.id))}
             onDropRow={(e) => {
               const draggedItemId = e.dataTransfer.getData("text/plain");
               if (draggedItemId) onReorderItem(draggedItemId, item.id);
-              setDraggedId(null);
               setDragOverId(null);
             }}
           />
