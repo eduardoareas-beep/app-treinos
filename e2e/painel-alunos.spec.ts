@@ -14,9 +14,11 @@ test.describe("painel › alunos", () => {
     await page.getByRole("button", { name: "Novo aluno" }).click();
     await page.getByPlaceholder("Nome completo").fill(name);
     await page.getByPlaceholder("Ex: Hipertrofia").fill("Teste automatizado");
-    await page.getByRole("button", { name: "Salvar" }).click();
+    await page.getByRole("button", { name: "Salvar e configurar aluno" }).click();
 
-    await expect(page.getByText(name)).toBeVisible();
+    await expect(page).toHaveURL(/\/painel\/alunos\/[^/]+$/);
+    await expect(page.getByRole("heading", { name })).toBeVisible();
+    await expect(page.getByText("Próximos passos")).toBeVisible();
   });
 
   test("abrir um aluno criado mostra a aba Fichas de treino e o código de convite", async ({
@@ -26,10 +28,11 @@ test.describe("painel › alunos", () => {
     await page.goto("/painel/alunos");
     await page.getByRole("button", { name: "Novo aluno" }).click();
     await page.getByPlaceholder("Nome completo").fill(name);
-    await page.getByRole("button", { name: "Salvar" }).click();
-    await page.getByText(name).click();
+    await page.getByRole("button", { name: "Salvar e configurar aluno" }).click();
 
     await expect(page.getByRole("heading", { name })).toBeVisible();
+    await expect(page.getByText("Criar a ficha de treino")).toBeVisible();
+    await expect(page.getByText("Convidar o aluno")).toBeVisible();
     await expect(page.getByText("Fichas de treino")).toBeVisible();
     await expect(page.getByText("Código de convite")).toBeVisible();
   });
@@ -39,8 +42,9 @@ test.describe("painel › alunos", () => {
     await page.goto("/painel/alunos");
     await page.getByRole("button", { name: "Novo aluno" }).click();
     await page.getByPlaceholder("Nome completo").fill(name);
-    await page.getByRole("button", { name: "Salvar" }).click();
-    await expect(page.getByText(name)).toBeVisible();
+    await page.getByRole("button", { name: "Salvar e configurar aluno" }).click();
+    await expect(page.getByRole("heading", { name })).toBeVisible();
+    await page.goto("/painel/alunos");
 
     await page.getByPlaceholder("Buscar por nome, e-mail ou telefone").fill("zzz-nao-deveria-existir-zzz");
     await expect(page.getByText(name)).not.toBeVisible();

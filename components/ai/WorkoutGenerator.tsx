@@ -34,11 +34,13 @@ export default function WorkoutGenerator({
   personalId,
   student,
   hasAnamnese,
+  knownRestrictions,
   activeWorkoutNames,
 }: {
   personalId: string;
   student: Student;
   hasAnamnese: boolean;
+  knownRestrictions: string[];
   activeWorkoutNames: string[];
 }) {
   const router = useRouter();
@@ -124,6 +126,23 @@ export default function WorkoutGenerator({
       </Link>
       <h1 className="text-2xl font-bold tracking-tight">✨ Gerar ficha com IA</h1>
 
+      {knownRestrictions.length > 0 && (
+        // Lesão/restrição conhecida precisa estar visível aqui, não só na anamnese —
+        // é o momento em que o personal está prestes a confirmar um plano gerado por
+        // IA para esse corpo específico (ver critique de usabilidade da área do personal).
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4">
+          <p className="font-semibold text-amber-200">⚠️ Restrição conhecida deste aluno</p>
+          <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-sm text-amber-100">
+            {knownRestrictions.map((r, i) => (
+              <li key={i}>{r}</li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-amber-200/80">
+            Revise a ficha gerada considerando isso antes de salvar.
+          </p>
+        </div>
+      )}
+
       <div className="card space-y-4 p-5">
         <div>
           <label className="label" htmlFor="ai-desc">
@@ -180,11 +199,16 @@ export default function WorkoutGenerator({
             </select>
           </label>
         </div>
-        <p className="text-xs text-zinc-500">
-          {hasAnamnese
-            ? "A anamnese e a última avaliação do aluno são enviadas à IA para respeitar lesões e restrições (sem nome, e-mail ou telefone)."
-            : "Este aluno não tem anamnese. Preencha antes para a IA considerar lesões e restrições."}
-        </p>
+        {hasAnamnese ? (
+          <p className="text-xs text-zinc-500">
+            A anamnese e a última avaliação do aluno são enviadas à IA para respeitar lesões e restrições (sem nome,
+            e-mail ou telefone).
+          </p>
+        ) : (
+          <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200">
+            ⚠️ Este aluno não tem anamnese. Preencha antes para a IA considerar lesões e restrições.
+          </p>
+        )}
         <button
           type="button"
           onClick={generate}
