@@ -12,8 +12,8 @@ test.describe("painel › construtor de ficha", () => {
     await page.goto("/painel/alunos");
     await page.getByRole("button", { name: "Novo aluno" }).click();
     await page.getByPlaceholder("Nome completo").fill(name);
-    await page.getByRole("button", { name: "Salvar" }).click();
-    await page.getByText(name).click();
+    await page.getByRole("button", { name: "Salvar e configurar aluno" }).click();
+    await expect(page).toHaveURL(/\/painel\/alunos\/[^/]+$/);
 
     await page.getByRole("button", { name: "Nova ficha" }).click();
     await expect(page).toHaveURL(/\/ficha\//);
@@ -24,14 +24,37 @@ test.describe("painel › construtor de ficha", () => {
     await expect(page.getByText("A", { exact: true })).toBeVisible({ timeout: 10_000 });
   });
 
+  test("duplicar dia de treino cria uma cópia independente", async ({ personalPage: page }) => {
+    const name = `${E2E_PREFIX} DuplicarDia ${Date.now()}`;
+
+    await page.goto("/painel/alunos");
+    await page.getByRole("button", { name: "Novo aluno" }).click();
+    await page.getByPlaceholder("Nome completo").fill(name);
+    await page.getByRole("button", { name: "Salvar e configurar aluno" }).click();
+    await expect(page).toHaveURL(/\/painel\/alunos\/[^/]+$/);
+    await page.getByRole("button", { name: "Nova ficha" }).click();
+    await expect(page).toHaveURL(/\/ficha\//);
+
+    await page.getByRole("button", { name: "Adicionar dia de treino" }).click();
+    await expect(page.getByText("A", { exact: true })).toBeVisible();
+    await page.getByLabel("Tipo").selectOption("tabata");
+    await page.getByPlaceholder(/Nome do bloco/).fill("Circuito de teste");
+    await page.getByRole("button", { name: "Adicionar", exact: true }).click();
+    await expect(page.getByText("Circuito de teste")).toBeVisible();
+
+    await page.getByRole("button", { name: "Duplicar dia A" }).click();
+    await expect(page.getByText("B", { exact: true })).toBeVisible();
+    await expect(page.getByText("Dia A duplicado como B.")).toBeVisible();
+    await expect(page.getByText("Circuito de teste")).toHaveCount(2);
+  });
+
   test("duas fichas ativas no mesmo aluno mostram o aviso", async ({ personalPage: page }) => {
     const name = `${E2E_PREFIX} DuasAtivas ${Date.now()}`;
 
     await page.goto("/painel/alunos");
     await page.getByRole("button", { name: "Novo aluno" }).click();
     await page.getByPlaceholder("Nome completo").fill(name);
-    await page.getByRole("button", { name: "Salvar" }).click();
-    await page.getByText(name).click();
+    await page.getByRole("button", { name: "Salvar e configurar aluno" }).click();
     await page.waitForURL(/\/painel\/alunos\/[^/]+$/);
     const studentUrl = page.url();
 

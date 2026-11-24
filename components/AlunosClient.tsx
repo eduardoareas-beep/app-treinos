@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import type { Student } from "@/lib/types";
 import { Users, Plus } from "@/components/Icons";
@@ -28,7 +29,8 @@ export default function AlunosClient({
   initialRisk: ChurnLevel | null;
   initialNew?: boolean;
 }) {
-  const [students, setStudents] = useState<Student[]>(initialStudents);
+  const router = useRouter();
+  const [students] = useState<Student[]>(initialStudents);
   const [statusFilter, setStatusFilter] = useState<AdherenceStatus | null>(initialStatus);
   const [riskFilter, setRiskFilter] = useState<ChurnLevel | null>(initialRisk);
   const [sortKey, setSortKey] = useState<SortKey>(initialRisk ? "risco" : initialStatus ? "status" : "recentes");
@@ -112,9 +114,8 @@ export default function AlunosClient({
       return;
     }
 
-    setStudents((prev) => [data as Student, ...prev]);
-    setShowForm(false);
     resetForm();
+    router.push(`/painel/alunos/${data.id}`);
   }
 
   return (
@@ -181,37 +182,49 @@ export default function AlunosClient({
         <div className="card mt-4 p-5">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="label">Nome*</label>
+              <label className="label" htmlFor="new-student-name">Nome*</label>
               <input
+                id="new-student-name"
                 className="input"
+                required
+                autoFocus
+                maxLength={120}
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="Nome completo"
               />
             </div>
             <div>
-              <label className="label">Objetivo</label>
+              <label className="label" htmlFor="new-student-goal">Objetivo</label>
               <input
+                id="new-student-goal"
                 className="input"
+                maxLength={160}
                 value={goal}
                 onChange={(e) => setGoal(e.target.value)}
                 placeholder="Ex: Hipertrofia"
               />
             </div>
             <div>
-              <label className="label">E-mail</label>
+              <label className="label" htmlFor="new-student-email">E-mail</label>
               <input
+                id="new-student-email"
                 className="input"
                 type="email"
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="email@exemplo.com"
               />
             </div>
             <div>
-              <label className="label">Telefone</label>
+              <label className="label" htmlFor="new-student-phone">Telefone</label>
               <input
+                id="new-student-phone"
                 className="input"
+                type="tel"
+                autoComplete="tel"
+                inputMode="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="(11) 99999-9999"
@@ -228,7 +241,7 @@ export default function AlunosClient({
               disabled={saving}
               className="btn-primary"
             >
-              {saving ? "Salvando..." : "Salvar"}
+              {saving ? "Salvando..." : "Salvar e configurar aluno"}
             </button>
             <button
               type="button"

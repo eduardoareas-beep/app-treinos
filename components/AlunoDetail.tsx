@@ -134,6 +134,49 @@ export default function AlunoDetail({
         )}
       </div>
 
+      {(initialWorkouts.length === 0 || !student.user_id) && (
+        <section aria-labelledby="student-setup-title" className="card mt-4 border-brand-300/20 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-brand-300">Próximos passos</p>
+              <h2 id="student-setup-title" className="mt-1 font-semibold text-zinc-100">
+                Vamos preparar a experiência de {student.full_name.split(" ")[0]}?
+              </h2>
+              <p className="mt-1 text-sm text-zinc-400">
+                Complete estas etapas para deixar o aluno pronto para começar.
+              </p>
+            </div>
+            <span className="chip">{Number(initialWorkouts.length > 0) + Number(!!student.user_id)} de 2 concluídas</span>
+          </div>
+          <div className="mt-4 grid gap-2 sm:grid-cols-2">
+            <a
+              href="#student-workouts"
+              className="flex items-center gap-3 rounded-xl border border-ink-700 p-3 transition-colors hover:border-brand-300/50 hover:bg-ink-850"
+            >
+              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-bold ${initialWorkouts.length > 0 ? "bg-brand-300/15 text-brand-300" : "bg-ink-800 text-zinc-300"}`}>
+                {initialWorkouts.length > 0 ? "✓" : "1"}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-zinc-100">Criar a ficha de treino</span>
+                <span className="block text-xs text-zinc-400">Use um modelo ou monte do zero</span>
+              </span>
+            </a>
+            <a
+              href="#student-invite"
+              className="flex items-center gap-3 rounded-xl border border-ink-700 p-3 transition-colors hover:border-brand-300/50 hover:bg-ink-850"
+            >
+              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-bold ${student.user_id ? "bg-brand-300/15 text-brand-300" : "bg-ink-800 text-zinc-300"}`}>
+                {student.user_id ? "✓" : "2"}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-zinc-100">Convidar o aluno</span>
+                <span className="block text-xs text-zinc-400">Compartilhe o link de acesso</span>
+              </span>
+            </a>
+          </div>
+        </section>
+      )}
+
       {risk && risk.level !== "baixo" && (
         <div
           className={`card mt-4 p-4 ${
@@ -170,7 +213,9 @@ export default function AlunoDetail({
         </div>
       )}
 
-      <InviteCard student={student} personalName={personalName} invite={invite} />
+      <div id="student-invite" className="scroll-mt-6">
+        <InviteCard student={student} personalName={personalName} invite={invite} />
+      </div>
 
       {!student.user_id && (
       <div className="card mt-4 flex flex-col items-center gap-2 p-6 text-center">
@@ -223,7 +268,7 @@ export default function AlunoDetail({
         ))}
       </div>
 
-      <div className="mt-4">
+      <div id="student-workouts" className="mt-4 scroll-mt-6">
         {tab === "treinos" && (
           <TreinosTab
             studentId={student.id}

@@ -12,7 +12,7 @@ import ExerciseThumb from "@/components/ExerciseThumb";
 import ExerciseDemo from "@/components/ExerciseDemo";
 import ExercisePicker from "@/components/ExercisePicker";
 import { itemFromCatalog, itemFromExercise, type PickerOption } from "@/lib/exerciseCatalog";
-import { ChevronLeft, ChevronRight, GripVertical, More, Plus, Print, Trash } from "@/components/Icons";
+import { ChevronLeft, ChevronRight, Copy, GripVertical, More, Plus, Print, Trash } from "@/components/Icons";
 import { confirmDialog } from "@/lib/confirmDialog";
 import { toast } from "@/lib/toast";
 import { friendlyError } from "@/lib/errorMessage";
@@ -51,6 +51,7 @@ export default function FichaBuilder({
   const [days, setDays] = useState<WorkoutDay[]>(initialDays);
   const [items, setItems] = useState<WorkoutItem[]>(initialItems);
   const [addingDay, setAddingDay] = useState(false);
+  const [duplicatingDayId, setDuplicatingDayId] = useState<string | null>(null);
   const [planning, setPlanning] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
 
@@ -123,6 +124,73 @@ export default function FichaBuilder({
     }
 
     setDays((prev) => [...prev, data as WorkoutDay]);
+  }
+
+  async function handleDuplicateDay(dayId: string) {
+    const sourceDay = days.find((day) => day.id === dayId);
+    if (!sourceDay || duplicatingDayId) return;
+
+    setDuplicatingDayId(dayId);
+    const nextOrder = days.reduce((max, day) => Math.max(max, day.order_index), -1) + 1;
+    const label = ALPHABET[nextOrder] ?? String(nextOrder + 1);
+    const copiedTitle = sourceDay.title ? `${sourceDay.title} (cópia)` : null;
+
+    const { data: newDay, error: dayError } = await supabase
+      .from("workout_days")
+      .insert({ workout_id: workoutId, label, title: copiedTitle, order_index: nextOrder })
+      .select()
+      .single();
+
+    if (dayError || !newDay) {
+      setDuplicatingDayId(null);
+      toast.error(dayError ? friendlyError(dayError) : "Não foi possível duplicar o dia.");
+      return;
+    }
+
+    const sourceItems = items
+      .filter((item) => item.day_id === dayId)
+      .sort((a, b) => a.order_index - b.order_index);
+
+    if (sourceItems.length > 0) {
+      const copies = sourceItems.map((item, index) => ({
+        day_id: newDay.id,
+        exercise_id: item.exercise_id,
+        catalog_id: item.catalog_id ?? null,
+        name: item.name,
+        muscle_group: item.muscle_group,
+        image_url: item.image_url,
+        image2_url: item.image2_url,
+        media_url: item.media_url,
+        sets: item.sets,
+        reps: item.reps,
+        load: item.load,
+        rest_seconds: item.rest_seconds,
+        notes: item.notes,
+        order_index: index,
+        kind: item.kind,
+        config: item.config,
+        progression: item.progression,
+      }));
+
+      const { data: copiedItems, error: itemsError } = await supabase
+        .from("workout_items")
+        .insert(copies)
+        .select();
+
+      if (itemsError || !copiedItems) {
+        // Remove o dia recém-criado para não deixar uma cópia incompleta.
+        await supabase.from("workout_days").delete().eq("id", newDay.id);
+        setDuplicatingDayId(null);
+        toast.error(itemsError ? friendlyError(itemsError) : "Não foi possível copiar os exercícios.");
+        return;
+      }
+
+      setItems((prev) => [...prev, ...(copiedItems as WorkoutItem[])]);
+    }
+
+    setDays((prev) => [...prev, newDay as WorkoutDay]);
+    setDuplicatingDayId(null);
+    toast.success(`Dia ${sourceDay.label} duplicado como ${label}.`);
   }
 
   async function handleItemFieldBlur(itemId: string, field: ItemTextField, value: string) {
@@ -281,6 +349,8 @@ export default function FichaBuilder({
               supabase={supabase}
               onTitleBlur={handleDayTitleBlur}
               onDeleteDay={handleDeleteDay}
+              onDuplicateDay={handleDuplicateDay}
+              duplicating={duplicatingDayId === day.id}
               onItemFieldBlur={handleItemFieldBlur}
               onItemRestBlur={handleItemRestBlur}
               onItemConfigChange={handleItemConfigChange}
@@ -322,6 +392,8 @@ function DayCard({
   supabase,
   onTitleBlur,
   onDeleteDay,
+  onDuplicateDay,
+  duplicating,
   onItemFieldBlur,
   onItemRestBlur,
   onItemConfigChange,
@@ -341,6 +413,8 @@ function DayCard({
   supabase: ReturnType<typeof createClient>;
   onTitleBlur: (dayId: string, value: string) => void;
   onDeleteDay: (dayId: string) => void;
+  onDuplicateDay: (dayId: string) => void;
+  duplicating: boolean;
   onItemFieldBlur: (itemId: string, field: ItemTextField, value: string) => void;
   onItemRestBlur: (itemId: string, value: string) => void;
   onDeleteItem: (itemId: string) => void;
@@ -428,6 +502,17 @@ function DayCard({
           className="flex-1 bg-transparent text-base font-semibold text-zinc-100
                      outline-none placeholder:text-zinc-500"
         />
+        <button
+          type="button"
+          onClick={() => onDuplicateDay(day.id)}
+          disabled={duplicating}
+          aria-label={`Duplicar dia ${day.label}`}
+          title="Duplicar dia de treino"
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700
+                     text-zinc-400 hover:bg-ink-800 hover:text-brand-300 disabled:opacity-50"
+        >
+          <Copy width={16} height={16} />
+        </button>
         <button
           type="button"
           onClick={() => onDeleteDay(day.id)}
