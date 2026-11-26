@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { dispatchPush } from "@/lib/dispatchPush";
 import { suggestLoad, type Suggestion } from "@/lib/progression";
 import { clearDraft, enqueueSession, isNetworkError, loadDraft, rateSession, saveDraft, type FinishArgs } from "@/lib/offline";
-import { Check, Clock, Close, Swap as SwapIcon } from "@/components/Icons";
+import { Check, ChevronRight, Clock, Close, Swap as SwapIcon } from "@/components/Icons";
 import ExerciseThumb from "@/components/ExerciseThumb";
 import ExerciseDemo from "@/components/ExerciseDemo";
 import EnablePush from "@/components/EnablePush";
@@ -47,6 +47,43 @@ function parseNum(text: string): number | null {
   if (!t) return null;
   const n = Number(t);
   return Number.isFinite(n) ? n : null;
+}
+
+// Linha compacta de um exercício fora de foco — feito ou ainda por vir.
+// Um toque assume o foco e abre a tabela de séries completa.
+function CollapsedRow({
+  done,
+  title,
+  detail,
+  onOpen,
+}: {
+  done: boolean;
+  title: string;
+  detail: string;
+  onOpen: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={`card flex w-full items-center gap-3 p-3.5 text-left transition-colors ${
+        done ? "border-brand-300/25 bg-brand-300/5" : "hover:bg-ink-850"
+      }`}
+    >
+      <span
+        className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${
+          done ? "bg-brand-300 text-on-brand" : "border border-ink-700 text-transparent"
+        }`}
+      >
+        <Check width={14} height={14} strokeWidth={3} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className={`truncate text-sm font-semibold ${done ? "text-zinc-300" : "text-zinc-100"}`}>{title}</p>
+        <p className="truncate text-xs text-zinc-400">{detail}</p>
+      </div>
+      <ChevronRight width={16} height={16} className="shrink-0 text-zinc-500" />
+    </button>
+  );
 }
 
 export default function TreinoExec({
@@ -259,7 +296,28 @@ export default function TreinoExec({
       sum + (isBlock(item) ? (blockResults[item.id] ? 1 : 0) : (rows[item.id] ?? []).filter((r) => r.done).length),
     0,
   );
-  const progressPct = totalSets > 0 ? Math.round((doneSets / totalSets) * 100) : 0;
+  // Quanto de cada exercício já foi feito (0 a 1) — alimenta o progresso por segmento
+  // e decide qual exercício fica em foco por padrão (o primeiro ainda incompleto).
+  function itemProgress(item: WorkoutItem) {
+    if (isBlock(item)) return blockResults[item.id] ? 1 : 0;
+    const total = totals.perItem[item.id] ?? 1;
+    const done = (rows[item.id] ?? []).filter((r) => r.done).length;
+    return total > 0 ? done / total : 0;
+  }
+  const firstIncompleteId = items.find((item) => itemProgress(item) < 1)?.id ?? null;
+
+  // Só o exercício em foco mostra a tabela de séries por completo; os outros
+  // ficam recolhidos numa linha — imita como o aluno vive o treino: uma coisa
+  // por vez, não a ficha inteira de uma vez. Sem escolha manual, o foco segue
+  // o primeiro exercício ainda incompleto e avança sozinho conforme ele é
+  // concluído; um toque numa linha recolhida assume o controle até terminar.
+  const [manualFocusId, setManualFocusId] = useState<string | null>(null);
+  const manualFocusItem = manualFocusId ? items.find((i) => i.id === manualFocusId) : undefined;
+  useEffect(() => {
+    if (manualFocusItem && itemProgress(manualFocusItem) >= 1) setManualFocusId(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [manualFocusItem && itemProgress(manualFocusItem)]);
+  const openId = manualFocusId ?? firstIncompleteId ?? items[0]?.id ?? null;
 
   function startRest(seconds: number, itemId: string) {
     try {
@@ -455,14 +513,21 @@ export default function TreinoExec({
         </div>
       </div>
 
-      <div className="mb-6 h-2 w-full overflow-hidden rounded-full bg-ink-800">
-        <div
-          className="h-full bg-brand-300 transition-all"
-          style={{ width: `${progressPct}%` }}
-        />
+      {/* Progresso contado, não borrado: um segmento por exercício, cada um
+          preenchendo conforme as próprias séries vão sendo feitas — porque
+          o treino é uma sequência de etapas discretas, não uma % qualquer. */}
+      <div className="mb-6 flex gap-1.5">
+        {items.map((item) => (
+          <div key={item.id} className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink-800">
+            <div
+              className="h-full bg-brand-300 transition-all duration-300"
+              style={{ width: `${Math.round(itemProgress(item) * 100)}%` }}
+            />
+          </div>
+        ))}
       </div>
 
-      <div className="space-y-4 pb-36">
+      <div className="space-y-2 pb-56">
         {items.length === 0 && (
           <p className="card p-5 text-center text-sm text-zinc-400">
             Esse dia ainda não tem exercícios cadastrados.
@@ -470,10 +535,25 @@ export default function TreinoExec({
         )}
 
         {items.map((item) => {
+          const isOpen = item.id === openId;
+          const progress = itemProgress(item);
+          const done = progress >= 1;
+
           if (isBlock(item)) {
             const result = blockResults[item.id];
+            if (!isOpen) {
+              return (
+                <CollapsedRow
+                  key={item.id}
+                  done={done}
+                  title={item.name}
+                  detail={done ? result! : KIND_LABEL[item.kind]}
+                  onOpen={() => setManualFocusId(item.id)}
+                />
+              );
+            }
             return (
-              <div key={item.id} className={`card space-y-3 p-4 ${result ? "border-brand-300/40" : ""}`}>
+              <div key={item.id} className="card space-y-3 border-brand-300/50 p-4 ring-1 ring-brand-300/20">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-semibold">{item.name}</p>
@@ -508,8 +588,27 @@ export default function TreinoExec({
           // Troca só antes de marcar a primeira série do exercício
           const canSwap = !(rows[item.id] ?? []).some((r) => r.done);
 
+          if (!isOpen) {
+            const doneCount = (rows[item.id] ?? []).filter((r) => r.done).length;
+            return (
+              <CollapsedRow
+                key={item.id}
+                done={done}
+                title={item.name}
+                detail={
+                  done
+                    ? `${doneCount}/${total} séries`
+                    : [item.muscle_group, item.load && `alvo ${item.load}`, `${doneCount}/${total} séries`]
+                        .filter(Boolean)
+                        .join(" · ")
+                }
+                onOpen={() => setManualFocusId(item.id)}
+              />
+            );
+          }
+
           return (
-            <div key={item.id} className="card space-y-3 p-4">
+            <div key={item.id} className="card space-y-3 border-brand-300/50 p-4 ring-1 ring-brand-300/20">
               <div className="flex items-start gap-3">
                 {hasMedia && (
                   <button
@@ -680,26 +779,9 @@ export default function TreinoExec({
         />
       )}
 
-      {/* pb: área segura embaixo (home indicator), por cima da qual o botão de
-          finalizar e o cronômetro de descanso não devem ficar. */}
-      <div className="fixed bottom-0 left-1/2 z-20 w-full max-w-2xl -translate-x-1/2 space-y-2 border-t border-ink-700 bg-ink-950/95 px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur">
-        {restItemId && (
-          <div className="card flex items-center justify-between gap-3 p-3">
-            <div>
-              <p className="text-xs text-zinc-400">Descanso</p>
-              <p className="text-xl font-bold tabular-nums">{formatMMSS(restSecondsLeft)}</p>
-            </div>
-            <div className="flex gap-2">
-              <button type="button" onClick={addRest15} className="btn-ghost px-3 py-2 text-xs">
-                +15s
-              </button>
-              <button type="button" onClick={skipRest} className="btn-ghost px-3 py-2 text-xs">
-                Pular
-              </button>
-            </div>
-          </div>
-        )}
-
+      {/* bottom-20: fica acima da navegação inferior (fixa, ~5rem), em vez de
+          disputar o mesmo espaço com ela. */}
+      <div className="fixed bottom-20 left-1/2 z-20 w-full max-w-2xl -translate-x-1/2 space-y-2 border-t border-ink-700 bg-ink-950/95 px-4 pb-4 pt-4 backdrop-blur">
         {error && <p className="text-center text-sm text-red-400">{error}</p>}
 
         <button
@@ -711,6 +793,32 @@ export default function TreinoExec({
           {submitting ? "Salvando..." : "Concluir treino"}
         </button>
       </div>
+
+      {/* O descanso é o único momento em que não há nada mais a fazer além de
+          esperar — por isso toma a tela inteira, em vez de disputar espaço
+          com o resto da ficha num cartão pequeno. */}
+      {restItemId && (
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-10 bg-ink-950/98 px-6 backdrop-blur-sm">
+          <div className="text-center">
+            <p className="text-sm font-medium text-zinc-400">Descanso</p>
+            <p className="mt-1 max-w-xs truncate text-base font-semibold text-zinc-200">
+              {items.find((i) => i.id === restItemId)?.name}
+            </p>
+          </div>
+          <div className="relative grid place-items-center">
+            <span className="absolute h-44 w-44 rounded-full bg-brand-300/30 animate-breathe" />
+            <span className="relative text-6xl font-bold tabular-nums">{formatMMSS(restSecondsLeft)}</span>
+          </div>
+          <div className="flex w-full max-w-xs gap-3">
+            <button type="button" onClick={addRest15} className="btn-ghost flex-1 py-3.5">
+              +15s
+            </button>
+            <button type="button" onClick={skipRest} className="btn-primary flex-1 py-3.5">
+              Pular
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
