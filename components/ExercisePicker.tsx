@@ -93,9 +93,14 @@ export default function ExercisePicker({
         autoComplete="off"
         role="combobox"
         aria-expanded={showList}
+        aria-controls="exercise-picker-list"
       />
       {showList && (
-        <ul className="absolute left-0 right-0 z-20 mt-1 max-h-72 overflow-y-auto rounded-xl border border-ink-700 bg-ink-900 p-1 shadow-lg">
+        <ul
+          id="exercise-picker-list"
+          role="listbox"
+          className="absolute left-0 right-0 z-20 mt-1 max-h-72 overflow-y-auto rounded-xl border border-ink-700 bg-ink-900 p-1 shadow-lg"
+        >
           {mine.map((e) => (
             <Row key={`m-${e.id}`} name={e.name} group={e.muscle_group} image={e.image_url} tag="Meu" onPick={() => choose({ kind: "mine", exercise: e })} />
           ))}

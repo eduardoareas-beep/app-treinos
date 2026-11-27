@@ -109,6 +109,8 @@ export default function TreinoExec({
   // a troca aplicada; "planItems" é a ficha como o personal montou.
   const [swaps, setSwaps] = useState<Record<string, Swap>>({});
   const items = useMemo(() => planItems.map((i) => applySwap(i, swaps[i.id])), [planItems, swaps]);
+  // Mapa por id em vez de planItems.find(...) dentro do map de items — evita O(n²).
+  const planItemById = useMemo(() => new Map(planItems.map((p) => [p.id, p])), [planItems]);
   const [swapFor, setSwapFor] = useState<WorkoutItem | null>(null);
   // Últimas sessões dos exercícios substitutos, buscadas quando o aluno troca
   const [extraRecent, setExtraRecent] = useState<Record<string, PrevSets[]>>({});
@@ -300,11 +302,22 @@ export default function TreinoExec({
   );
   // Quanto de cada exercício já foi feito (0 a 1) — alimenta o progresso por segmento
   // e decide qual exercício fica em foco por padrão (o primeiro ainda incompleto).
+  // Calculado uma vez por render (não a cada chamada) e reaproveitado pelos vários usos abaixo.
+  const progressById = useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const item of items) {
+      if (isBlock(item)) {
+        out[item.id] = blockResults[item.id] ? 1 : 0;
+        continue;
+      }
+      const total = totals.perItem[item.id] ?? 1;
+      const done = (rows[item.id] ?? []).filter((r) => r.done).length;
+      out[item.id] = total > 0 ? done / total : 0;
+    }
+    return out;
+  }, [items, blockResults, rows, totals]);
   function itemProgress(item: WorkoutItem) {
-    if (isBlock(item)) return blockResults[item.id] ? 1 : 0;
-    const total = totals.perItem[item.id] ?? 1;
-    const done = (rows[item.id] ?? []).filter((r) => r.done).length;
-    return total > 0 ? done / total : 0;
+    return progressById[item.id] ?? 0;
   }
   const firstIncompleteId = items.find((item) => itemProgress(item) < 1)?.id ?? null;
 
@@ -585,7 +598,7 @@ export default function TreinoExec({
           }
           const hasMedia = Boolean(item.media_url || item.image_url || item.image2_url);
           const total = totals.perItem[item.id] ?? 1;
-          const planItem = planItems.find((p) => p.id === item.id) ?? item;
+          const planItem = planItemById.get(item.id) ?? item;
           const swap = swaps[item.id];
           // Troca só antes de marcar a primeira série do exercício
           const canSwap = !(rows[item.id] ?? []).some((r) => r.done);
