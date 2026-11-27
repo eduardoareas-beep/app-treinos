@@ -264,7 +264,9 @@ export default function TreinoExec({
   useEffect(() => () => void restAudio.current?.close().catch(() => {}), []);
   useEffect(() => {
     if (!draftReady || pendingDraft || !touched) return;
-    saveDraft(day.id, { startedAt, rows, blockResults, swaps });
+    // Debounced: sem isso, cada tecla digitada em reps/carga grava no localStorage na hora.
+    const id = setTimeout(() => saveDraft(day.id, { startedAt, rows, blockResults, swaps }), 400);
+    return () => clearTimeout(id);
   }, [draftReady, pendingDraft, touched, day.id, startedAt, rows, blockResults, swaps]);
 
   function resumeDraft() {
