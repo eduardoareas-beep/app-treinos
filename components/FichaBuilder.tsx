@@ -931,7 +931,7 @@ function ActionsMenu({
       {open && (
         <div
           role="menu"
-          className="absolute right-0 z-30 mt-2 w-56 overflow-hidden rounded-xl border border-ink-700 bg-ink-900 shadow-xl"
+          className="absolute right-0 z-30 mt-2 w-56 overflow-hidden rounded-xl border border-ink-700 bg-ink-900"
         >
           <button
             role="menuitem"

@@ -105,7 +105,7 @@ export default function ScheduleEditor({
           aria-expanded={open}
           className="flex min-w-0 items-center gap-2 text-left font-semibold"
         >
-          <Calendar width={18} height={18} className="shrink-0 text-brand-300" />
+          <Calendar width={18} height={18} className="shrink-0 text-zinc-400" />
           Agenda
           <ChevronRight
             width={16}
