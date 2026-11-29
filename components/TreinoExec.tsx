@@ -521,7 +521,7 @@ export default function TreinoExec({
           {day.label}
         </span>
         <div className="min-w-0 flex-1">
-          <h1 className="text-lg font-bold">{day.title || `Treino ${day.label}`}</h1>
+          <h1 className="text-lg font-semibold">{day.title || `Treino ${day.label}`}</h1>
           <p className="text-sm text-zinc-400">
             {doneSets}/{totalSets} {unit}
           </p>
@@ -535,8 +535,8 @@ export default function TreinoExec({
         {items.map((item) => (
           <div key={item.id} className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink-800">
             <div
-              className="h-full bg-brand-300 transition-all duration-300"
-              style={{ width: `${Math.round(itemProgress(item) * 100)}%` }}
+              className="h-full w-full origin-left bg-brand-300 transition-transform duration-300"
+              style={{ transform: `scaleX(${itemProgress(item)})` }}
             />
           </div>
         ))}
@@ -712,7 +712,7 @@ export default function TreinoExec({
               <SuggestionChip suggestion={suggestions[item.id]} />
 
               <div className="space-y-2 pt-1">
-                <div className="grid grid-cols-[2rem_1fr_1fr_2.75rem] gap-2 px-1 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+                <div className="grid grid-cols-[2rem_1fr_1fr_2.75rem] gap-2 px-1 text-xs font-medium text-zinc-400">
                   <span>Série</span>
                   <span>Reps{item.reps ? ` (${item.reps})` : ""}</span>
                   <span>Kg</span>
@@ -920,7 +920,7 @@ function FinishScreen({
 
         {result.records.length > 0 && (
           <div className="card mt-6 space-y-2 p-4 text-left">
-            <p className="text-sm font-bold text-brand-300">🏆 Novo recorde!</p>
+            <p className="text-sm font-bold text-brand-300">Novo recorde!</p>
             {result.records.map((r) => (
               <p key={r.name} className="text-sm text-zinc-200">
                 {r.name}: <span className="font-semibold">{fmtKg(r.load)} kg</span>{" "}
@@ -942,7 +942,10 @@ function FinishScreen({
         ) : (
         <div className="card mt-6 p-4 text-left">
           {sent ? (
-            <p className="text-sm text-zinc-300">Comentário enviado ao seu personal ✓</p>
+            <p className="inline-flex items-center gap-1.5 text-sm text-zinc-300">
+              <Check width={14} height={14} strokeWidth={3} className="text-brand-300" />
+              Comentário enviado ao seu personal
+            </p>
           ) : (
             <>
               <label className="label" htmlFor="finish-comment">
@@ -1040,7 +1043,7 @@ function RpePicker({ clientId }: { clientId: string }) {
         ))}
       </div>
       <p className="mt-2 min-h-[1rem] text-xs" aria-live="polite">
-        {status === "ok" && value != null && <span className="text-zinc-400">{rpeHint(value)} · enviado ao seu personal ✓</span>}
+        {status === "ok" && value != null && <span className="text-zinc-400">{rpeHint(value)} · enviado ao seu personal</span>}
         {status === "saving" && <span className="text-zinc-500">Salvando…</span>}
         {status === "error" && <span className="text-red-400">Não foi possível salvar a nota. Toque de novo.</span>}
       </p>
