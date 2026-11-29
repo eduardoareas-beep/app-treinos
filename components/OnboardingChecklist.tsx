@@ -57,6 +57,11 @@ export default function OnboardingChecklist({
 
   const { steps, doneCount } = checklist;
   const next = steps.find((s) => !s.done);
+  // Com 0 alunos, o caminho de menor esforço (ver o exemplo pronto) vira o CTA em
+  // destaque; "Cadastrar" (passo real, mais trabalho) fica em segundo plano até
+  // o personal já ter visto o resultado. Ver docs/ — diagnóstico comportamental
+  // do primeiro uso.
+  const primaryStep = canCreateSample && next?.key === "aluno" ? null : next;
 
   return (
     <div className="card mt-6 p-5">
@@ -76,6 +81,20 @@ export default function OnboardingChecklist({
         <div className="h-full rounded-full bg-brand-300 transition-all" style={{ width: `${(doneCount / steps.length) * 100}%` }} />
       </div>
 
+      {canCreateSample && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-brand-300/30 bg-brand-300/5 p-3">
+          <p className="basis-full text-sm text-zinc-200">
+            Quer ver como funciona antes de cadastrar seus alunos? Criamos um aluno de exemplo com uma ficha pronta — dá para apagar depois.
+          </p>
+          <button type="button" onClick={createSample} disabled={busy} className="btn-primary px-3 py-1.5 text-xs">
+            {busy ? "Criando…" : "Criar ficha de exemplo"}
+          </button>
+          <Link href="/painel/importar?aba=alunos" className="btn-ghost px-3 py-1.5 text-xs">
+            Importar planilha
+          </Link>
+        </div>
+      )}
+
       <ul className="mt-3 divide-y divide-ink-700">
         {steps.map((s) => (
           <li key={s.key} className="flex items-center gap-3 py-2.5">
@@ -91,7 +110,7 @@ export default function OnboardingChecklist({
               {!s.done && <p className="text-xs text-zinc-400">{s.hint}</p>}
             </div>
             {!s.done && (
-              <Link href={s.href} className={`${s === next ? "btn-primary" : "btn-ghost"} shrink-0 px-3 py-1.5 text-xs`}>
+              <Link href={s.href} className={`${s === primaryStep ? "btn-primary" : "btn-ghost"} shrink-0 px-3 py-1.5 text-xs`}>
                 {s.cta}
               </Link>
             )}
@@ -99,19 +118,6 @@ export default function OnboardingChecklist({
         ))}
       </ul>
 
-      {canCreateSample && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-ink-700 pt-3">
-          <Link href="/painel/importar?aba=alunos" className="btn-ghost px-3 py-1.5 text-xs">
-            Importar planilha
-          </Link>
-          <button type="button" onClick={createSample} disabled={busy} className="btn-ghost px-3 py-1.5 text-xs">
-            {busy ? "Criando…" : "Criar ficha de exemplo"}
-          </button>
-          <p className="basis-full text-xs text-zinc-500">
-            O exemplo cria um &ldquo;Aluno de exemplo&rdquo; com uma ficha pronta, para você ver como o aluno enxerga. Dá para apagar depois.
-          </p>
-        </div>
-      )}
       {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
     </div>
   );
