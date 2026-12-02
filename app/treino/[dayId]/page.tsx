@@ -3,7 +3,7 @@ import { requireAluno } from "@/lib/auth";
 import BillingBlock from "@/components/BillingBlock";
 import TreinoExec, { type PrevSets } from "@/components/TreinoExec";
 import { addDays, todayISO } from "@/lib/dates";
-import { exerciseKey } from "@/lib/progress";
+import { epley, exerciseKey } from "@/lib/progress";
 import { resolveScheduledDate, type LogLite } from "@/lib/schedule";
 import type { LibraryExercise } from "@/lib/swap";
 import type {
@@ -90,11 +90,16 @@ export default async function TreinoDayPage({
   const sessionsByKey: Record<string, string[]> = {};
   const rowsBySession: Record<string, SessionSet[]> = {};
   const bestByKey: Record<string, number> = {};
+  const bestEst1rmByKey: Record<string, number> = {};
   for (const row of (setsData ?? []) as SessionSet[]) {
     const key = exerciseKey(row);
     if (!wanted.has(key)) continue;
     if (row.load_kg != null) {
       bestByKey[key] = Math.max(bestByKey[key] ?? 0, Number(row.load_kg));
+      if (row.reps != null && row.reps > 0 && row.reps <= 12) {
+        const est = epley(Number(row.load_kg), row.reps);
+        bestEst1rmByKey[key] = Math.max(bestEst1rmByKey[key] ?? 0, est);
+      }
     }
     const ids = (sessionsByKey[key] ??= []);
     if (!ids.includes(row.session_id)) {
@@ -121,6 +126,7 @@ export default async function TreinoDayPage({
       scheduledDate={scheduledDate}
       recentByKey={recentByKey}
       bestByKey={bestByKey}
+      bestEst1rmByKey={bestEst1rmByKey}
     />
   );
 }

@@ -14,7 +14,7 @@ import ExerciseDemo from "@/components/ExerciseDemo";
 import EnablePush from "@/components/EnablePush";
 import BlockTimer from "@/components/BlockTimer";
 import { KIND_LABEL, describeBlock, isBlock } from "@/lib/blocks";
-import { exerciseKey, firstNumber, fmtKg, formatSets } from "@/lib/progress";
+import { epley, exerciseKey, firstNumber, fmtKg, formatSets } from "@/lib/progress";
 import type { SessionDetailItem, SessionMeta, WorkoutDay, WorkoutItem } from "@/lib/types";
 import { applySwap, groupOf, SWAP_REASONS, swapCandidates, type LibraryExercise, type Swap, type SwapReason } from "@/lib/swap";
 
@@ -94,6 +94,7 @@ export default function TreinoExec({
   scheduledDate,
   recentByKey,
   bestByKey,
+  bestEst1rmByKey,
 }: {
   day: WorkoutDay;
   items: WorkoutItem[];
@@ -102,6 +103,7 @@ export default function TreinoExec({
   scheduledDate: string | null;
   recentByKey: Record<string, PrevSets[]>; // últimas sessões, mais recente primeiro
   bestByKey: Record<string, number>;
+  bestEst1rmByKey: Record<string, number>;
 }) {
   const keyOf = (item: WorkoutItem) => exerciseKey({ exercise_id: item.exercise_id, exercise_name: item.name });
 
@@ -290,7 +292,7 @@ export default function TreinoExec({
     sessionId: string | null; // null: ficou na fila do aparelho (sem internet)
     clientId: string; // identifica o treino mesmo antes de chegar ao servidor
     durationMin: number;
-    records: { name: string; load: number; prev: number }[];
+    records: { name: string; load: number; prev: number; kind: "load" | "1rm" }[];
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -460,13 +462,31 @@ export default function TreinoExec({
     clearDraft(day.id);
     setSubmitting(false);
 
-    // Recordes: maior carga da sessão acima do maior valor anterior.
-    const records = items.flatMap((item) => {
-      const prev = bestByKey[exerciseKey({ exercise_id: item.exercise_id, exercise_name: item.name })];
-      const loads = sets.filter((x) => x.exercise_name === item.name && x.load_kg != null).map((x) => x.load_kg!);
-      if (prev == null || loads.length === 0) return [];
+    // Recordes: maior carga OU maior 1RM estimado da sessão acima do maior valor anterior.
+    type Record_ = { name: string; load: number; prev: number; kind: "load" | "1rm" };
+    const records = items.flatMap((item): Record_[] => {
+      const key = exerciseKey({ exercise_id: item.exercise_id, exercise_name: item.name });
+      const itemSets = sets.filter((x) => x.exercise_name === item.name && x.load_kg != null);
+      if (itemSets.length === 0) return [];
+
+      const prevLoad = bestByKey[key];
+      const loads = itemSets.map((x) => x.load_kg!);
       const max = Math.max(...loads);
-      return max > prev ? [{ name: item.name, load: max, prev }] : [];
+      if (prevLoad != null && max > prevLoad) {
+        return [{ name: item.name, load: max, prev: prevLoad, kind: "load" as const }];
+      }
+
+      const prevEst1rm = bestEst1rmByKey[key];
+      const est1rms = itemSets
+        .filter((x) => x.reps != null && x.reps > 0 && x.reps <= 12)
+        .map((x) => epley(x.load_kg!, x.reps!));
+      if (prevEst1rm != null && est1rms.length > 0) {
+        const bestEst1rm = Math.max(...est1rms);
+        if (bestEst1rm > prevEst1rm) {
+          return [{ name: item.name, load: bestEst1rm, prev: prevEst1rm, kind: "1rm" as const }];
+        }
+      }
+      return [];
     });
 
     if (sessionId) dispatchPush();
@@ -856,7 +876,7 @@ function FinishScreen({
     sessionId: string | null;
     clientId: string;
     durationMin: number;
-    records: { name: string; load: number; prev: number }[];
+    records: { name: string; load: number; prev: number; kind: "load" | "1rm" }[];
   };
   onClose: () => void;
 }) {
@@ -923,7 +943,9 @@ function FinishScreen({
             <p className="text-sm font-bold text-brand-300">Novo recorde!</p>
             {result.records.map((r) => (
               <p key={r.name} className="text-sm text-zinc-200">
-                {r.name}: <span className="font-semibold">{fmtKg(r.load)} kg</span>{" "}
+                {r.name}
+                {r.kind === "1rm" ? " (1RM est.)" : ""}:{" "}
+                <span className="font-semibold">{fmtKg(r.load)} kg</span>{" "}
                 <span className="text-zinc-500">(antes {fmtKg(r.prev)} kg)</span>
               </p>
             ))}
