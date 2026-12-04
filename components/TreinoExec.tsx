@@ -15,9 +15,9 @@ import EnablePush from "@/components/EnablePush";
 import BlockTimer from "@/components/BlockTimer";
 import { KIND_LABEL, describeBlock, isBlock } from "@/lib/blocks";
 import { epley, exerciseKey, firstNumber, formatSets } from "@/lib/progress";
-import type { SessionDetailItem, SessionMeta, WorkoutDay, WorkoutItem } from "@/lib/types";
+import { SWAP_REASONS, type SessionDetailItem, type SessionMeta, type SwapReason, type WorkoutDay, type WorkoutItem } from "@/lib/types";
 import { formatKg, parseDecimal } from "@/lib/format";
-import { applySwap, groupOf, SWAP_REASONS, swapCandidates, type LibraryExercise, type Swap, type SwapReason } from "@/lib/swap";
+import { applySwap, groupOf, SWAP_REASON_LABEL, swapCandidates, type LibraryExercise, type Swap } from "@/lib/swap";
 
 // edited: o aluno mexeu no valor (senão é o pré-preenchido, mostrado em cinza)
 type SetRow = { reps: string; load: string; done: boolean; edited?: boolean };
@@ -1188,7 +1188,7 @@ function SwapSheet({
         </div>
 
         <div className="mt-4 flex flex-wrap gap-2" role="radiogroup" aria-label="Motivo da troca">
-          {(Object.keys(SWAP_REASONS) as SwapReason[]).map((r) => (
+          {SWAP_REASONS.map((r) => (
             <button
               key={r}
               type="button"
@@ -1197,7 +1197,7 @@ function SwapSheet({
               onClick={() => setReason(r)}
               className={`chip ${reason === r ? "border-brand-300 text-brand-300" : ""}`}
             >
-              {SWAP_REASONS[r]}
+              {SWAP_REASON_LABEL[r]}
             </button>
           ))}
         </div>

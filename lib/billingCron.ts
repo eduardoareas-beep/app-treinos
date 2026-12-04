@@ -5,12 +5,12 @@ import {
   dueDatesToCreate,
   REMINDER_OFFSET,
   type BillingPayment,
-  type Cycle,
   type ReminderRow,
   type ReminderSettings,
   type ReminderStudent,
   type SubscriptionLite,
 } from "@/lib/billing";
+import type { Cycle } from "@/lib/types";
 
 type SubRow = SubscriptionLite & {
   personal_id: string;

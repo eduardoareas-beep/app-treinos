@@ -1,3 +1,4 @@
+import { ASAAS_ENVIRONMENTS } from "@/lib/types";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { asaasFetch, AsaasError } from "@/lib/asaas";
@@ -8,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 const Body = z.object({
   apiKey: z.string().trim().min(20).max(300).regex(/^\S+$/, "Chave inválida."),
-  environment: z.enum(["sandbox", "production"]),
+  environment: z.enum(ASAAS_ENVIRONMENTS),
 });
 
 // Estado da conexão + dados para cadastrar o webhook. Nunca devolve a chave de API.

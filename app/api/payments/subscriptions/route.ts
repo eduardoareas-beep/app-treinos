@@ -1,3 +1,4 @@
+import { BILLING_TYPES, CYCLES } from "@/lib/types";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { asaasFetch, AsaasError, onlyDigits, validCpfCnpj } from "@/lib/asaas";
@@ -12,9 +13,9 @@ const Body = z.object({
   studentId: z.string().uuid(),
   amount: z.number().positive().max(100000),
   dueDay: z.number().int().min(1).max(28),
-  cycle: z.enum(["MONTHLY", "QUARTERLY", "SEMIANNUALLY"]).default("MONTHLY"),
+  cycle: z.enum(CYCLES).default("MONTHLY"),
   description: z.string().trim().max(120).optional(),
-  billingType: z.enum(["UNDEFINED", "PIX", "CREDIT_CARD"]).default("UNDEFINED"),
+  billingType: z.enum(BILLING_TYPES).default("UNDEFINED"),
   cpf: z.string().optional(),
 });
 

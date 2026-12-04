@@ -1,12 +1,10 @@
 import { normalizeName, searchTerms as terms } from "@/lib/text";
-import type { Exercise, WorkoutItem } from "@/lib/types";
+import type { Exercise, SwapReason, WorkoutItem } from "@/lib/types";
 
 // Troca de exercício pelo aluno durante o treino (docs/specs-troca-exercicio.md).
 // Arquivo sem dependências de servidor: usado pela tela do aluno e pela rota de IA.
 
-export type SwapReason = "ocupado" | "sem_equipamento" | "desconforto";
-
-export const SWAP_REASONS: Record<SwapReason, string> = {
+export const SWAP_REASON_LABEL: Record<SwapReason, string> = {
   ocupado: "Equipamento ocupado",
   sem_equipamento: "Não tem na academia",
   desconforto: "Desconforto",

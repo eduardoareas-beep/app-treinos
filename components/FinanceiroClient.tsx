@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import type { BillingSettings, Payment, Subscription } from "@/lib/types";
+import type { BillingSettings, Cycle, Payment, PaymentProvider, Subscription } from "@/lib/types";
 import { Check, Money, Plus, Trash } from "@/components/Icons";
 import { addDays, shiftMonth, todayISO } from "@/lib/dates";
 import { formatBRL, formatDateBR, monthLabel, parseDecimal, roundMoney } from "@/lib/format";
@@ -18,7 +18,6 @@ import {
   paymentsCsv,
   revenueByMonth,
   summarizeMonth,
-  type Cycle,
 } from "@/lib/billing";
 import { confirmDialog } from "@/lib/confirmDialog";
 import { toast } from "@/lib/toast";
@@ -68,7 +67,7 @@ export default function FinanceiroClient({
   const [dueDate, setDueDate] = useState(today);
   const [dueDay, setDueDay] = useState("10");
   const [cycle, setCycle] = useState<Cycle>("MONTHLY");
-  const [provider, setProvider] = useState<"manual" | "asaas">("manual");
+  const [provider, setProvider] = useState<PaymentProvider>("manual");
   const [cpf, setCpf] = useState("");
 
   const studentsById = useMemo(() => new Map(students.map((s) => [s.id, s])), [students]);

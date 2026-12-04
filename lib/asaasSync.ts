@@ -1,5 +1,6 @@
+import type { PaymentStatus } from "@/lib/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { paymentRow, type AppPaymentStatus, type AsaasPayment } from "@/lib/asaas";
+import { paymentRow, type AsaasPayment } from "@/lib/asaas";
 import { formatBRL, formatDateBR } from "@/lib/format";
 import { firstName } from "@/lib/text";
 
@@ -15,7 +16,7 @@ export async function mirrorPayment(admin: SupabaseClient, p: AsaasPayment, even
     .select("id, status, paid")
     .eq("provider_payment_id", p.id)
     .maybeSingle();
-  const row = paymentRow(p, event, (existing?.status as AppPaymentStatus | undefined) ?? null);
+  const row = paymentRow(p, event, (existing?.status as PaymentStatus | undefined) ?? null);
 
   const { data: saved, error } = await admin
     .from("payments")

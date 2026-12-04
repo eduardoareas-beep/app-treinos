@@ -1,12 +1,10 @@
 import { normalizeName } from "@/lib/text";
 import { MUSCLE_GROUPS } from "@/lib/types";
-import type { Exercise, WorkoutItem } from "@/lib/types";
+import type { Exercise, Level, Mechanic, WorkoutItem } from "@/lib/types";
 
 // Biblioteca global de exercícios (docs/specs-proximas-features.md, item 3).
 // Lógica pura: usada pelo script de importação, pelas telas e pelos testes.
 
-export type CatalogLevel = "iniciante" | "intermediario" | "avancado";
-export type CatalogMechanic = "composto" | "isolado";
 
 // Linha de public.exercise_catalog como a tela recebe.
 export type CatalogExercise = {
@@ -16,8 +14,8 @@ export type CatalogExercise = {
   muscle_group: string;
   secondary: string[];
   equipment: string | null;
-  level: CatalogLevel | null;
-  mechanic: CatalogMechanic | null;
+  level: Level | null;
+  mechanic: Mechanic | null;
   instructions: string | null;
   images: string[];
   video_url: string | null;
@@ -114,13 +112,13 @@ const EQUIPMENT_PT: Record<string, string> = {
   "foam roll": "Rolo",
 };
 
-const LEVEL_PT: Record<string, CatalogLevel> = {
+const LEVEL_PT: Record<string, Level> = {
   beginner: "iniciante",
   intermediate: "intermediario",
   expert: "avancado",
 };
 
-const MECHANIC_PT: Record<string, CatalogMechanic> = {
+const MECHANIC_PT: Record<string, Mechanic> = {
   compound: "composto",
   isolation: "isolado",
 };

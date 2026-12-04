@@ -1,3 +1,4 @@
+import type { AiFeature } from "@/lib/types";
 import Groq from "groq-sdk";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -133,7 +134,7 @@ export async function checkDailyLimit(supabase: SupabaseClient, personalId: stri
 export async function recordUsage(
   supabase: SupabaseClient,
   personalId: string,
-  feature: "generate_workout" | "import_workout",
+  feature: Exclude<AiFeature, "substitute_exercise">,
   usage: AiUsage | undefined,
 ) {
   await supabase.from("ai_usage").insert({

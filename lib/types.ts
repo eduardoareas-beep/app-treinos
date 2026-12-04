@@ -1,4 +1,62 @@
-export type Role = "personal" | "aluno";
+// Vocabulário do domínio: os valores aceitos pelos CHECKs do supabase/schema.sql.
+// Os tipos derivam daqui e os schemas zod usam os mesmos arrays; vocabulary.test.ts
+// confere cada lista contra o schema.sql.
+
+export const ROLES = ["personal", "aluno"] as const;
+export type Role = (typeof ROLES)[number];
+
+export const SEXES = ["M", "F"] as const;
+export type Sex = (typeof SEXES)[number];
+
+export const SCHEDULE_MODES = ["none", "weekly", "rotation"] as const;
+export type ScheduleMode = (typeof SCHEDULE_MODES)[number];
+
+/** Tipo do item da ficha: musculação (séries) ou um bloco com timer. */
+export const ITEM_KINDS = ["strength", "tabata", "amrap", "emom", "fortime", "run"] as const;
+export type ItemKind = (typeof ITEM_KINDS)[number];
+
+export const SWAP_REASONS = ["ocupado", "sem_equipamento", "desconforto"] as const;
+export type SwapReason = (typeof SWAP_REASONS)[number];
+
+/** Nível de treino: do catálogo de exercícios e do pedido de ficha à IA. */
+export const LEVELS = ["iniciante", "intermediario", "avancado"] as const;
+export type Level = (typeof LEVELS)[number];
+
+export const MECHANICS = ["composto", "isolado"] as const;
+export type Mechanic = (typeof MECHANICS)[number];
+
+export const AI_FEATURES = ["generate_workout", "import_workout", "substitute_exercise"] as const;
+export type AiFeature = (typeof AI_FEATURES)[number];
+
+export const APPOINTMENT_STATUSES = ["agendado", "realizado", "faltou"] as const;
+export type AppointmentStatus = (typeof APPOINTMENT_STATUSES)[number];
+
+export const PAYMENT_PROVIDERS = ["manual", "asaas"] as const;
+export type PaymentProvider = (typeof PAYMENT_PROVIDERS)[number];
+
+export const PAYMENT_STATUSES = ["pending", "confirmed", "received", "overdue", "refunded", "canceled"] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
+export const CYCLES = ["MONTHLY", "QUARTERLY", "SEMIANNUALLY"] as const;
+export type Cycle = (typeof CYCLES)[number];
+
+export const SUBSCRIPTION_STATUSES = ["active", "canceled"] as const;
+export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
+
+export const BILLING_TYPES = ["UNDEFINED", "PIX", "CREDIT_CARD"] as const;
+export type BillingType = (typeof BILLING_TYPES)[number];
+
+export const BILLING_POLICIES = ["avisar", "bloquear"] as const;
+export type BillingPolicy = (typeof BILLING_POLICIES)[number];
+
+export const ASAAS_ENVIRONMENTS = ["sandbox", "production"] as const;
+export type AsaasEnvironment = (typeof ASAAS_ENVIRONMENTS)[number];
+
+export const CHECKIN_RESPONSE_STATUSES = ["rascunho", "enviado", "respondido"] as const;
+export type CheckinResponseStatus = (typeof CHECKIN_RESPONSE_STATUSES)[number];
+
+export const MONTHLY_REPORT_STATUSES = ["rascunho", "liberado"] as const;
+export type MonthlyReportStatus = (typeof MONTHLY_REPORT_STATUSES)[number];
 
 export type Profile = {
   id: string;
@@ -7,8 +65,6 @@ export type Profile = {
   onboarding_dismissed_at?: string | null; // checklist do painel dispensado
   created_at: string;
 };
-
-export type Sex = "M" | "F";
 
 export type Student = {
   id: string;
@@ -53,8 +109,6 @@ export type Workout = {
   created_at: string;
 };
 
-export type ScheduleMode = "none" | "weekly" | "rotation";
-
 // Modo "weekly": dia da semana (0 = domingo) → dia da ficha
 export type ScheduleEntry = {
   workout_id: string;
@@ -93,9 +147,6 @@ export type WorkoutItem = {
   created_at: string;
 };
 
-// Tipo do item da ficha: musculação (séries) ou um bloco com timer.
-export type ItemKind = "strength" | "tabata" | "amrap" | "emom" | "fortime" | "run";
-
 export type RunZone = 1 | 2 | 3 | 4 | 5;
 
 // Configuração dos blocos (jsonb). Só os campos do tipo do item são usados.
@@ -133,7 +184,7 @@ export type SessionDetailItem = {
   // Troca feita pelo aluno neste treino (docs/specs-troca-exercicio.md): name é o
   // exercício feito; swapped_from, o que estava na ficha.
   swapped_from?: string | null;
-  swap_reason?: "ocupado" | "sem_equipamento" | "desconforto" | null;
+  swap_reason?: SwapReason | null;
   swap_source?: "ia" | "lista" | null;
 };
 
@@ -342,7 +393,7 @@ export type Appointment = {
   title: string;
   datetime: string; // ISO
   duration_min: number;
-  status: "agendado" | "realizado" | "faltou";
+  status: AppointmentStatus;
   notes: string | null;
   created_at: string;
 };
@@ -359,9 +410,9 @@ export type Payment = {
   paid_date: string | null;
   created_at: string;
   subscription_id?: string | null;
-  provider?: "manual" | "asaas";
+  provider?: PaymentProvider;
   invoice_url?: string | null;
-  status?: "pending" | "confirmed" | "received" | "overdue" | "refunded" | "canceled";
+  status?: PaymentStatus;
   net_amount?: number | null;
 };
 
@@ -372,15 +423,15 @@ export type Subscription = {
   description: string;
   amount: number;
   due_day: number;
-  cycle: "MONTHLY" | "QUARTERLY" | "SEMIANNUALLY";
+  cycle: Cycle;
   start_date: string;
-  status: "active" | "canceled";
-  provider: "manual" | "asaas";
+  status: SubscriptionStatus;
+  provider: PaymentProvider;
 };
 
 export type BillingSettings = {
   personal_id: string;
-  policy: "avisar" | "bloquear";
+  policy: BillingPolicy;
   block_after_days: number;
   reminders: Partial<Record<"d_minus_3" | "d0" | "d_plus_1" | "d_plus_3" | "d_plus_7", boolean>>;
   reminder_texts: Partial<Record<"d_minus_3" | "d0" | "d_plus_1" | "d_plus_3" | "d_plus_7", { title?: string; body?: string }>>;
@@ -418,8 +469,6 @@ export type CheckinAssignment = {
 
 export type CheckinAnswerValue = string | number | boolean | null;
 
-export type CheckinResponseStatus = "rascunho" | "enviado" | "respondido";
-
 export type CheckinResponse = {
   id: string;
   student_id: string;
@@ -448,8 +497,6 @@ export type MonthlyReportMetrics = {
   first_photo: string | null;
   last_photo: string | null;
 };
-
-export type MonthlyReportStatus = "rascunho" | "liberado";
 
 export type MonthlyReport = {
   id: string;

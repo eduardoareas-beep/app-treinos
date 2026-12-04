@@ -6,7 +6,8 @@ import { formatShort, WEEKDAYS_SHORT } from "@/lib/dates";
 import { buildSeries, formatSets } from "@/lib/progress";
 import { STATUS_INFO, type Adherence, type DayState } from "@/lib/adherence";
 import { addDays, todayISO } from "@/lib/dates";
-import { SWAP_REASONS, summarizeSwaps } from "@/lib/swap";
+import { SWAP_REASON_LABEL, summarizeSwaps } from "@/lib/swap";
+import type { SwapReason } from "@/lib/types";
 import type { SessionLog, SessionSet, Student, WorkoutDay } from "@/lib/types";
 import { toast } from "@/lib/toast";
 import { friendlyError } from "@/lib/errorMessage";
@@ -183,10 +184,10 @@ export default function FrequenciaTab({
                   <span className="text-zinc-400">trocado {s.count}×</span>
                 </p>
                 <p className="text-xs text-zinc-400">
-                  {(Object.entries(s.reasons) as [keyof typeof SWAP_REASONS, number][])
+                  {(Object.entries(s.reasons) as [SwapReason, number][])
                     .map(([r, n]) => (
                       <span key={r} className={r === "desconforto" ? "text-red-300" : ""}>
-                        {SWAP_REASONS[r].toLowerCase()} {n}×
+                        {SWAP_REASON_LABEL[r].toLowerCase()} {n}×
                       </span>
                     ))
                     .reduce<React.ReactNode[]>((acc, el, i) => (i ? [...acc, " · ", el] : [el]), [])}
@@ -256,7 +257,7 @@ export default function FrequenciaTab({
                       {swapped.map((d) => (
                         <p key={`swap-${d.item_id}`} className={d.swap_reason === "desconforto" ? "text-red-300" : ""}>
                           ⇄ {d.swapped_from} → <span className="text-zinc-200">{d.name}</span>
-                          {d.swap_reason ? ` (${SWAP_REASONS[d.swap_reason].toLowerCase()})` : ""}
+                          {d.swap_reason ? ` (${SWAP_REASON_LABEL[d.swap_reason].toLowerCase()})` : ""}
                         </p>
                       ))}
                       {blocks.map((b) => (

@@ -2,6 +2,7 @@ import { toCsv } from "@/lib/csv";
 import { formatBRL, formatDateBR, roundMoney } from "@/lib/format";
 import { firstName } from "@/lib/text";
 import { addDays, diffDays } from "@/lib/dates";
+import type { BillingPolicy, Cycle } from "@/lib/types";
 
 // Cobrança: lógica pura (sem banco), usada pelo cron, pelo Financeiro e pelos testes.
 // O SQL `my_billing_status()` espelha billingStatus(); mantenha os dois iguais.
@@ -15,9 +16,7 @@ export type BillingPayment = {
   status?: string | null;
 };
 
-export type BillingPolicy = "avisar" | "bloquear";
 export type BillingStatus = "ok" | "atrasado" | "bloqueado";
-export type Cycle = "MONTHLY" | "QUARTERLY" | "SEMIANNUALLY";
 
 export const CYCLE_MONTHS: Record<Cycle, number> = { MONTHLY: 1, QUARTERLY: 3, SEMIANNUALLY: 6 };
 export const CYCLE_LABEL: Record<Cycle, string> = {

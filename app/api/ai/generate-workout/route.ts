@@ -12,7 +12,7 @@ import { GENERATE_SYSTEM } from "@/lib/ai/prompts";
 import { libraryForPrompt, linkToLibrary } from "@/lib/ai/library";
 import { DraftWorkoutSchema } from "@/lib/ai/workoutSchema";
 import { ageFromBirthDate } from "@/lib/bodyfat";
-import { PARQ_QUESTIONS, type Anamnese, type Assessment, type Exercise, type Student } from "@/lib/types";
+import { LEVELS, PARQ_QUESTIONS, type Anamnese, type Assessment, type Exercise, type Student } from "@/lib/types";
 import { todayISO } from "@/lib/dates";
 
 export const maxDuration = 120;
@@ -22,7 +22,7 @@ const BodySchema = z.object({
   description: z.string().min(3).max(4000),
   daysPerWeek: z.number().int().min(1).max(7),
   sessionMinutes: z.number().int().min(15).max(180),
-  level: z.enum(["iniciante", "intermediario", "avancado"]),
+  level: z.enum(LEVELS),
   // Ajuste de um rascunho já gerado
   adjustment: z.string().max(2000).optional(),
   currentDraft: DraftWorkoutSchema.optional(),

@@ -6,15 +6,15 @@ import { aiConfigured, aiErrorMessage, generateStructured } from "@/lib/ai/clien
 import { SWAP_DAILY_LIMIT } from "@/lib/ai/limits";
 import { libraryForPrompt } from "@/lib/ai/library";
 import { SUBSTITUTE_SYSTEM } from "@/lib/ai/prompts";
-import { SWAP_REASONS, swapCandidates, type LibraryExercise } from "@/lib/swap";
-import type { WorkoutItem } from "@/lib/types";
+import { SWAP_REASON_LABEL, swapCandidates, type LibraryExercise } from "@/lib/swap";
+import { SWAP_REASONS, type WorkoutItem } from "@/lib/types";
 
 // Sugestões de troca de exercício para o aluno (docs/specs-troca-exercicio.md, item 3).
 export const maxDuration = 30;
 
 const BodySchema = z.object({
   itemId: z.string().uuid(),
-  reason: z.enum(["ocupado", "sem_equipamento", "desconforto"]),
+  reason: z.enum(SWAP_REASONS),
 });
 
 const OutputSchema = z.object({
@@ -88,7 +88,7 @@ export async function POST(request: NextRequest) {
   const context = [
     `Exercício da ficha: ${item.name}${item.muscle_group ? ` (${item.muscle_group})` : ""}`,
     `Prescrição: ${[item.sets && `${item.sets} séries`, item.reps && `${item.reps} repetições`].filter(Boolean).join(", ") || "-"}`,
-    `Motivo da troca: ${SWAP_REASONS[reason].toLowerCase()}`,
+    `Motivo da troca: ${SWAP_REASON_LABEL[reason].toLowerCase()}`,
     anamnese?.injuries ? `Lesões/dores informadas: ${anamnese.injuries}` : null,
     anamnese?.restrictions ? `Restrições: ${anamnese.restrictions}` : null,
     "",
