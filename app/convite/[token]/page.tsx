@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { Logo } from "@/components/Icons";
 import ConviteClaim from "@/components/ConviteClaim";
 import { INVITE_ERRORS, isTokenShape } from "@/lib/invites";
+import { firstName as firstNameOf } from "@/lib/text";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ export default async function ConvitePage({ params }: { params: { token: string 
   const preview = (data ?? { status: "invalid" }) as Preview;
   const loggedIn = !!auth?.claims?.sub;
   const ok = preview.status === "ok";
-  const firstName = (preview.student_name ?? "").trim().split(/\s+/)[0];
+  const firstName = firstNameOf(preview.student_name);
 
   return (
     <div className="grid min-h-screen place-items-center px-5 py-10">

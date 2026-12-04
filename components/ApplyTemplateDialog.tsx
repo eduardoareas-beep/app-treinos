@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { dispatchPush } from "@/lib/dispatchPush";
 import { STATUS_INFO, type Adherence, type AdherenceStatus } from "@/lib/adherence";
 import type { Student } from "@/lib/types";
+import { normalizeName } from "@/lib/text";
 
 const MAX_STUDENTS = 50;
 
@@ -48,10 +49,10 @@ export default function ApplyTemplateDialog({
   }, []);
 
   const visible = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = normalizeName(search);
     return students.filter(
       (s) =>
-        (!q || s.full_name.toLowerCase().includes(q)) && (!status || adherence[s.id]?.status === status),
+        (!q || normalizeName(s.full_name).includes(q)) && (!status || adherence[s.id]?.status === status),
     );
   }, [students, adherence, search, status]);
 

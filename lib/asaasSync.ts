@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { paymentRow, type AppPaymentStatus, type AsaasPayment } from "@/lib/asaas";
-import { formatBRL } from "@/lib/billing";
+import { formatBRL, formatDateBR } from "@/lib/format";
+import { firstName } from "@/lib/text";
 
 type Ctx = { personalId: string; subscriptionRowId: string; studentId: string; description: string };
 
@@ -44,7 +45,7 @@ export async function mirrorPayment(admin: SupabaseClient, p: AsaasPayment, even
       {
         user_id: ctx.personalId,
         type: "billing_personal",
-        title: `${(s?.full_name ?? "Aluno").split(" ")[0]} pagou ${formatBRL(Number(saved.amount))}`,
+        title: `${firstName(s?.full_name) || "Aluno"} pagou ${formatBRL(Number(saved.amount))}`,
         body: ctx.description,
         url: "/painel/financeiro",
         dedupe_key: `pagamento:${saved.id}:pago`,
@@ -60,7 +61,7 @@ export async function mirrorPayment(admin: SupabaseClient, p: AsaasPayment, even
           user_id: s.user_id,
           type: "billing",
           title: "Mensalidade disponível",
-          body: `${formatBRL(Number(saved.amount))} com vencimento em ${String(row.due_date ?? p.dueDate).split("-").reverse().join("/")}.`,
+          body: `${formatBRL(Number(saved.amount))} com vencimento em ${formatDateBR(String(row.due_date ?? p.dueDate))}.`,
           url: "/treino/pagamentos",
           dedupe_key: `pagamento:${saved.id}:criada`,
         },

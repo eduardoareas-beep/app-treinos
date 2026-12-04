@@ -1,3 +1,6 @@
+import { toCsv } from "@/lib/csv";
+import { formatBRL, formatDateBR, roundMoney } from "@/lib/format";
+import { firstName } from "@/lib/text";
 import { addDays, diffDays } from "@/lib/dates";
 
 // Cobrança: lógica pura (sem banco), usada pelo cron, pelo Financeiro e pelos testes.
@@ -55,15 +58,6 @@ export const DEFAULT_TEXTS: Record<ReminderKey, { title: string; body: string }>
 
 export const BLOCK_DAYS_MIN = 3;
 export const BLOCK_DAYS_MAX = 30;
-
-export function formatBRL(value: number): string {
-  return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-}
-
-export function formatDateBR(iso: string): string {
-  const [y, m, d] = iso.split("-");
-  return `${d}/${m}/${y}`;
-}
 
 /** Cobrança que conta no financeiro (cancelada/estornada fica de fora). */
 export function isActive(p: Pick<BillingPayment, "status">): boolean {
@@ -138,12 +132,11 @@ export function summarizeMonth(payments: BillingPayment[], month: string, today:
       if (p.due_date < today) atrasado += amount;
     }
   }
-  const round = (n: number) => Math.round(n * 100) / 100;
   return {
-    cobrado: round(cobrado),
-    recebido: round(recebido),
-    aReceber: round(aReceber),
-    atrasado: round(atrasado),
+    cobrado: roundMoney(cobrado),
+    recebido: roundMoney(recebido),
+    aReceber: roundMoney(aReceber),
+    atrasado: roundMoney(atrasado),
     inadimplencia: cobrado > 0 ? Math.round((atrasado / cobrado) * 1000) / 10 : 0,
   };
 }
@@ -195,7 +188,7 @@ export function debtors(payments: BillingPayment[], today: string): Debtor[] {
         paymentIds: [p.id],
       });
     } else {
-      cur.total = Math.round((cur.total + Number(p.amount)) * 100) / 100;
+      cur.total = roundMoney(cur.total + Number(p.amount));
       cur.count += 1;
       cur.paymentIds.push(p.id);
       if (p.due_date < cur.oldestDue) {
@@ -322,7 +315,7 @@ export function buildReminders(input: {
       rows.push({
         user_id: s.personal_id,
         type: "billing_personal",
-        title: `${s.full_name.split(" ")[0]} está em atraso (${formatBRL(Number(p.amount))})`,
+        title: `${firstName(s.full_name)} está em atraso (${formatBRL(Number(p.amount))})`,
         body: `Venceu em ${formatDateBR(p.due_date)}.`,
         url: "/painel/financeiro",
         dedupe_key: `pagamento:${p.id}:personal_d1`,
@@ -339,7 +332,7 @@ export function buildReminders(input: {
     const cfg = input.settingsByPersonal.get(s.personal_id);
     const text = { ...DEFAULT_TEXTS[key], ...(cfg?.texts?.[key] ?? {}) };
     const vars = {
-      nome: s.full_name.split(" ")[0],
+      nome: firstName(s.full_name),
       valor: formatBRL(Number(p.amount)),
       vencimento: formatDateBR(p.due_date),
     };
@@ -355,14 +348,7 @@ export function buildReminders(input: {
   return rows;
 }
 
-// ---------- WhatsApp e CSV ----------
-
-export function whatsappLink(phone: string | null | undefined, text: string): string | null {
-  const digits = (phone ?? "").replace(/\D/g, "");
-  if (digits.length < 10) return null;
-  const full = digits.startsWith("55") && digits.length >= 12 ? digits : `55${digits}`;
-  return `https://wa.me/${full}?text=${encodeURIComponent(text)}`;
-}
+// ---------- Mensagem e CSV ----------
 
 export function chargeMessage(input: {
   name: string;
@@ -372,7 +358,7 @@ export function chargeMessage(input: {
   pixKey?: string | null;
 }): string {
   const lines = [
-    `Oi, ${input.name.split(" ")[0]}! Tudo bem? Sua mensalidade de ${formatBRL(input.total)} venceu em ${formatDateBR(input.oldestDue)}.`,
+    `Oi, ${firstName(input.name)}! Tudo bem? Sua mensalidade de ${formatBRL(input.total)} venceu em ${formatDateBR(input.oldestDue)}.`,
   ];
   if (input.payUrl) lines.push(`Você paga por Pix ou cartão aqui: ${input.payUrl}`);
   else if (input.pixKey) lines.push(`Chave Pix: ${input.pixKey}`);
@@ -380,27 +366,19 @@ export function chargeMessage(input: {
   return lines.join("\n");
 }
 
-function csvCell(v: string | number): string {
-  const s = String(v);
-  return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
 /** CSV com `;` e vírgula decimal, para abrir direto no Excel brasileiro. */
 export function paymentsCsv(
   rows: { student: string; description: string; amount: number; due_date: string; paid: boolean; paid_date: string | null }[],
 ): string {
-  const head = ["Aluno", "Descrição", "Valor", "Vencimento", "Situação", "Pago em"];
-  const body = rows.map((r) =>
-    [
+  return toCsv([
+    ["Aluno", "Descrição", "Valor", "Vencimento", "Situação", "Pago em"],
+    ...rows.map((r) => [
       r.student,
       r.description,
       Number(r.amount).toFixed(2).replace(".", ","),
       formatDateBR(r.due_date),
       r.paid ? "Pago" : "Em aberto",
-      r.paid_date ? formatDateBR(r.paid_date.slice(0, 10)) : "",
-    ]
-      .map(csvCell)
-      .join(";"),
-  );
-  return "﻿" + [head.join(";"), ...body].join("\r\n");
+      r.paid_date ? formatDateBR(r.paid_date) : "",
+    ]),
+  ]);
 }

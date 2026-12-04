@@ -1,4 +1,4 @@
-import { normalizeName } from "@/lib/progress";
+import { normalizeName, searchTerms as tokens } from "@/lib/text";
 import type { Exercise } from "@/lib/types";
 import type { DraftWorkout } from "@/lib/ai/workoutSchema";
 
@@ -11,8 +11,6 @@ export function libraryForPrompt(library: Pick<Exercise, "id" | "name" | "muscle
     .join("\n");
 }
 
-const STOP = new Set(["com", "de", "da", "do", "na", "no", "em", "e", "a", "o"]);
-const tokens = (s: string) => normalizeName(s).split(/[^a-z0-9]+/).filter((t) => t && !STOP.has(t));
 
 // Garante que exercise_id aponte para um exercício real do personal. Se a IA
 // não ligou (ou ligou errado), tenta casar pelo nome; senão fica null ("novo").

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Check, Plus } from "@/components/Icons";
 import { confirmDialog } from "@/lib/confirmDialog";
-import { decodeCsvBytes, parseDelimited } from "@/lib/csv";
+import { decodeCsvBytes, downloadCsv, parseDelimited } from "@/lib/csv";
 import { parseXlsx } from "@/lib/xlsx";
 import {
   FIELDS,
@@ -25,7 +25,8 @@ import {
   type Mapping,
   type RowStatus,
 } from "@/lib/importAlunos";
-import { inviteListText, inviteMessage, inviteUrl, whatsappUrl } from "@/lib/invites";
+import { inviteListText, inviteMessage, inviteUrl } from "@/lib/invites";
+import { whatsappUrl } from "@/lib/phone";
 
 export type RecentBatch = { id: string; count: number; unlinked: number; createdAt: string };
 
@@ -48,15 +49,6 @@ const STATUS_UI: Record<RowStatus, { label: string; cls: string }> = {
   duplicado_arquivo: { label: "Repetido", cls: "text-amber-200" },
   duplicado_existente: { label: "Já cadastrado", cls: "text-amber-200" },
 };
-
-function download(name: string, content: string) {
-  const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
-}
 
 const colName = (headers: string[], i: number) => headers[i]?.trim() || `Coluna ${i + 1}`;
 
@@ -302,7 +294,7 @@ export default function ImportAlunos({
             </div>
           )}
 
-          <button type="button" onClick={() => download("modelo-alunos.csv", templateCsv())} className="text-sm font-medium text-brand-300 hover:underline">
+          <button type="button" onClick={() => downloadCsv("modelo-alunos.csv", templateCsv())} className="text-sm font-medium text-brand-300 hover:underline">
             Baixar modelo da planilha
           </button>
           <p className="text-xs text-zinc-500">
@@ -448,7 +440,7 @@ export default function ImportAlunos({
               </button>
             )}
             {result.errors + result.duplicates > 0 && (
-              <button type="button" onClick={() => download("alunos-nao-importados.csv", problemsCsv(result.rows))} className="btn-ghost">
+              <button type="button" onClick={() => downloadCsv("alunos-nao-importados.csv", problemsCsv(result.rows))} className="btn-ghost">
                 Baixar erros e duplicados
               </button>
             )}

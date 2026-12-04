@@ -2,12 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAluno } from "@/lib/auth";
 import type { MonthlyReport } from "@/lib/types";
+import { monthLabel } from "@/lib/format";
 import { ChevronLeft } from "@/components/Icons";
-
-function monthLabel(iso: string) {
-  const [y, m] = iso.split("-");
-  return new Date(Number(y), Number(m) - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
-}
 
 export default async function MeuMesPage({ params }: { params: { month: string } }) {
   const { supabase, user } = await requireAluno();

@@ -9,6 +9,7 @@ import { DEFAULT_WEEKLY_TARGET } from "@/lib/adherence";
 import { weeklyStreak } from "@/lib/charts";
 import { weekStartOf } from "@/lib/checkin";
 import type { ScheduleEntry, Student, Workout, WorkoutDay } from "@/lib/types";
+import { firstName as firstNameOf } from "@/lib/text";
 
 export default async function TreinoPage() {
   const { supabase, user } = await requireAluno();
@@ -108,7 +109,7 @@ export default async function TreinoPage() {
         })
       : null;
 
-  const firstName = student.full_name.split(" ")[0];
+  const firstName = firstNameOf(student.full_name);
 
   return (
     <div className="space-y-6">

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { whatsappNumber, whatsappUrl } from "@/lib/phone";
 import {
   billingStatus,
   buildReminders,
@@ -9,7 +10,6 @@ import {
   paymentsCsv,
   revenueByMonth,
   summarizeMonth,
-  whatsappLink,
   type BillingPayment,
   type ReminderStudent,
 } from "@/lib/billing";
@@ -219,11 +219,11 @@ test("buildReminders: preferência do aluno desligada", () => {
   assert.equal(rows.length, 0);
 });
 
-test("whatsappLink e mensagem de cobrança", () => {
-  assert.equal(whatsappLink(null, "x"), null);
-  assert.equal(whatsappLink("123", "x"), null);
-  assert.match(whatsappLink("(11) 98888-7777", "oi")!, /^https:\/\/wa\.me\/5511988887777\?text=oi$/);
-  assert.match(whatsappLink("5511988887777", "oi")!, /wa\.me\/5511988887777/);
+test("whatsapp e mensagem de cobrança", () => {
+  assert.equal(whatsappNumber(null), null);
+  assert.equal(whatsappNumber("123"), null);
+  assert.match(whatsappUrl("(11) 98888-7777", "oi"), /^https:\/\/wa\.me\/5511988887777\?text=oi$/);
+  assert.match(whatsappUrl("5511988887777", "oi"), /wa\.me\/5511988887777/);
   const msg = chargeMessage({ name: "Ana Souza", total: 250, oldestDue: "2026-10-10", payUrl: "https://pay/x" });
   assert.match(msg, /Oi, Ana!/);
   assert.match(msg, /10\/10\/2026/);

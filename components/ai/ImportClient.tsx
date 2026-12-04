@@ -12,6 +12,7 @@ import type { ImportedWorkout } from "@/lib/ai/workoutSchema";
 import { workoutState } from "@/lib/schedule";
 import { confirmDialog } from "@/lib/confirmDialog";
 import type { Workout } from "@/lib/types";
+import { normalizeName } from "@/lib/text";
 
 type Status = "uploading" | "reading" | "ready" | "error";
 
@@ -71,8 +72,11 @@ export default function ImportClient({
 
   function guessTarget(w: ImportedWorkout) {
     if (!w.student_name) return { target: "", newName: "" };
-    const n = w.student_name.toLowerCase().trim();
-    const match = studentList.find((s) => s.full_name.toLowerCase().includes(n) || n.includes(s.full_name.toLowerCase()));
+    const n = normalizeName(w.student_name);
+    const match = studentList.find((s) => {
+      const name = normalizeName(s.full_name);
+      return name.includes(n) || n.includes(name);
+    });
     return match ? { target: match.id, newName: "" } : { target: "new", newName: w.student_name };
   }
 

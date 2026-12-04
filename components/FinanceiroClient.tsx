@@ -4,20 +4,20 @@ import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { BillingSettings, Payment, Subscription } from "@/lib/types";
 import { Check, Money, Plus, Trash } from "@/components/Icons";
-import { addDays, todayISO } from "@/lib/dates";
+import { addDays, shiftMonth, todayISO } from "@/lib/dates";
+import { formatBRL, formatDateBR, monthLabel, parseDecimal, roundMoney } from "@/lib/format";
+import { downloadCsv } from "@/lib/csv";
+import { whatsappNumber, whatsappUrl } from "@/lib/phone";
 import {
   chargeMessage,
   CYCLE_LABEL,
   debtors,
   dueDatesToCreate,
-  formatBRL,
-  formatDateBR,
   isActive,
   monthOf,
   paymentsCsv,
   revenueByMonth,
   summarizeMonth,
-  whatsappLink,
   type Cycle,
 } from "@/lib/billing";
 import { confirmDialog } from "@/lib/confirmDialog";
@@ -34,17 +34,6 @@ export type FinStudent = {
 };
 
 type Filter = "todas" | "abertas" | "pagas" | "atrasadas";
-
-function shiftMonth(month: string, delta: number) {
-  const [y, m] = month.split("-").map(Number);
-  const idx = y * 12 + (m - 1) + delta;
-  return `${Math.floor(idx / 12)}-${String((idx % 12) + 1).padStart(2, "0")}`;
-}
-
-function monthLabel(month: string) {
-  const [y, m] = month.split("-").map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
-}
 
 export default function FinanceiroClient({
   personalId,
@@ -116,8 +105,8 @@ export default function FinanceiroClient({
   }
 
   function parseAmount() {
-    const amount = parseFloat(valor.replace(",", "."));
-    return Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) / 100 : null;
+    const amount = parseDecimal(valor);
+    return amount != null && amount > 0 ? roundMoney(amount) : null;
   }
 
   async function handleSaveAvulso() {
@@ -270,7 +259,7 @@ export default function FinanceiroClient({
   }
 
   function exportCsv() {
-    const csv = paymentsCsv(
+    downloadCsv(`financeiro-${month}.csv`, paymentsCsv(
       payments
         .filter((p) => isActive(p) && monthOf(p.due_date) === month)
         .sort((a, b) => a.due_date.localeCompare(b.due_date))
@@ -282,13 +271,7 @@ export default function FinanceiroClient({
           paid: p.paid,
           paid_date: p.paid_date,
         })),
-    );
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `financeiro-${month}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    ));
   }
 
   const chips: [Filter, string][] = [
@@ -489,7 +472,7 @@ export default function FinanceiroClient({
               const s = studentsById.get(d.student_id);
               const open = payments.filter((p) => d.paymentIds.includes(p.id));
               const payUrl = open.find((p) => p.invoice_url)?.invoice_url ?? null;
-              const link = whatsappLink(
+              const link = whatsappNumber(s?.phone) && whatsappUrl(
                 s?.phone,
                 chargeMessage({
                   name: s?.full_name ?? "",

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { requireAluno } from "@/lib/auth";
 import PrintButton from "@/components/PrintButton";
 import { ChevronLeft } from "@/components/Icons";
-import { formatBRL, formatDateBR } from "@/lib/billing";
+import { formatBRL, formatDateBR } from "@/lib/format";
 import type { Payment, Student } from "@/lib/types";
 
 // Recibo simples, imprimível/PDF. Não é nota fiscal.
@@ -51,7 +51,7 @@ export default async function ReciboPage({ params }: { params: { id: string } })
           </div>
           <div>
             <dt className="text-xs uppercase tracking-wide text-neutral-500">Data do pagamento</dt>
-            <dd>{p.paid_date ? formatDateBR(p.paid_date.slice(0, 10)) : "—"}</dd>
+            <dd>{p.paid_date ? formatDateBR(p.paid_date) : "—"}</dd>
           </div>
           <div>
             <dt className="text-xs uppercase tracking-wide text-neutral-500">Forma</dt>

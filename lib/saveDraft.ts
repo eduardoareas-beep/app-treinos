@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { EXERCISE_MEDIA } from "@/lib/exerciseMedia";
-import { normalizeName } from "@/lib/progress";
+import { normalizeName } from "@/lib/text";
 import { todayISO } from "@/lib/dates";
 import type { Exercise } from "@/lib/types";
 import type { DraftWorkout } from "@/lib/ai/workoutSchema";

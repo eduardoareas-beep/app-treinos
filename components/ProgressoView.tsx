@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import LineChart from "@/components/LineChart";
 import { TrendUp } from "@/components/Icons";
-import { fmtKg, formatSets, type ExerciseSeries, type SessionPoint } from "@/lib/progress";
+import { formatSets, type ExerciseSeries, type SessionPoint } from "@/lib/progress";
+import { formatKg } from "@/lib/format";
 
 type Metric = "maxLoad" | "volume" | "est1rm" | "totalReps";
 type Period = "3m" | "6m" | "1a" | "tudo";
@@ -95,12 +96,12 @@ export default function ProgressoView({ series }: { series: ExerciseSeries[] }) 
         <div className="grid grid-cols-3 gap-3">
           <div className="card p-3">
             <p className="text-xs text-zinc-400">Recorde</p>
-            <p className="mt-1 text-lg font-bold">{record != null ? `${fmtKg(record)} kg` : "—"}</p>
+            <p className="mt-1 text-lg font-bold">{record != null ? `${formatKg(record)} kg` : "—"}</p>
           </div>
           <div className="card p-3">
             <p className="text-xs text-zinc-400">Primeira → última</p>
             <p className="mt-1 text-lg font-bold">
-              {first != null && last != null ? `${fmtKg(first)} → ${fmtKg(last)}` : "—"}
+              {first != null && last != null ? `${formatKg(first)} → ${formatKg(last)}` : "—"}
             </p>
           </div>
           <div className="card p-3">

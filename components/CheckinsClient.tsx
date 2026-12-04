@@ -4,16 +4,12 @@ import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { CheckinAssignment, CheckinForm, CheckinResponse, MonthlyReport, Student } from "@/lib/types";
 import { DEFAULT_CHECKIN_FORM_NAME, DEFAULT_CHECKIN_QUESTIONS, questionLabel } from "@/lib/checkin";
+import { monthLabel } from "@/lib/format";
 import { Check, Chat } from "@/components/Icons";
 
 type StudentLite = Pick<Student, "id" | "full_name">;
 
 const WEEKDAYS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
-
-function monthLabel(iso: string) {
-  const [y, m] = iso.split("-");
-  return new Date(Number(y), Number(m) - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
-}
 
 export default function CheckinsClient({
   personalId,

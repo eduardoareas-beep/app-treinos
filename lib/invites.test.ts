@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { inviteListText, inviteMessage, inviteState, inviteUrl, isTokenShape, reengageMessage, whatsappUrl } from "@/lib/invites";
+import { inviteListText, inviteMessage, inviteState, inviteUrl, isTokenShape } from "@/lib/invites";
+import { reengageMessage } from "@/lib/churn";
+import { whatsappUrl } from "@/lib/phone";
 
 test("token: 16+ caracteres base64url", () => {
   assert.ok(isTokenShape("Ab3_-Zq9Xk2LmN0pQr4StUvW"));

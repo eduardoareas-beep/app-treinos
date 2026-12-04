@@ -1,4 +1,4 @@
-import { normalizeName } from "@/lib/progress";
+import { normalizeName, searchTerms as terms } from "@/lib/text";
 import type { Exercise, WorkoutItem } from "@/lib/types";
 
 // Troca de exercício pelo aluno durante o treino (docs/specs-troca-exercicio.md).
@@ -30,8 +30,6 @@ const RELATED: Record<string, string[]> = {
 };
 const MIN_SAME_GROUP = 3;
 
-const STOP = new Set(["com", "de", "da", "do", "na", "no", "em", "e", "a", "o", "para", "maquina"]);
-const terms = (s: string) => normalizeName(s).split(/[^a-z0-9]+/).filter((t) => t.length > 1 && !STOP.has(t));
 
 // Grupo do item: o da ficha ou, se vazio, o do exercício da biblioteca ligado a ele.
 export function groupOf(item: Pick<WorkoutItem, "muscle_group" | "exercise_id">, library: LibraryExercise[]) {

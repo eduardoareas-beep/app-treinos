@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Check, Copy } from "@/components/Icons";
 import QrCode from "@/components/QrCode";
-import { inviteMessage, whatsappUrl } from "@/lib/invites";
+import { inviteMessage } from "@/lib/invites";
+import { whatsappUrl } from "@/lib/phone";
 
 /** Link recém-gerado: copiar, WhatsApp (texto editável) e QR code. */
 export default function InviteLinks({

@@ -22,8 +22,9 @@ import TreinosTab from "@/components/aluno/TreinosTab";
 import AvaliacoesTab from "@/components/aluno/AvaliacoesTab";
 import AnamneseTab from "@/components/aluno/AnamneseTab";
 import InviteCard, { type InviteInfo } from "@/components/InviteCard";
-import { reengageMessage, whatsappUrl } from "@/lib/invites";
-import { CHURN_INFO, type ChurnRisk } from "@/lib/churn";
+import { whatsappUrl } from "@/lib/phone";
+import { CHURN_INFO, type ChurnRisk, reengageMessage } from "@/lib/churn";
+import { firstName } from "@/lib/text";
 
 type Tab = "treinos" | "frequencia" | "evolucao" | "avaliacoes" | "anamnese";
 
@@ -140,7 +141,7 @@ export default function AlunoDetail({
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-brand-300">Próximos passos</p>
               <h2 id="student-setup-title" className="mt-1 font-semibold text-zinc-100">
-                Vamos preparar a experiência de {student.full_name.split(" ")[0]}?
+                Vamos preparar a experiência de {firstName(student.full_name)}?
               </h2>
               <p className="mt-1 text-sm text-zinc-400">
                 Complete estas etapas para deixar o aluno pronto para começar.

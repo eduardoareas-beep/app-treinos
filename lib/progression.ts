@@ -1,3 +1,4 @@
+import { formatKg } from "@/lib/format";
 import type { WorkoutItem } from "@/lib/types";
 
 // Sugestão automática de carga (docs/specs-progressao-offline-saude.md, 2a).
@@ -39,10 +40,6 @@ function setsTotal(sets: string | null) {
   return nums.length ? Math.max(...nums) : 1;
 }
 
-function fmt(n: number) {
-  return String(Math.round(n * 100) / 100).replace(".", ",");
-}
-
 const roundTo = (value: number, step: number) => Math.round(value / step) * step;
 
 // sessions: últimas sessões do exercício, mais recente primeiro (séries feitas).
@@ -74,7 +71,7 @@ export function suggestLoad(
       kind: "up",
       load: lastLoad + step,
       reps: isDouble ? range!.min : target,
-      reason: `você fez ${total}×${target} com ${fmt(lastLoad)} kg`,
+      reason: `você fez ${total}×${target} com ${formatKg(lastLoad)} kg`,
     };
   }
 

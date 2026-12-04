@@ -1,18 +1,12 @@
 import type { SessionSet } from "@/lib/types";
+import { normalizeName } from "@/lib/text";
+import { formatKg } from "@/lib/format";
 
 // Primeiro número de um texto livre: "22,5 kg" → 22.5, "8-12" → 8.
 export function firstNumber(text: string | null | undefined): number | null {
   if (!text) return null;
   const m = text.replace(",", ".").match(/\d+(\.\d+)?/);
   return m ? Number(m[0]) : null;
-}
-
-export function normalizeName(name: string) {
-  return name
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .trim();
 }
 
 // Mesmo exercício entre fichas diferentes: pelo id da biblioteca, ou pelo nome.
@@ -108,13 +102,9 @@ export function formatSets(sets: { reps: number | null; load_kg: number | null }
   const loads = sets.map((s) => s.load_kg);
   const sameLoad = loads.every((l) => l === loads[0]);
   const reps = sets.map((s) => (s.reps == null ? "?" : String(s.reps))).join(", ");
-  if (sameLoad && loads[0] != null) return `${fmtKg(loads[0])} kg × ${reps}`;
+  if (sameLoad && loads[0] != null) return `${formatKg(loads[0])} kg × ${reps}`;
   if (sameLoad) return `${reps} reps`;
   return sets
-    .map((s) => `${s.load_kg == null ? "-" : fmtKg(s.load_kg)}×${s.reps ?? "?"}`)
+    .map((s) => `${s.load_kg == null ? "-" : formatKg(s.load_kg)}×${s.reps ?? "?"}`)
     .join(", ");
-}
-
-export function fmtKg(n: number) {
-  return Number.isInteger(n) ? String(n) : n.toFixed(1).replace(".", ",");
 }

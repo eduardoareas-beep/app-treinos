@@ -9,6 +9,8 @@ import { Users, Plus } from "@/components/Icons";
 import { sortByAttention, STATUS_INFO, type Adherence, type AdherenceStatus } from "@/lib/adherence";
 import ApplyTemplateDialog from "@/components/ApplyTemplateDialog";
 import { CHURN_INFO, sortByRisk, type ChurnLevel, type ChurnRisk } from "@/lib/churn";
+import { normalizeEmail, normalizeName } from "@/lib/text";
+import { parsePhone } from "@/lib/phone";
 
 type SortKey = "recentes" | "status" | "adesao" | "ultimo" | "risco";
 
@@ -36,10 +38,10 @@ export default function AlunosClient({
   const [sortKey, setSortKey] = useState<SortKey>(initialRisk ? "risco" : initialStatus ? "status" : "recentes");
 
   const [query, setQuery] = useState("");
-  const needle = normalize(query.trim());
+  const needle = normalizeName(query.trim());
 
   const visible = students
-    .filter((s) => !needle || normalize(`${s.full_name} ${s.email ?? ""} ${s.phone ?? ""}`).includes(needle))
+    .filter((s) => !needle || normalizeName(`${s.full_name} ${s.email ?? ""} ${s.phone ?? ""}`).includes(needle))
     .filter((s) => !statusFilter || adherence[s.id]?.status === statusFilter)
     .filter((s) => !riskFilter || risk[s.id]?.level === riskFilter)
     .sort((a, b) => {
@@ -100,8 +102,8 @@ export default function AlunosClient({
       .insert({
         personal_id: personalId,
         full_name: fullName.trim(),
-        email: email.trim() || null,
-        phone: phone.trim() || null,
+        email: normalizeEmail(email).value,
+        phone: parsePhone(phone).display || null,
         goal: goal.trim() || null,
       })
       .select()
@@ -427,9 +429,4 @@ export default function AlunosClient({
       )}
     </div>
   );
-}
-
-// Busca sem diferenciar maiúsculas nem acentos ("jose" encontra "José")
-function normalize(text: string) {
-  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }

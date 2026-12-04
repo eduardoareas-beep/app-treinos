@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { addDays, diffDays, toISODate, todayISO, weekdayOf } from "@/lib/dates";
+import { addDays, diffDays, localDateOf, todayISO, weekdayOf } from "@/lib/dates";
 import { currentWorkout, plannedDays, type LogLite } from "@/lib/schedule";
 import type { ScheduleEntry, Student, Workout } from "@/lib/types";
 
@@ -42,7 +42,6 @@ export type DayState = "done" | "missed" | "extra" | "planned" | "rest";
 
 export type LogRow = LogLite & { student_id: string };
 
-const localDate = (ts: string) => toISODate(new Date(ts));
 
 function plannedDates(workouts: Workout[], schedule: ScheduleEntry[], from: string, to: string) {
   const map = new Map<string, string>();
@@ -60,19 +59,19 @@ export function computeAdherence(
   today = todayISO(),
 ): Adherence {
   const target = student.weekly_target ?? DEFAULT_WEEKLY_TARGET;
-  const logDates = logs.map((l) => localDate(l.completed_at)).sort();
+  const logDates = logs.map((l) => localDateOf(l.completed_at)).sort();
   const lastDate = logDates[logDates.length - 1] ?? null;
   const daysSince = lastDate ? diffDays(today, lastDate) : null;
   const done7 = logDates.filter((d) => d > addDays(today, -7)).length;
   const done30 = logDates.filter((d) => d > addDays(today, -WINDOW)).length;
 
-  const created = localDate(student.created_at);
+  const created = localDateOf(student.created_at);
   const from = created > addDays(today, -(WINDOW - 1)) ? created : addDays(today, -(WINDOW - 1));
   const planned = plannedDates(workouts, schedule, from, today);
   const fulfilled = new Set<string>();
   logs.forEach((l) => {
     if (l.scheduled_date) fulfilled.add(l.scheduled_date);
-    else if (planned.has(localDate(l.completed_at))) fulfilled.add(localDate(l.completed_at));
+    else if (planned.has(localDateOf(l.completed_at))) fulfilled.add(localDateOf(l.completed_at));
   });
 
   let rate: number | null;
@@ -132,7 +131,7 @@ export function buildHeatmap(
   const start = addDays(end, -(weeks * 7 - 1));
   const planned = plannedDates(workouts, schedule, start, end);
   const fulfilled = new Set(logs.map((l) => l.scheduled_date).filter(Boolean) as string[]);
-  const logged = new Set(logs.map((l) => localDate(l.completed_at)));
+  const logged = new Set(logs.map((l) => localDateOf(l.completed_at)));
   logged.forEach((d) => planned.has(d) && fulfilled.add(d));
 
   const out: { date: string; state: DayState; future: boolean }[] = [];

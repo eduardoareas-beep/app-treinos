@@ -8,6 +8,7 @@ import { confirmDialog } from "@/lib/confirmDialog";
 import { toast } from "@/lib/toast";
 import { friendlyError } from "@/lib/errorMessage";
 import { omitId } from "@/lib/omit";
+import { todayISO } from "@/lib/dates";
 
 type StudentLite = Pick<Student, "id" | "full_name">;
 
@@ -20,12 +21,6 @@ const STATUS_OPTIONS: {
   { value: "realizado", label: "Realizado", activeClass: "border-emerald-400 text-emerald-400" },
   { value: "faltou", label: "Faltou", activeClass: "border-red-400 text-red-400" },
 ];
-
-function todayISODate() {
-  const now = new Date();
-  const offset = now.getTimezoneOffset();
-  return new Date(now.getTime() - offset * 60000).toISOString().slice(0, 10);
-}
 
 export default function AgendaClient({
   personalId,
@@ -43,7 +38,7 @@ export default function AgendaClient({
 
   const [title, setTitle] = useState("Aula");
   const [studentId, setStudentId] = useState<string>("");
-  const [date, setDate] = useState(todayISODate());
+  const [date, setDate] = useState(todayISO());
   const [time, setTime] = useState("08:00");
   const [durationMin, setDurationMin] = useState(60);
   const [notes, setNotes] = useState("");
@@ -57,7 +52,7 @@ export default function AgendaClient({
   function resetForm() {
     setTitle("Aula");
     setStudentId("");
-    setDate(todayISODate());
+    setDate(todayISO());
     setTime("08:00");
     setDurationMin(60);
     setNotes("");

@@ -14,8 +14,9 @@ import ExerciseDemo from "@/components/ExerciseDemo";
 import EnablePush from "@/components/EnablePush";
 import BlockTimer from "@/components/BlockTimer";
 import { KIND_LABEL, describeBlock, isBlock } from "@/lib/blocks";
-import { epley, exerciseKey, firstNumber, fmtKg, formatSets } from "@/lib/progress";
+import { epley, exerciseKey, firstNumber, formatSets } from "@/lib/progress";
 import type { SessionDetailItem, SessionMeta, WorkoutDay, WorkoutItem } from "@/lib/types";
+import { formatKg, parseDecimal } from "@/lib/format";
 import { applySwap, groupOf, SWAP_REASONS, swapCandidates, type LibraryExercise, type Swap, type SwapReason } from "@/lib/swap";
 
 // edited: o aluno mexeu no valor (senão é o pré-preenchido, mostrado em cinza)
@@ -39,14 +40,7 @@ function formatMMSS(totalSeconds: number) {
 }
 
 function numOrEmpty(n: number | null | undefined) {
-  return n == null ? "" : String(n).replace(".", ",");
-}
-
-function parseNum(text: string): number | null {
-  const t = text.trim().replace(",", ".");
-  if (!t) return null;
-  const n = Number(t);
-  return Number.isFinite(n) ? n : null;
+  return n == null ? "" : formatKg(n);
 }
 
 // Linha compacta de um exercício fora de foco — feito ou ainda por vir.
@@ -394,14 +388,14 @@ export default function TreinoExec({
         };
       }
       const list = rows[item.id] ?? [];
-      const loads = list.filter((r) => r.done).map((r) => parseNum(r.load)).filter((n): n is number => n != null);
+      const loads = list.filter((r) => r.done).map((r) => parseDecimal(r.load)).filter((n): n is number => n != null);
       const sug = suggestions[item.id];
       return {
         item_id: item.id,
         name: item.name,
         sets_done: list.filter((r) => r.done).length,
         sets_total: totals.perItem[item.id] ?? 1,
-        load: loads.length ? `${fmtKg(Math.max(...loads))} kg` : item.load,
+        load: loads.length ? `${formatKg(Math.max(...loads))} kg` : item.load,
         suggested_kg: sug && sug.kind !== "none" ? sug.load : null,
         done_kg: loads.length ? Math.max(...loads) : null,
         ...(swaps[item.id]
@@ -422,8 +416,8 @@ export default function TreinoExec({
           exercise_id: item.exercise_id,
           exercise_name: item.name,
           set_index: i + 1,
-          reps: parseNum(r.reps) == null ? null : Math.round(parseNum(r.reps)!),
-          load_kg: parseNum(r.load),
+          reps: parseDecimal(r.reps) == null ? null : Math.round(parseDecimal(r.reps)!),
+          load_kg: parseDecimal(r.load),
           done: true,
         })),
     );
@@ -945,8 +939,8 @@ function FinishScreen({
               <p key={r.name} className="text-sm text-zinc-200">
                 {r.name}
                 {r.kind === "1rm" ? " (1RM est.)" : ""}:{" "}
-                <span className="font-semibold">{fmtKg(r.load)} kg</span>{" "}
-                <span className="text-zinc-500">(antes {fmtKg(r.prev)} kg)</span>
+                <span className="font-semibold">{formatKg(r.load)} kg</span>{" "}
+                <span className="text-zinc-500">(antes {formatKg(r.prev)} kg)</span>
               </p>
             ))}
           </div>
@@ -1265,7 +1259,7 @@ function SuggestionChip({ suggestion: s }: { suggestion?: Suggestion }) {
       className={`inline-flex flex-wrap items-center gap-1 rounded-lg border px-2 py-1 text-left text-xs ${tone}`}
     >
       <span className="font-semibold">
-        {icon} {fmtKg(s.load)} kg{s.reps && s.kind !== "same" ? ` × ${s.reps}` : ""}
+        {icon} {formatKg(s.load)} kg{s.reps && s.kind !== "same" ? ` × ${s.reps}` : ""}
       </span>
       {s.reason && <span className="text-zinc-400">({s.reason})</span>}
       {open && (

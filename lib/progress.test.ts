@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildSeries, epley, exerciseKey, firstNumber, formatSets, normalizeName } from "@/lib/progress";
+import { buildSeries, epley, exerciseKey, firstNumber, formatSets } from "@/lib/progress";
+import { normalizeName } from "@/lib/text";
 import type { SessionSet } from "@/lib/types";
 
 const row = (over: Partial<SessionSet>): SessionSet => ({

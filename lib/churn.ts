@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { addDays, diffDays, toISODate, todayISO } from "@/lib/dates";
+import { firstName } from "@/lib/text";
+import { addDays, diffDays, localDateOf, todayISO } from "@/lib/dates";
 import { loadAdherence, type Adherence } from "@/lib/adherence";
+import { formatDecimal } from "@/lib/format";
 import type { Student } from "@/lib/types";
 
 // Risco de churn por aluno (docs/specs-churn-rpe.md, item 3).
@@ -52,7 +54,6 @@ export type ChurnInput = {
   today?: string;
 };
 
-const localDate = (ts: string) => toISODate(new Date(ts));
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function levelOf(score: number): ChurnLevel {
@@ -66,12 +67,12 @@ export function levelOf(score: number): ChurnLevel {
 export function frequencyDrop(logs: { completed_at: string }[], createdAt: string, today = todayISO()) {
   const recentFrom = addDays(today, -13);
   const baseTo = addDays(today, -14);
-  const created = localDate(createdAt);
+  const created = localDateOf(createdAt);
   const baseFrom = created > addDays(today, -55) ? created : addDays(today, -55);
   const baseDays = diffDays(baseTo, baseFrom) + 1;
   if (baseDays < 14) return null;
 
-  const dates = logs.map((l) => localDate(l.completed_at));
+  const dates = logs.map((l) => localDateOf(l.completed_at));
   const recent = dates.filter((d) => d >= recentFrom && d <= today).length;
   const base = dates.filter((d) => d >= baseFrom && d <= baseTo).length;
   const baseWeekly = (base * 7) / baseDays;
@@ -97,7 +98,7 @@ export function computeChurn({
   // 1. Dias sem treinar
   const since = adherence.daysSince;
   if (since == null) {
-    if (diffDays(today, localDate(student.created_at)) >= 7) add(W.neverTrained, "nunca treinou");
+    if (diffDays(today, localDateOf(student.created_at)) >= 7) add(W.neverTrained, "nunca treinou");
   } else if (since >= 14) add(W.inactive14, `${since} dias sem treinar`);
   else if (since >= 10) add(W.inactive10, `${since} dias sem treinar`);
   else if (since >= 7) add(W.inactive7, `${since} dias sem treinar`);
@@ -106,7 +107,7 @@ export function computeChurn({
   const freq = frequencyDrop(logs, student.created_at, today);
   if (freq) {
     const pct = Math.round(freq.drop * 100);
-    const reason = `frequência caiu ${pct}% (${fmtWeekly(freq.baseWeekly)} → ${fmtWeekly(freq.recentWeekly)}/semana)`;
+    const reason = `frequência caiu ${pct}% (${formatDecimal(freq.baseWeekly)} → ${formatDecimal(freq.recentWeekly)}/semana)`;
     if (freq.drop >= 0.6) add(W.drop60, reason);
     else if (freq.drop >= 0.4) add(W.drop40, reason);
     else if (freq.drop >= 0.25) add(W.drop25, reason);
@@ -122,7 +123,7 @@ export function computeChurn({
 
   // 5. Esforço alto: média das 3 últimas notas dos últimos 30 dias (mín. 2)
   const lastRatings = ratings
-    .filter((r) => localDate(r.completed_at) > addDays(today, -30))
+    .filter((r) => localDateOf(r.completed_at) > addDays(today, -30))
     .sort((a, b) => b.completed_at.localeCompare(a.completed_at))
     .slice(0, 3);
   if (lastRatings.length >= 2) {
@@ -145,7 +146,7 @@ export function computeChurn({
 
   // 7. Sumiu do app
   if (student.last_seen_at) {
-    const away = diffDays(today, localDate(student.last_seen_at));
+    const away = diffDays(today, localDateOf(student.last_seen_at));
     if (away >= 14) add(W.appAway14, `não abre o app há ${away} dias`);
     else if (away >= 7) add(W.appAway7, `não abre o app há ${away} dias`);
   }
@@ -153,10 +154,6 @@ export function computeChurn({
   signals.sort((a, b) => b.points - a.points);
   const score = Math.min(100, signals.reduce((s, x) => s + x.points, 0));
   return { student_id: student.id, score, level: levelOf(score), reasons: signals.map((s) => s.reason) };
-}
-
-function fmtWeekly(n: number) {
-  return (Math.round(n * 10) / 10).toString().replace(".", ",");
 }
 
 export function sortByRisk(a: ChurnRisk | undefined, b: ChurnRisk | undefined) {
@@ -207,4 +204,11 @@ export async function loadChurn(supabase: SupabaseClient, personalId: string) {
     if (r) risk.set(s.id, r);
   }
   return { ...base, risk };
+}
+
+// Reengajamento (aluno sumido/em risco): não é sobre vincular a conta, é só puxar assunto.
+export function reengageMessage(personalName: string | null, studentName: string): string {
+  const first = firstName(studentName);
+  const who = personalName?.trim() || "seu personal";
+  return `Oi${first ? `, ${first}` : ""}! Aqui é ${who}. Tudo bem? Faz um tempo que não vejo você treinar, aconteceu alguma coisa?`;
 }

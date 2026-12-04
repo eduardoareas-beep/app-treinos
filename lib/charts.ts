@@ -1,18 +1,12 @@
-import { addDays, toISODate, todayISO, weekdayOf } from "@/lib/dates";
+import { addDays, localDateOf, mondayOf, todayISO } from "@/lib/dates";
 import { computeAdherence, type AdherenceStatus } from "@/lib/adherence";
-import { normalizeName } from "@/lib/progress";
+import { normalizeName } from "@/lib/text";
 import { currentWorkout, plannedDays, type LogLite } from "@/lib/schedule";
 import type { ScheduleEntry, SessionSet, Student, Workout } from "@/lib/types";
 
 // Cálculos dos gráficos (docs/specs-graficos.md). Funções puras: recebem os
 // dados já carregados e "hoje", para serem testáveis.
 
-const localDate = (ts: string) => toISODate(new Date(ts));
-
-// Segunda-feira da semana de uma data.
-export function mondayOf(iso: string) {
-  return addDays(iso, -((weekdayOf(iso) + 6) % 7));
-}
 
 // ---------------------------------------------------------------------------
 // 1. Adesão da carteira por semana
@@ -51,10 +45,10 @@ export function weeklyPortfolio(
     const counts: Record<PortfolioStatus, number> = { em_dia: 0, atencao: 0, em_risco: 0, sumido: 0 };
 
     for (const s of students) {
-      if (!s.user_id || localDate(s.created_at) > asOf) continue;
+      if (!s.user_id || localDateOf(s.created_at) > asOf) continue;
       const ws = workouts.filter((w) => w.student_id === s.id);
       if (!currentWorkout(ws, asOf)) continue;
-      const ls = logs.filter((l) => l.student_id === s.id && localDate(l.completed_at) <= asOf);
+      const ls = logs.filter((l) => l.student_id === s.id && localDateOf(l.completed_at) <= asOf);
       const status = computeAdherence(s, ws, schedule, ls, asOf).status as AdherenceStatus;
       if ((PORTFOLIO_STATUSES as readonly string[]).includes(status)) counts[status as PortfolioStatus]++;
     }
@@ -126,7 +120,7 @@ export function groupCountsByDay(
   const counts = new Map<string, number>();
   for (const s of sets) {
     if (!s.done) continue;
-    const key = `${localDate(s.performed_at)}|${groupOf(s)}`;
+    const key = `${localDateOf(s.performed_at)}|${groupOf(s)}`;
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   return Array.from(counts.entries()).map(([key, n]) => {
@@ -206,7 +200,7 @@ export function weeklyStreak(
   const thisMonday = mondayOf(today);
   const daysByWeek = new Map<string, Set<string>>();
   for (const l of logs) {
-    const d = localDate(l.completed_at);
+    const d = localDateOf(l.completed_at);
     const wk = mondayOf(d);
     if (!daysByWeek.has(wk)) daysByWeek.set(wk, new Set());
     daysByWeek.get(wk)!.add(d);

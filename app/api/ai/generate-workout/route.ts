@@ -13,6 +13,7 @@ import { libraryForPrompt, linkToLibrary } from "@/lib/ai/library";
 import { DraftWorkoutSchema } from "@/lib/ai/workoutSchema";
 import { ageFromBirthDate } from "@/lib/bodyfat";
 import { PARQ_QUESTIONS, type Anamnese, type Assessment, type Exercise, type Student } from "@/lib/types";
+import { todayISO } from "@/lib/dates";
 
 export const maxDuration = 120;
 
@@ -32,7 +33,7 @@ function studentContext(student: Student, anamnese: Anamnese | null, assessment:
   const lines: string[] = [];
   if (student.sex) lines.push(`Sexo: ${student.sex === "F" ? "feminino" : "masculino"}`);
   if (student.birth_date) {
-    lines.push(`Idade: ${ageFromBirthDate(student.birth_date, new Date().toISOString().slice(0, 10))} anos`);
+    lines.push(`Idade: ${ageFromBirthDate(student.birth_date, todayISO())} anos`);
   }
   if (student.goal) lines.push(`Objetivo cadastrado: ${student.goal}`);
   if (anamnese) {

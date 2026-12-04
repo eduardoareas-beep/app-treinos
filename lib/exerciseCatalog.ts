@@ -1,4 +1,4 @@
-import { normalizeName } from "@/lib/progress";
+import { normalizeName } from "@/lib/text";
 import { MUSCLE_GROUPS } from "@/lib/types";
 import type { Exercise, WorkoutItem } from "@/lib/types";
 
@@ -31,13 +31,12 @@ export type CatalogRow = Omit<CatalogExercise, "id"> & { source_id: string };
 
 // ---------- Texto ----------
 
-export const normalizeText = normalizeName;
 
 // Todos os termos da busca precisam aparecer (sem acento) no nome ou nos apelidos.
 export function matchesQuery(q: string, name: string, aliases: readonly string[] = []) {
-  const terms = normalizeText(q).split(/\s+/).filter(Boolean);
+  const terms = normalizeName(q).split(/\s+/).filter(Boolean);
   if (terms.length === 0) return true;
-  const haystack = normalizeText([name, ...aliases].join(" "));
+  const haystack = normalizeName([name, ...aliases].join(" "));
   return terms.every((t) => haystack.includes(t));
 }
 
@@ -177,10 +176,10 @@ export function parseTranslationLine(line: string): Translation {
 
 // Apelidos sem repetir o nome nem entre si (comparação sem acento).
 export function dedupeAliases(name: string, aliases: string[]): string[] {
-  const seen = new Set([normalizeText(name)]);
+  const seen = new Set([normalizeName(name)]);
   const out: string[] = [];
   for (const a of aliases) {
-    const key = normalizeText(a);
+    const key = normalizeName(a);
     if (!key || seen.has(key)) continue;
     seen.add(key);
     out.push(a.trim());
@@ -197,9 +196,9 @@ export function buildCatalogRow(
   opts: { seedNames?: string[]; allSeedNames?: string[]; imageBase?: string } = {},
 ): CatalogRow {
   const base = opts.imageBase ?? "/exercises";
-  const seedKeys = new Set((opts.allSeedNames ?? opts.seedNames ?? []).map(normalizeText));
+  const seedKeys = new Set((opts.allSeedNames ?? opts.seedNames ?? []).map(normalizeName));
   // Se o apelido escrito à mão é nome de seed (de qualquer item), o mapeamento por foto manda.
-  const own = tr.aliases.filter((a) => !seedKeys.has(normalizeText(a)));
+  const own = tr.aliases.filter((a) => !seedKeys.has(normalizeName(a)));
   return {
     name: tr.name,
     aliases: dedupeAliases(tr.name, [...own, ...(opts.seedNames ?? [])]),
@@ -250,7 +249,7 @@ export function findNameClashes(rows: Pick<CatalogRow, "source_id" | "name" | "a
   const owners = new Map<string, Set<string>>();
   for (const r of rows) {
     for (const n of [r.name, ...r.aliases]) {
-      const key = normalizeText(n);
+      const key = normalizeName(n);
       if (!owners.has(key)) owners.set(key, new Set());
       owners.get(key)!.add(r.source_id);
     }

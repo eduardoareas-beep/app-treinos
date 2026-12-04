@@ -16,6 +16,11 @@ export function todayISO(): string {
   return toISODate(new Date());
 }
 
+/** Dia (no fuso do Brasil) em que um timestamp aconteceu. */
+export function localDateOf(ts: string): string {
+  return toISODate(new Date(ts));
+}
+
 // Aritmética em UTC meio-dia para não sofrer com horário de verão.
 function parse(iso: string): Date {
   const [y, m, d] = iso.split("-").map(Number);
@@ -30,6 +35,18 @@ export function addDays(iso: string, n: number): string {
 
 export function weekdayOf(iso: string): number {
   return parse(iso).getUTCDay();
+}
+
+/** Segunda-feira da semana de uma data. */
+export function mondayOf(iso: string): string {
+  return addDays(iso, -((weekdayOf(iso) + 6) % 7));
+}
+
+/** Mês "YYYY-MM" deslocado: shiftMonth("2026-01", -1) → "2025-12". */
+export function shiftMonth(month: string, delta: number): string {
+  const [y, m] = month.split("-").map(Number);
+  const idx = y * 12 + (m - 1) + delta;
+  return `${Math.floor(idx / 12)}-${String((idx % 12) + 1).padStart(2, "0")}`;
 }
 
 export function diffDays(a: string, b: string): number {

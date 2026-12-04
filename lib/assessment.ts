@@ -1,5 +1,6 @@
 import type { Assessment, PostureGrade, PostureKey } from "@/lib/types";
 import { SKINFOLD_FIELDS } from "@/lib/types";
+import { formatShort } from "@/lib/dates";
 import { PROTOCOLS } from "@/lib/bodyfat";
 
 // Definições compartilhadas entre a aba Avaliações (personal) e a tela
@@ -44,19 +45,6 @@ export const POSTURE_ITEMS: { key: PostureKey; label: string }[] = [
 
 export const POSTURE_GRADES: PostureGrade[] = ["leve", "moderado", "acentuado"];
 
-export function formatDateBR(iso: string) {
-  return iso.split("-").reverse().join("/");
-}
-
-function formatShortDate(iso: string) {
-  const [, m, d] = iso.split("-");
-  return `${d}/${m}`;
-}
-
-export function fmtNum(n: number) {
-  return String(Math.round(n * 10) / 10).replace(".", ",");
-}
-
 // Soma das dobras preenchidas (null se nenhuma).
 export function foldSum(a: Assessment): number | null {
   const vals = SKINFOLD_FIELDS.map((f) => a[f.key] as number | null);
@@ -77,7 +65,7 @@ export type ChartSpec = { title: string; unit: string; color?: string; data: { l
 export function assessmentCharts(sorted: Assessment[]): ChartSpec[] {
   const series = (pick: (a: Assessment) => number | null) =>
     sorted
-      .map((a) => ({ label: formatShortDate(a.date), value: pick(a) }))
+      .map((a) => ({ label: formatShort(a.date), value: pick(a) }))
       .filter((p): p is { label: string; value: number } => p.value != null);
 
   const all: ChartSpec[] = [

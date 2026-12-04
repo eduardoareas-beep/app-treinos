@@ -4,7 +4,8 @@ import { requireAluno } from "@/lib/auth";
 import AssessmentCharts from "@/components/avaliacoes/AssessmentCharts";
 import AssessmentCard from "@/components/avaliacoes/AssessmentCard";
 import { ChevronLeft } from "@/components/Icons";
-import { bmi, fmtNum, formatDateBR } from "@/lib/assessment";
+import { bmi } from "@/lib/assessment";
+import { formatDateBR, formatDecimal } from "@/lib/format";
 import type { Assessment } from "@/lib/types";
 import { withoutJoin } from "@/lib/withoutJoin";
 
@@ -43,9 +44,9 @@ export default async function MinhasAvaliacoesPage() {
           <div>
             <p className="mb-2 text-xs text-zinc-500">Última avaliação: {formatDateBR(latest.date)}</p>
             <div className="grid grid-cols-3 gap-3">
-              <Stat label="Peso" value={latest.weight != null ? `${fmtNum(latest.weight)} kg` : "—"} />
-              <Stat label="% gordura" value={latest.body_fat != null ? `${fmtNum(latest.body_fat)}%` : "—"} />
-              <Stat label="IMC" value={latestBmi ? fmtNum(latestBmi) : "—"} />
+              <Stat label="Peso" value={latest.weight != null ? `${formatDecimal(latest.weight)} kg` : "—"} />
+              <Stat label="% gordura" value={latest.body_fat != null ? `${formatDecimal(latest.body_fat)}%` : "—"} />
+              <Stat label="IMC" value={latestBmi ? formatDecimal(latestBmi) : "—"} />
             </div>
           </div>
 
