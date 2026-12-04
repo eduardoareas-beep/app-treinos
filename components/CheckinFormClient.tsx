@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { CheckinAnswerValue, CheckinForm, CheckinResponse } from "@/lib/types";
 import { todayISO } from "@/lib/dates";
+import { friendlyError } from "@/lib/errorMessage";
 
 export default function CheckinFormClient({
   studentId,
@@ -56,7 +57,7 @@ export default function CheckinFormClient({
     const { error: err } = await supabase.from("checkin_responses").upsert(payload, { onConflict: "student_id,week_start" });
     setSaving(false);
     if (err) {
-      setError(err.message);
+      setError(friendlyError(err));
       return;
     }
     // Peso respondido alimenta os gráficos de avaliação (campo "peso" do modelo padrão).

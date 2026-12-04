@@ -141,7 +141,7 @@ export default function ChatApp({
       .single();
     setSending(false);
     if (insertError || !data) {
-      setError(insertError?.message ?? "Não foi possível enviar.");
+      setError(friendlyError(insertError, "Não foi possível enviar."));
       return false;
     }
     setMessages((prev) => (prev.some((m) => m.id === data.id) ? prev : [...prev, data as Message]));
@@ -175,7 +175,7 @@ export default function ChatApp({
     });
     if (upError) {
       setSending(false);
-      setError(upError.message);
+      setError(friendlyError(upError));
       return;
     }
     const { data: signed } = await supabase.storage.from("chat").createSignedUrl(path, TEN_YEARS);

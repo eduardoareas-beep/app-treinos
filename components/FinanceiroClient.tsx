@@ -122,7 +122,7 @@ export default function FinanceiroClient({
       .select()
       .single();
     setSaving(false);
-    if (insertError || !data) return setError(insertError?.message ?? "Não foi possível salvar o lançamento.");
+    if (insertError || !data) return setError(friendlyError(insertError, "Não foi possível salvar o lançamento."));
     setPayments((prev) => [...prev, data as Payment]);
     setForm(null);
     resetForm();

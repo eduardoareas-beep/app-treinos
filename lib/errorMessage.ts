@@ -5,7 +5,13 @@ export function friendlyError(
   error: unknown,
   fallback = "Não foi possível completar a ação. Tente de novo.",
 ): string {
-  const raw = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  // Erros do Supabase chegam como objetos simples ({ message, code }), não como Error.
+  const raw =
+    typeof error === "string"
+      ? error
+      : error && typeof error === "object" && typeof (error as { message?: unknown }).message === "string"
+        ? (error as { message: string }).message
+        : "";
   if (!raw) return fallback;
 
   if (/duplicate key value violates unique constraint/i.test(raw)) {

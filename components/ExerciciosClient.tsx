@@ -56,7 +56,7 @@ export default function ExerciciosClient({
       .select()
       .single();
     if (error || !data) {
-      setNotice(error?.message ?? "Não foi possível personalizar.");
+      setNotice(friendlyError(error, "Não foi possível personalizar."));
       return;
     }
     setExercises((prev) => [data as Exercise, ...prev]);
@@ -390,7 +390,7 @@ function MineTab({
       .single();
     setSaving(false);
     if (insertError || !data) {
-      setError(insertError?.message ?? "Não foi possível salvar o exercício.");
+      setError(friendlyError(insertError, "Não foi possível salvar o exercício."));
       return;
     }
     setExercises((prev) => [data as Exercise, ...prev]);

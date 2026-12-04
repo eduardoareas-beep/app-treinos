@@ -27,6 +27,7 @@ import {
 } from "@/lib/importAlunos";
 import { inviteListText, inviteMessage, inviteUrl } from "@/lib/invites";
 import { whatsappUrl } from "@/lib/phone";
+import { friendlyError } from "@/lib/errorMessage";
 
 export type RecentBatch = { id: string; count: number; unlinked: number; createdAt: string };
 
@@ -183,7 +184,7 @@ export default function ImportAlunos({
     } catch (e) {
       // lote parcial: o que já entrou pode ser desfeito pelo mesmo lote
       await supabase.rpc("undo_import_batch", { p_batch: batch });
-      setError(`A importação falhou e foi desfeita: ${(e as { message?: string }).message ?? "erro desconhecido"}.`);
+      setError(`A importação falhou e foi desfeita: ${friendlyError(e)}`);
     } finally {
       setBusy(false);
     }

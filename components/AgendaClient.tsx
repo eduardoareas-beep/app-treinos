@@ -108,7 +108,7 @@ export default function AgendaClient({
     setSaving(false);
 
     if (insertError || !data) {
-      setError(insertError?.message ?? "Não foi possível salvar o compromisso.");
+      setError(friendlyError(insertError, "Não foi possível salvar o compromisso."));
       return;
     }
 

@@ -13,6 +13,7 @@ import { workoutState } from "@/lib/schedule";
 import { confirmDialog } from "@/lib/confirmDialog";
 import type { Workout } from "@/lib/types";
 import { normalizeName } from "@/lib/text";
+import { friendlyError } from "@/lib/errorMessage";
 
 type Status = "uploading" | "reading" | "ready" | "error";
 
@@ -85,14 +86,14 @@ export default function ImportClient({
     const { error: upError } = await supabase.storage.from("imports").upload(path, file, {
       contentType: file.type || undefined,
     });
-    if (upError) return patch(entry.key, { status: "error", error: upError.message });
+    if (upError) return patch(entry.key, { status: "error", error: friendlyError(upError) });
 
     const { data: job, error: jobError } = await supabase
       .from("import_jobs")
       .insert({ personal_id: personalId, file_path: path, file_name: file.name })
       .select()
       .single();
-    if (jobError || !job) return patch(entry.key, { status: "error", error: jobError?.message ?? "Erro" });
+    if (jobError || !job) return patch(entry.key, { status: "error", error: friendlyError(jobError) });
 
     patch(entry.key, { jobId: job.id, status: "reading" });
     const res = await fetch("/api/ai/import-workout", {
@@ -205,7 +206,7 @@ export default function ImportClient({
       return true;
     } catch (e) {
       patchDraft(entry.key, i, { saving: false });
-      setNotice((e as Error).message ?? "Não foi possível salvar.");
+      setNotice(friendlyError(e, "Não foi possível salvar."));
       return false;
     }
   }

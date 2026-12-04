@@ -12,6 +12,7 @@ import {
   REMINDER_LABEL,
   type ReminderKey,
 } from "@/lib/billing";
+import { friendlyError } from "@/lib/errorMessage";
 
 const KEYS = Object.keys(REMINDER_LABEL) as ReminderKey[];
 
@@ -55,7 +56,7 @@ export default function BillingSettingsCard({
       });
     if (e) {
       setState("error");
-      setError(e.message);
+      setError(friendlyError(e));
       return;
     }
     setDays(String(clampBlockDays(parseInt(days, 10))));

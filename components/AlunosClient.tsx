@@ -11,6 +11,7 @@ import ApplyTemplateDialog from "@/components/ApplyTemplateDialog";
 import { CHURN_INFO, sortByRisk, type ChurnLevel, type ChurnRisk } from "@/lib/churn";
 import { normalizeEmail, normalizeName } from "@/lib/text";
 import { parsePhone } from "@/lib/phone";
+import { friendlyError } from "@/lib/errorMessage";
 
 type SortKey = "recentes" | "status" | "adesao" | "ultimo" | "risco";
 
@@ -112,7 +113,7 @@ export default function AlunosClient({
     setSaving(false);
 
     if (insertError || !data) {
-      setError(insertError?.message ?? "Não foi possível salvar o aluno.");
+      setError(friendlyError(insertError, "Não foi possível salvar o aluno."));
       return;
     }
 

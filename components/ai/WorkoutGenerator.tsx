@@ -10,6 +10,7 @@ import { saveDraftAsWorkout } from "@/lib/saveDraft";
 import { dispatchPush } from "@/lib/dispatchPush";
 import type { DraftWorkout } from "@/lib/ai/workoutSchema";
 import type { Student } from "@/lib/types";
+import { friendlyError } from "@/lib/errorMessage";
 
 // Ao salvar com uma ficha já ativa, pergunta o que fazer com ela em vez de
 // simplesmente empilhar as duas sem avisar (mesmo padrão de TreinosTab.tsx —
@@ -110,7 +111,7 @@ export default function WorkoutGenerator({
       dispatchPush();
       router.push(`/painel/alunos/${student.id}/ficha/${workoutId}`);
     } catch (e) {
-      setError((e as Error).message ?? "Não foi possível salvar.");
+      setError(friendlyError(e, "Não foi possível salvar."));
       setSaving(false);
     }
   }

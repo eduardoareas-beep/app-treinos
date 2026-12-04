@@ -29,3 +29,10 @@ test("sem padrão reconhecido cai no texto genérico, nunca mostra o erro cru", 
   assert.equal(friendlyError(null), "Não foi possível completar a ação. Tente de novo.");
   assert.equal(friendlyError(new Error(""), "sem internet"), "sem internet");
 });
+
+test("traduz o erro do Supabase, que é um objeto simples e não um Error", () => {
+  assert.equal(
+    friendlyError({ message: 'duplicate key value violates unique constraint "x"', code: "23505", details: null, hint: null }),
+    "Já existe um registro com esses dados.",
+  );
+});

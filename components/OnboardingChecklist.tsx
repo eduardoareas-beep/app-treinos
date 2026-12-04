@@ -8,6 +8,7 @@ import { Check } from "@/components/Icons";
 import { saveDraftAsWorkout } from "@/lib/saveDraft";
 import { SAMPLE_STUDENT, SAMPLE_WORKOUT } from "@/lib/sampleWorkout";
 import type { Checklist } from "@/lib/onboarding";
+import { friendlyError } from "@/lib/errorMessage";
 
 /** Checklist do início do painel. Os passos vêm calculados do servidor; aqui só dispensar e criar o exemplo. */
 export default function OnboardingChecklist({
@@ -50,7 +51,7 @@ export default function OnboardingChecklist({
       router.push(`/painel/alunos/${student.id}`);
       router.refresh();
     } catch (e) {
-      setError((e as { message?: string }).message ?? "Não foi possível criar o exemplo.");
+      setError(friendlyError(e, "Não foi possível criar o exemplo."));
       setBusy(false);
     }
   }

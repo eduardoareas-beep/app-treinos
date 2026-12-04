@@ -6,6 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { DEFAULT_CONFIG } from "@/lib/blocks";
 import { itemFromCatalog, itemFromExercise, type CatalogExercise } from "@/lib/exerciseCatalog";
 import type { Exercise } from "@/lib/types";
+import { friendlyError } from "@/lib/errorMessage";
 
 type Day = { id: string; label: string; title: string | null; order_index: number };
 type WorkoutOpt = {
@@ -51,7 +52,7 @@ export default function UseInWorkoutSheet({
       .then(({ data, error: err }) => {
         if (!alive) return;
         if (err) {
-          setError(err.message);
+          setError(friendlyError(err));
           setWorkouts([]);
           return;
         }
@@ -98,7 +99,7 @@ export default function UseInWorkoutSheet({
     });
     setSaving(false);
     if (insertError) {
-      setError(insertError.message);
+      setError(friendlyError(insertError));
       return;
     }
     setAdded({ studentId: current.student_id, workoutId: current.id });

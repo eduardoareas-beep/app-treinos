@@ -7,6 +7,7 @@ import { dispatchPush } from "@/lib/dispatchPush";
 import { STATUS_INFO, type Adherence, type AdherenceStatus } from "@/lib/adherence";
 import type { Student } from "@/lib/types";
 import { normalizeName } from "@/lib/text";
+import { friendlyError } from "@/lib/errorMessage";
 
 const MAX_STUDENTS = 50;
 
@@ -86,7 +87,7 @@ export default function ApplyTemplateDialog({
     });
     setSaving(false);
     if (error) {
-      setMessage({ ok: false, text: error.message });
+      setMessage({ ok: false, text: friendlyError(error) });
       return;
     }
     dispatchPush();

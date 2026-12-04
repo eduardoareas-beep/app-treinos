@@ -6,6 +6,7 @@ import type { CheckinAssignment, CheckinForm, CheckinResponse, MonthlyReport, St
 import { DEFAULT_CHECKIN_FORM_NAME, DEFAULT_CHECKIN_QUESTIONS, questionLabel } from "@/lib/checkin";
 import { monthLabel } from "@/lib/format";
 import { Check, Chat } from "@/components/Icons";
+import { friendlyError } from "@/lib/errorMessage";
 
 type StudentLite = Pick<Student, "id" | "full_name">;
 
@@ -57,7 +58,7 @@ export default function CheckinsClient({
       .select("*")
       .single();
     if (err || !data) {
-      setError(err?.message ?? "Não deu para criar o formulário padrão.");
+      setError(friendlyError(err, "Não deu para criar o formulário padrão."));
       return null;
     }
     setForms([data as CheckinForm]);
@@ -90,7 +91,7 @@ export default function CheckinsClient({
       .single();
     setSaving(false);
     if (err || !data) {
-      setError(err?.message ?? "Não deu para atribuir o check-in.");
+      setError(friendlyError(err, "Não deu para atribuir o check-in."));
       return;
     }
     setAssignments((prev) => [...prev.filter((a) => a.id !== (data as CheckinAssignment).id), data as CheckinAssignment]);
