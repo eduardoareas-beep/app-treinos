@@ -2,6 +2,8 @@ import type { PaymentStatus } from "@/lib/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { paymentRow, type AsaasPayment } from "@/lib/asaas";
 import { isPaid } from "@/lib/billing";
+import { notify } from "@/lib/notify";
+import type { NotificationRow } from "@/lib/notifications";
 import { formatBRL, formatDateBR } from "@/lib/format";
 import { firstName } from "@/lib/text";
 
@@ -41,35 +43,31 @@ export async function mirrorPayment(admin: SupabaseClient, p: AsaasPayment, even
   if (error || !saved) throw new Error("falha ao gravar cobrança");
 
   const becamePaid = isPaid(row) && !(existing && isPaid(existing));
-  if (becamePaid) {
-    const { data: s } = await admin.from("students").select("full_name").eq("id", ctx.studentId).maybeSingle();
-    await admin.from("notifications").upsert(
-      {
+  const created = !existing && !isPaid(row);
+  if (becamePaid || created) {
+    const { data: s } = await admin.from("students").select("full_name, user_id").eq("id", ctx.studentId).maybeSingle();
+    const rows: NotificationRow[] = [];
+    if (becamePaid) {
+      rows.push({
         user_id: ctx.personalId,
         type: "billing_personal",
         title: `${firstName(s?.full_name) || "Aluno"} pagou ${formatBRL(Number(saved.amount))}`,
         body: ctx.description,
         url: "/painel/financeiro",
         dedupe_key: `pagamento:${saved.id}:pago`,
-      },
-      { onConflict: "dedupe_key", ignoreDuplicates: true },
-    );
-  }
-  if (!existing && !isPaid(row)) {
-    const { data: s } = await admin.from("students").select("user_id").eq("id", ctx.studentId).maybeSingle();
-    if (s?.user_id) {
-      await admin.from("notifications").upsert(
-        {
-          user_id: s.user_id,
-          type: "billing",
-          title: "Mensalidade disponível",
-          body: `${formatBRL(Number(saved.amount))} com vencimento em ${formatDateBR(String(row.due_date ?? p.dueDate))}.`,
-          url: "/treino/pagamentos",
-          dedupe_key: `pagamento:${saved.id}:criada`,
-        },
-        { onConflict: "dedupe_key", ignoreDuplicates: true },
-      );
+      });
     }
+    if (created && s?.user_id) {
+      rows.push({
+        user_id: s.user_id,
+        type: "billing",
+        title: "Mensalidade disponível",
+        body: `${formatBRL(Number(saved.amount))} com vencimento em ${formatDateBR(String(row.due_date ?? p.dueDate))}.`,
+        url: "/treino/pagamentos",
+        dedupe_key: `pagamento:${saved.id}:criada`,
+      });
+    }
+    await notify(admin, rows);
   }
   return saved.id as string;
 }

@@ -3,6 +3,7 @@ import { formatBRL, formatDateBR, roundMoney } from "@/lib/format";
 import { firstName } from "@/lib/text";
 import { addDays, diffDays } from "@/lib/dates";
 import { LIMITS, PAYMENT_STATUSES, type BillingPolicy, type Cycle, type PaymentStatus } from "@/lib/types";
+import type { NotificationRow } from "@/lib/notifications";
 
 // Cobrança: lógica pura (sem banco), usada pelo cron, pelo Financeiro e pelos testes.
 // O SQL `my_billing_status()` espelha billingStatus(); mantenha os dois iguais.
@@ -285,15 +286,6 @@ export type ReminderSettings = {
   texts?: Partial<Record<ReminderKey, { title?: string; body?: string }>>;
 };
 
-export type ReminderRow = {
-  user_id: string;
-  type: "billing" | "billing_personal";
-  title: string;
-  body: string;
-  url: string;
-  dedupe_key: string;
-};
-
 export function reminderKeyFor(late: number): ReminderKey | null {
   for (const [key, off] of Object.entries(REMINDER_OFFSET) as [ReminderKey, number][]) {
     if (off === late) return key;
@@ -317,17 +309,15 @@ export type ReminderStudent = {
  * - aluno: no máximo 1 por dia (vence a cobrança mais atrasada);
  * - personal: 1 aviso no D+1 de cada cobrança, não conta no limite do aluno;
  * - `dedupe_key` por cobrança e tipo, então rodar o cron de novo não reenvia.
- * `studentWants` / `personalWants` aplicam as preferências de notificação.
+ * As preferências de notificação são aplicadas por notify() (lib/notifications).
  */
 export function buildReminders(input: {
   payments: BillingPayment[];
   students: ReminderStudent[];
   settingsByPersonal: Map<string, ReminderSettings>;
   today: string;
-  studentWants?: (userId: string) => boolean;
-  personalWants?: (userId: string) => boolean;
-}): ReminderRow[] {
-  const rows: ReminderRow[] = [];
+}): NotificationRow[] {
+  const rows: NotificationRow[] = [];
   const studentById = new Map(input.students.map((s) => [s.id, s]));
   const chosen = new Map<string, { p: BillingPayment; key: ReminderKey }>();
 
@@ -340,7 +330,7 @@ export function buildReminders(input: {
     const cfg = input.settingsByPersonal.get(s.personal_id);
     const enabled = { ...DEFAULT_REMINDERS, ...(cfg?.reminders ?? {}) };
 
-    if (key === "d_plus_1" && (input.personalWants?.(s.personal_id) ?? true)) {
+    if (key === "d_plus_1") {
       rows.push({
         user_id: s.personal_id,
         type: "billing_personal",
@@ -351,7 +341,7 @@ export function buildReminders(input: {
       });
     }
 
-    if (!enabled[key] || !s.user_id || !(input.studentWants?.(s.user_id) ?? true)) continue;
+    if (!enabled[key] || !s.user_id) continue;
     const cur = chosen.get(s.id);
     if (!cur || p.due_date < cur.p.due_date) chosen.set(s.id, { p, key });
   }

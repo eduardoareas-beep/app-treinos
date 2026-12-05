@@ -183,7 +183,7 @@ test("buildReminders: aviso ao personal no D+1 e texto editado com variáveis", 
   assert.match(personal.title, /^Ana está em atraso \(R\$\s250,00\)$/);
   const aluno = rows.find((r) => r.type === "billing")!;
   assert.equal(aluno.title, "Oi Ana, atrasou");
-  assert.match(aluno.body, /250,00 \/ 15\/10\/2026/);
+  assert.match(aluno.body ?? "", /250,00 \/ 15\/10\/2026/);
 });
 
 test("buildReminders: lembrete desligado, pago ou cancelado não envia", () => {
@@ -205,17 +205,6 @@ test("buildReminders: lembrete desligado, pago ou cancelado não envia", () => {
       0,
     );
   }
-});
-
-test("buildReminders: preferência do aluno desligada", () => {
-  const rows = buildReminders({
-    payments: [pay({ due_date: TODAY })],
-    students,
-    settingsByPersonal: new Map(),
-    today: TODAY,
-    studentWants: () => false,
-  });
-  assert.equal(rows.length, 0);
 });
 
 test("whatsapp e mensagem de cobrança", () => {

@@ -5,7 +5,6 @@ import {
   dueDatesToCreate,
   REMINDER_OFFSET,
   type BillingPayment,
-  type ReminderRow,
   type ReminderSettings,
   type ReminderStudent,
   type SubscriptionLite,
@@ -13,6 +12,7 @@ import {
   OPEN_STATUSES,
 } from "@/lib/billing";
 import type { Cycle } from "@/lib/types";
+import type { NotificationRow } from "@/lib/notifications";
 
 type SubRow = SubscriptionLite & {
   personal_id: string;
@@ -60,7 +60,7 @@ export async function runBilling(admin: SupabaseClient, today: string) {
     .in("due_date", dueDates);
   const payments = (open ?? []) as BillingPayment[];
 
-  let reminders: ReminderRow[] = [];
+  let reminders: NotificationRow[] = [];
   if (payments.length) {
     const studentIds = Array.from(new Set(payments.map((p) => p.student_id)));
     const { data: studs } = await admin
@@ -69,27 +69,21 @@ export async function runBilling(admin: SupabaseClient, today: string) {
       .in("id", studentIds);
     const students = (studs ?? []) as ReminderStudent[];
     const personalIds = Array.from(new Set(students.map((s) => s.personal_id)));
-    const userIds = Array.from(
-      new Set([...personalIds, ...students.map((s) => s.user_id).filter((x): x is string => !!x)]),
-    );
-    const [{ data: settings }, { data: prefs }] = await Promise.all([
-      admin.from("billing_settings").select("personal_id, reminders, reminder_texts").in("personal_id", personalIds),
-      admin.from("notification_prefs").select("user_id, billing").in("user_id", userIds),
-    ]);
+    const { data: settings } = await admin
+      .from("billing_settings")
+      .select("personal_id, reminders, reminder_texts")
+      .in("personal_id", personalIds);
     const settingsByPersonal = new Map<string, ReminderSettings>(
       (settings ?? []).map((r) => [
         r.personal_id as string,
         { reminders: (r.reminders ?? {}) as ReminderSettings["reminders"], texts: (r.reminder_texts ?? {}) as ReminderSettings["texts"] },
       ]),
     );
-    const off = new Set((prefs ?? []).filter((p) => p.billing === false).map((p) => p.user_id as string));
     reminders = buildReminders({
       payments,
       students,
       settingsByPersonal,
       today,
-      studentWants: (u) => !off.has(u),
-      personalWants: (u) => !off.has(u),
     });
   }
   return { created, reminders };

@@ -4,8 +4,8 @@ import { weekStartOf } from "@/lib/checkin";
 import { computeMonthlyMetrics } from "@/lib/monthlyReport";
 import { plannedDays } from "@/lib/schedule";
 import type { Assessment, CheckinAssignment, CheckinResponse, SessionSet, Student, Workout, ScheduleEntry } from "@/lib/types";
+import type { NotificationRow } from "@/lib/notifications";
 
-type NotificationRow = Record<string, unknown>;
 
 // Lembretes de check-in: um por aluno com atribuição ativa para o dia da
 // semana de hoje, que ainda não respondeu esta semana.

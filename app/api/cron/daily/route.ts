@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { pushConfigured, sendPending } from "@/lib/push";
+import { notify } from "@/lib/notify";
+import type { NotificationRow } from "@/lib/notifications";
 import { computeAdherence } from "@/lib/adherence";
 import { addDays, todayISO, toISODate, weekdayOf } from "@/lib/dates";
 import { runBilling } from "@/lib/billingCron";
@@ -12,8 +13,6 @@ import type { ScheduleEntry, Student, Workout, WorkoutDay } from "@/lib/types";
 // Lembrete de treino, início de nova fase, (às segundas) resumo de adesão e cobrança.
 export const dynamic = "force-dynamic";
 
-type Prefs = { user_id: string; workout_reminder: boolean; new_workout: boolean; weekly_digest: boolean };
-
 export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET;
   if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
@@ -23,15 +22,12 @@ export async function GET(request: NextRequest) {
   if (!admin) return NextResponse.json({ error: "SUPABASE_SERVICE_ROLE_KEY ausente" }, { status: 500 });
 
   const today = todayISO();
-  const [{ data: students }, { data: workouts }, { data: prefsData }] = await Promise.all([
+  const [{ data: students }, { data: workouts }] = await Promise.all([
     admin.from("students").select("*"),
     admin.from("workouts").select("*").eq("active", true),
-    admin.from("notification_prefs").select("user_id, workout_reminder, new_workout, weekly_digest"),
   ]);
   const studentList = (students ?? []) as Student[];
   const workoutList = (workouts ?? []) as Workout[];
-  const prefs = new Map(((prefsData ?? []) as Prefs[]).map((p) => [p.user_id, p]));
-  const pref = (user: string, key: keyof Omit<Prefs, "user_id">) => prefs.get(user)?.[key] ?? true;
 
   const workoutIds = workoutList.map((w) => w.id);
   const [{ data: schedule }, { data: days }, { data: logs }] = await Promise.all([
@@ -51,7 +47,8 @@ export async function GET(request: NextRequest) {
   const dayList = (days ?? []) as WorkoutDay[];
   const logList = (logs ?? []) as (LogLite & { student_id: string })[];
 
-  const rows: Record<string, unknown>[] = [];
+  // Preferências de cada usuário: aplicadas por notify() no fim
+  const rows: NotificationRow[] = [];
 
   for (const s of studentList) {
     if (!s.user_id) continue;
@@ -61,20 +58,19 @@ export async function GET(request: NextRequest) {
 
     // Nova fase começou hoje
     for (const started of mine.filter((x) => x.start_date === today)) {
-      if (pref(s.user_id, "new_workout")) {
-        rows.push({
-          user_id: s.user_id,
-          type: "new_workout",
-          title: "Ficha liberada hoje 🚀",
-          body: started.name,
-          url: "/treino",
-          dedupe_key: `workout:${started.id}`,
-        });
-      }
+      rows.push({
+        user_id: s.user_id,
+        type: "new_workout",
+        title: "Ficha liberada hoje 🚀",
+        body: started.name,
+        url: "/treino",
+        // mesma chave do gatilho de ficha nova no banco: um aviso só por ficha
+        dedupe_key: `workout:${started.id}`,
+      });
     }
 
     // Lembrete do treino de hoje
-    if (!w || !pref(s.user_id, "workout_reminder")) continue;
+    if (!w) continue;
     const trainedRecently = (d: string) => myLogs.some((l) => toISODate(new Date(l.completed_at)) === d);
     let dayId: string | null = null;
     if (w.schedule_mode === "weekly") {
@@ -102,7 +98,6 @@ export async function GET(request: NextRequest) {
     const byPersonal = new Map<string, Student[]>();
     studentList.forEach((s) => byPersonal.set(s.personal_id, [...(byPersonal.get(s.personal_id) ?? []), s]));
     byPersonal.forEach((list, personalId) => {
-      if (!pref(personalId, "weekly_digest")) return;
       const statuses = list.map(
         (s) =>
           computeAdherence(
@@ -150,9 +145,6 @@ export async function GET(request: NextRequest) {
     console.error("cron de check-in falhou", e instanceof Error ? e.message : "erro");
   }
 
-  if (rows.length) {
-    await admin.from("notifications").upsert(rows, { onConflict: "dedupe_key", ignoreDuplicates: true });
-  }
   // Arquivos de importação ficam no máximo 7 dias
   const { data: oldImports } = await admin
     .from("import_jobs")
@@ -165,9 +157,9 @@ export async function GET(request: NextRequest) {
     await admin.from("import_jobs").update({ file_path: "" }).in("id", oldImports.map((j) => j.id));
   }
 
-  const push = pushConfigured() ? await sendPending(admin) : { skipped: "push não configurado" };
+  const { created, push } = await notify(admin, rows);
   return NextResponse.json({
-    created: rows.length,
+    created,
     billingCreated,
     monthlyReportsCreated,
     importsRemoved: oldImports?.length ?? 0,
