@@ -1,7 +1,7 @@
 import type { PaymentStatus } from "@/lib/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { paymentRow, type AsaasPayment } from "@/lib/asaas";
-import { isPaid } from "@/lib/billing";
+import { isPaid, paymentNotice } from "@/lib/billing";
 import { notify } from "@/lib/notify";
 import type { NotificationRow } from "@/lib/notifications";
 import { formatBRL, formatDateBR } from "@/lib/format";
@@ -52,21 +52,17 @@ export async function mirrorPayment(admin: SupabaseClient, p: AsaasPayment, even
     if (becamePaid) {
       rows.push({
         user_id: ctx.personalId,
-        type: "billing_personal",
+        ...paymentNotice(saved.id, "pago", "personal"),
         title: `${firstName(s?.full_name) || "Aluno"} pagou ${formatBRL(Number(saved.amount))}`,
         body: ctx.description,
-        url: "/painel/financeiro",
-        dedupe_key: `pagamento:${saved.id}:pago`,
       });
     }
     if (created && s?.user_id) {
       rows.push({
         user_id: s.user_id,
-        type: "billing",
+        ...paymentNotice(saved.id, "criada", "aluno"),
         title: "Mensalidade disponível",
         body: `${formatBRL(Number(saved.amount))} com vencimento em ${formatDateBR(String(row.due_date ?? p.dueDate))}.`,
-        url: "/treino/pagamentos",
-        dedupe_key: `pagamento:${saved.id}:criada`,
       });
     }
     await notify(admin, rows);

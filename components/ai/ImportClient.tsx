@@ -203,7 +203,8 @@ export default function ImportClient({
       savedRef.current.add(`${entry.key}#${i}`);
       const allSaved = entry.drafts.every((x, j) => x.saved || savedRef.current.has(`${entry.key}#${j}`));
       if (allSaved && entry.jobId) {
-        await supabase.from("import_jobs").update({ status: "saved" }).eq("id", entry.jobId);
+        const { error } = await supabase.from("import_jobs").update({ status: "saved" }).eq("id", entry.jobId);
+        if (error) console.error("import_jobs: não marcou como salvo", error);
       }
       return true;
     } catch (e) {

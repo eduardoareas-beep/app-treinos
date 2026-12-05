@@ -5,6 +5,14 @@ import { addDays, diffDays } from "@/lib/dates";
 import { LIMITS, PAYMENT_STATUSES, type BillingPolicy, type Cycle, type PaymentStatus, type SubscriptionStatus } from "@/lib/types";
 import type { NotificationRow } from "@/lib/notifications";
 
+/** Tipo, tela e chave de dedupe de um aviso sobre uma cobrança: quem recebe decide a tela; o evento, a chave. */
+export function paymentNotice(paymentId: string, event: string, to: "personal" | "aluno") {
+  const dedupe_key = `pagamento:${paymentId}:${event}`;
+  return to === "personal"
+    ? ({ type: "billing_personal", url: "/painel/financeiro", dedupe_key } as const)
+    : ({ type: "billing", url: "/treino/pagamentos", dedupe_key } as const);
+}
+
 // Cobrança: lógica pura (sem banco), usada pelo cron, pelo Financeiro e pelos testes.
 // O SQL `my_billing_status()` espelha billingStatus(); mantenha os dois iguais.
 
@@ -340,11 +348,9 @@ export function buildReminders(input: {
     if (key === "d_plus_1") {
       rows.push({
         user_id: s.personal_id,
-        type: "billing_personal",
+        ...paymentNotice(p.id, "personal_d1", "personal"),
         title: `${firstName(s.full_name)} está em atraso (${formatBRL(Number(p.amount))})`,
         body: `Venceu em ${formatDateBR(p.due_date)}.`,
-        url: "/painel/financeiro",
-        dedupe_key: `pagamento:${p.id}:personal_d1`,
       });
     }
 
@@ -364,11 +370,9 @@ export function buildReminders(input: {
     };
     rows.push({
       user_id: s.user_id!,
-      type: "billing",
+      ...paymentNotice(p.id, key, "aluno"),
       title: fillTemplate(text.title || DEFAULT_TEXTS[key].title, vars),
       body: fillTemplate(text.body || DEFAULT_TEXTS[key].body, vars),
-      url: "/treino/pagamentos",
-      dedupe_key: `pagamento:${p.id}:${key}`,
     });
   }
   return rows;
