@@ -13,8 +13,14 @@ export default async function FichaImprimirPage({
 
   // Uma rodada só (antes eram 4 em sequência)
   const [{ data: workout }, { data: student }, { data: days }, { data: items }] = await Promise.all([
-    supabase.from("workouts").select("*").eq("id", params.workoutId).eq("personal_id", user.id).maybeSingle(),
-    supabase.from("students").select("*").eq("id", params.id).maybeSingle(),
+    supabase
+      .from("workouts")
+      .select("*")
+      .eq("id", params.workoutId)
+      .eq("student_id", params.id)
+      .eq("personal_id", user.id)
+      .maybeSingle(),
+    supabase.from("students").select("*").eq("id", params.id).eq("personal_id", user.id).maybeSingle(),
     supabase
       .from("workout_days")
       .select("*")

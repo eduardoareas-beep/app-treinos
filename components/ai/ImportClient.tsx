@@ -60,6 +60,9 @@ export default function ImportClient({
   const [addNew, setAddNew] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  // Rascunhos já salvos ("chave#índice"): saveAll salva vários seguidos com o
+  // mesmo `entry` da renderização, que não vê os salvos no meio do caminho.
+  const savedRef = useRef(new Set<string>());
 
   const patch = (key: string, p: Partial<Entry>) =>
     setEntries((prev) => prev.map((e) => (e.key === key ? { ...e, ...p } : e)));
@@ -197,7 +200,8 @@ export default function ImportClient({
         deactivateCurrent,
       });
       patchDraft(entry.key, i, { saving: false, saved: true, target: studentId });
-      const allSaved = entry.drafts.every((x, j) => x.saved || j === i);
+      savedRef.current.add(`${entry.key}#${i}`);
+      const allSaved = entry.drafts.every((x, j) => x.saved || savedRef.current.has(`${entry.key}#${j}`));
       if (allSaved && entry.jobId) {
         await supabase.from("import_jobs").update({ status: "saved" }).eq("id", entry.jobId);
       }

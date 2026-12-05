@@ -20,7 +20,7 @@ export default async function FichaPage({
     { data: schedule },
     { data: siblings },
   ] = await Promise.all([
-    supabase.from("workouts").select("*").eq("id", params.workoutId).eq("personal_id", user.id).maybeSingle(),
+    supabase.from("workouts").select("*").eq("id", params.workoutId).eq("student_id", params.id).eq("personal_id", user.id).maybeSingle(),
     supabase
       .from("workout_days")
       .select("*")
