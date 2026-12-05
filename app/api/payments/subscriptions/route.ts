@@ -103,11 +103,22 @@ export async function POST(request: NextRequest) {
       },
     });
     // O webhook só acha a assinatura por este id: sem gravá-lo, o aluno seria cobrado sem o app saber
-    try {
-      await must(ctx.admin.from("subscriptions").update({ provider_subscription_id: created.id }).eq("id", sub.id));
-    } catch (e) {
-      await asaasFetch(account.env, account.apiKey, `/subscriptions/${created.id}`, { method: "DELETE" });
-      throw e;
+    const { error: linkError } = await ctx.admin
+      .from("subscriptions")
+      .update({ provider_subscription_id: created.id })
+      .eq("id", sub.id);
+    if (linkError) {
+      try {
+        await asaasFetch(account.env, account.apiKey, `/subscriptions/${created.id}`, { method: "DELETE" });
+      } catch {
+        // Continua cobrando no Asaas: a linha local fica, e o log liga as duas
+        console.error("assinatura sem vínculo no Asaas", { subscription: sub.id, asaas: created.id });
+        return NextResponse.json(
+          { error: "A assinatura foi criada no Asaas, mas não ficou ligada ao app. Confira no painel do Asaas." },
+          { status: 500 },
+        );
+      }
+      throw new Error(linkError.message);
     }
 
     // 4) espelha a primeira cobrança já (o webhook PAYMENT_CREATED também cobre isso)

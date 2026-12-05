@@ -11,11 +11,13 @@ export default async function AlunosPage({
   const { supabase, user } = await requirePersonal();
 
   const { students, adherence, risk } = await loadChurn(supabase, user.id);
+  // Mais novos primeiro: a lista, o desempate das ordenações e o "aplicar ficha" seguem esta ordem
+  const newestFirst = [...students].sort((a, b) => b.created_at.localeCompare(a.created_at));
 
   return (
     <AlunosClient
       personalId={user.id}
-      initialStudents={students}
+      initialStudents={newestFirst}
       adherence={Object.fromEntries(adherence) as Record<string, Adherence>}
       initialStatus={(Object.keys(STATUS_INFO) as AdherenceStatus[]).find((s) => s === searchParams.status) ?? null}
       risk={Object.fromEntries(risk) as Record<string, ChurnRisk>}
