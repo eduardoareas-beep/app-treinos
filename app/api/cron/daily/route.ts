@@ -8,6 +8,7 @@ import { runBilling } from "@/lib/billingCron";
 import { buildCheckinReminders, generateMonthlyReports } from "@/lib/checkinCron";
 import { dayTitle, currentWorkout, plannedDays, type LogLite } from "@/lib/schedule";
 import type { ScheduleEntry, Student, Workout, WorkoutDay } from "@/lib/types";
+import { BUCKETS } from "@/lib/supabase/storage";
 
 // Roda 1x por dia às 7h (Brasil) — ver vercel.json.
 // Lembrete de treino, início de nova fase, (às segundas) resumo de adesão e cobrança.
@@ -153,7 +154,7 @@ export async function GET(request: NextRequest) {
     .neq("file_path", "")
     .limit(500);
   if (oldImports?.length) {
-    await admin.storage.from("imports").remove(oldImports.map((j) => j.file_path as string));
+    await admin.storage.from(BUCKETS.imports).remove(oldImports.map((j) => j.file_path as string));
     await admin.from("import_jobs").update({ file_path: "" }).in("id", oldImports.map((j) => j.id));
   }
 

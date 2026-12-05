@@ -18,6 +18,7 @@ import { IMPORT_SYSTEM } from "@/lib/ai/prompts";
 import { libraryForPrompt, linkToLibrary } from "@/lib/ai/library";
 import { ImportOutputSchema } from "@/lib/ai/workoutSchema";
 import type { Exercise } from "@/lib/types";
+import { BUCKETS } from "@/lib/supabase/storage";
 
 export const maxDuration = 300;
 
@@ -111,7 +112,7 @@ export async function POST(request: NextRequest) {
 
   await supabase.from("import_jobs").update({ status: "processing", error: null }).eq("id", job.id);
 
-  const { data: file, error: dlError } = await supabase.storage.from("imports").download(job.file_path);
+  const { data: file, error: dlError } = await supabase.storage.from(BUCKETS.imports).download(job.file_path);
   if (dlError || !file) return fail("Não foi possível ler o arquivo enviado.", 500);
   if (file.size > MAX_IMPORT_BYTES) return fail("Arquivo acima de 10 MB.");
 
@@ -136,7 +137,7 @@ export async function POST(request: NextRequest) {
     let content: string;
     if (source.kind === "image") {
       // Link temporário: a foto vai direto do Storage para a IA, sem base64
-      const { data: signed } = await supabase.storage.from("imports").createSignedUrl(job.file_path, 600);
+      const { data: signed } = await supabase.storage.from(BUCKETS.imports).createSignedUrl(job.file_path, 600);
       if (!signed) return fail("Não foi possível ler o arquivo enviado.", 500);
       const transcript = await transcribeImage(signed.signedUrl, VISION_PROMPT);
       usage = transcript.usage;

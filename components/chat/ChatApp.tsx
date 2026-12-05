@@ -8,11 +8,11 @@ import { confirmDialog } from "@/lib/confirmDialog";
 import { toast } from "@/lib/toast";
 import { friendlyError } from "@/lib/errorMessage";
 import { LIMITS, type Message, type Role, type ThreadSummary } from "@/lib/types";
+import { BUCKETS, storagePath, uploadAndSign } from "@/lib/supabase/storage";
 
 export type LinkedStudent = { id: string; full_name: string; user_id: string | null };
 
 const MAX_IMAGE = 5 * 1024 * 1024;
-const TEN_YEARS = 60 * 60 * 24 * 365 * 10;
 
 function timeLabel(iso: string) {
   const d = new Date(iso);
@@ -168,18 +168,15 @@ export default function ChatApp({
       return;
     }
     setSending(true);
-    const ext = file.name.split(".").pop() || "jpg";
-    const path = `${activeId}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-    const { error: upError } = await supabase.storage.from("chat").upload(path, file, {
-      contentType: file.type,
-    });
-    if (upError) {
+    let url: string;
+    try {
+      url = await uploadAndSign(supabase, BUCKETS.chat, storagePath.chatImage(activeId, file), file);
+    } catch (e) {
       setSending(false);
-      setError(friendlyError(upError));
+      setError(friendlyError(e));
       return;
     }
-    const { data: signed } = await supabase.storage.from("chat").createSignedUrl(path, TEN_YEARS);
-    await send(text.trim() || null, signed?.signedUrl ?? null);
+    await send(text.trim() || null, url);
     setText("");
   }
 

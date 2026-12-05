@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as T from "@/lib/types";
+import { BUCKETS } from "@/lib/supabase/storage";
 
 // Cada lista do vocabulário tem que ser exatamente um CHECK do schema.sql.
 const schema = readFileSync(new URL("../supabase/schema.sql", import.meta.url), "utf8");
@@ -53,3 +54,7 @@ for (const [col, values] of CASES) {
     assert.ok(schema.includes(check(col, values)), `faltou no schema.sql: ${check(col, values)}`);
   });
 }
+
+test("os buckets do app são os que o schema.sql protege", () => {
+  for (const b of Object.values(BUCKETS)) assert.ok(schema.includes(`bucket_id = '${b}'`), b);
+});

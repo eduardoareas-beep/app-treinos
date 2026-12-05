@@ -14,6 +14,7 @@ import { confirmDialog } from "@/lib/confirmDialog";
 import type { Workout } from "@/lib/types";
 import { normalizeName } from "@/lib/text";
 import { friendlyError } from "@/lib/errorMessage";
+import { BUCKETS, storagePath, upload } from "@/lib/supabase/storage";
 
 type Status = "uploading" | "reading" | "ready" | "error";
 
@@ -42,10 +43,6 @@ const STATUS_LABEL: Record<Status, string> = {
   ready: "Pronto para conferir",
   error: "Erro",
 };
-
-function safeName(name: string) {
-  return name.normalize("NFD").replace(/[^\w.-]+/g, "_").slice(-80);
-}
 
 /** Importar fichas: arquivos → IA → rascunhos para conferir → fichas. */
 export default function ImportClient({
@@ -82,11 +79,12 @@ export default function ImportClient({
   }
 
   async function processFile(entry: Entry, file: File) {
-    const path = `${personalId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safeName(file.name)}`;
-    const { error: upError } = await supabase.storage.from("imports").upload(path, file, {
-      contentType: file.type || undefined,
-    });
-    if (upError) return patch(entry.key, { status: "error", error: friendlyError(upError) });
+    const path = storagePath.importFile(personalId, file);
+    try {
+      await upload(supabase, BUCKETS.imports, path, file);
+    } catch (e) {
+      return patch(entry.key, { status: "error", error: friendlyError(e) });
+    }
 
     const { data: job, error: jobError } = await supabase
       .from("import_jobs")

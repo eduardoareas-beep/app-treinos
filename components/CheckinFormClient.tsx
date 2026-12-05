@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { CheckinAnswerValue, CheckinForm, CheckinResponse } from "@/lib/types";
 import { todayISO } from "@/lib/dates";
 import { friendlyError } from "@/lib/errorMessage";
+import { BUCKETS, storagePath, upload } from "@/lib/supabase/storage";
 
 export default function CheckinFormClient({
   studentId,
@@ -31,11 +32,11 @@ export default function CheckinFormClient({
   }
 
   async function uploadPhoto(file: File) {
-    const ext = file.name.split(".").pop() || "jpg";
-    const path = `${studentId}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-    const { error: upError } = await supabase.storage.from("checkin-photos").upload(path, file, { contentType: file.type });
-    if (upError) {
-      setError(upError.message);
+    const path = storagePath.checkinPhoto(studentId, file);
+    try {
+      await upload(supabase, BUCKETS.checkinPhotos, path, file);
+    } catch (e) {
+      setError(friendlyError(e, "Não foi possível enviar a foto."));
       return;
     }
     setPhotos((prev) => [...prev, path]);
