@@ -8,7 +8,7 @@ import { toast } from "@/lib/toast";
 import { friendlyError } from "@/lib/errorMessage";
 import { omitId } from "@/lib/omit";
 import type { Exercise } from "@/lib/types";
-import { MUSCLE_GROUPS } from "@/lib/types";
+import { LIMITS, MUSCLE_GROUPS } from "@/lib/types";
 import {
   matchesQuery,
   personalizeFromCatalog,
@@ -67,7 +67,7 @@ export default function ExerciciosClient({
   async function report(c: CatalogExercise) {
     const reason = prompt(`O que está errado em “${c.name}”?`);
     if (reason == null) return;
-    if (reason.trim().length < 3) {
+    if (reason.trim().length < LIMITS.reportReason.min) {
       toast.error("Descreva o problema em poucas palavras.");
       return;
     }

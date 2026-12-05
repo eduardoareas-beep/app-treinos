@@ -55,6 +55,18 @@ export type AsaasEnvironment = (typeof ASAAS_ENVIRONMENTS)[number];
 export const CHECKIN_RESPONSE_STATUSES = ["rascunho", "enviado", "respondido"] as const;
 export type CheckinResponseStatus = (typeof CHECKIN_RESPONSE_STATUSES)[number];
 
+/** Limites que o banco impõe (CHECKs e storage); a UI e as rotas validam com os mesmos. */
+export const LIMITS = {
+  dueDay: { min: 1, max: 28 },
+  blockAfterDays: { min: 3, max: 30 },
+  workoutWeeks: { min: 1, max: 52 },
+  weeklyTarget: { min: 1, max: 7 },
+  rpe: { min: 1, max: 10 },
+  reportReason: { min: 3, max: 500 },
+  messageMaxChars: 4000,
+  exerciseVideoMaxBytes: 3 * 1024 * 1024,
+} as const;
+
 export const MONTHLY_REPORT_STATUSES = ["rascunho", "liberado"] as const;
 export type MonthlyReportStatus = (typeof MONTHLY_REPORT_STATUSES)[number];
 
@@ -80,6 +92,10 @@ export type Student = {
   birth_date: string | null; // ISO date — idem
   weekly_target: number | null; // meta de treinos por semana (adesão)
   last_seen_at?: string | null; // último acesso do aluno ao app (risco de churn)
+  cpf?: string | null; // exigido pelo Asaas para cobrar
+  asaas_customer_id?: string | null;
+  billing_waived_until?: string | null; // cortesia: não cobra nem bloqueia até esta data
+  import_batch?: string | null; // lote da importação em massa (desfazer)
   created_at: string;
 };
 
@@ -197,6 +213,7 @@ export type SessionLog = {
   started_at: string | null;
   detail: SessionDetailItem[] | null;
   rpe?: number | null; // esforço percebido 1–10 (Borg CR10), dado pelo aluno no fim
+  client_id?: string | null; // id gerado no aparelho: reenvio offline não duplica
 };
 
 // Uma série registrada (tabela session_sets)
@@ -255,7 +272,10 @@ export type AppNotification = {
   title: string;
   body: string | null;
   url: string | null;
+  tag?: string | null;
+  dedupe_key?: string | null;
   read_at: string | null;
+  pushed_at?: string | null;
   created_at: string;
 };
 
@@ -410,9 +430,10 @@ export type Payment = {
   paid_date: string | null;
   created_at: string;
   subscription_id?: string | null;
-  provider?: PaymentProvider;
+  provider: PaymentProvider;
+  provider_payment_id?: string | null;
   invoice_url?: string | null;
-  status?: PaymentStatus;
+  status: PaymentStatus;
   net_amount?: number | null;
 };
 
@@ -427,6 +448,9 @@ export type Subscription = {
   start_date: string;
   status: SubscriptionStatus;
   provider: PaymentProvider;
+  billing_type: BillingType;
+  provider_subscription_id: string | null;
+  created_at: string;
 };
 
 export type BillingSettings = {

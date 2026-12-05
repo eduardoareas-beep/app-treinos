@@ -28,6 +28,26 @@ const CASES: [string, readonly string[]][] = [
   ["status", T.MONTHLY_REPORT_STATUSES],
 ];
 
+const RANGES: [string, { min: number; max: number }][] = [
+  ["due_day", T.LIMITS.dueDay],
+  ["block_after_days", T.LIMITS.blockAfterDays],
+  ["weeks", T.LIMITS.workoutWeeks],
+  ["weekly_target", T.LIMITS.weeklyTarget],
+  ["rpe", T.LIMITS.rpe],
+  ["char_length(reason)", T.LIMITS.reportReason],
+];
+
+for (const [col, { min, max }] of RANGES) {
+  test(`schema.sql limita ${col} entre ${min} e ${max}`, () => {
+    assert.ok(schema.includes(`check (${col} between ${min} and ${max})`));
+  });
+}
+
+test("schema.sql limita mensagens e vídeos de exercício como o app", () => {
+  assert.ok(schema.includes(`check (char_length(body) <= ${T.LIMITS.messageMaxChars})`));
+  assert.ok(schema.includes(`'exercise-media', false, ${T.LIMITS.exerciseVideoMaxBytes},`));
+});
+
 for (const [col, values] of CASES) {
   test(`schema.sql aceita ${col}: ${values.join(", ")}`, () => {
     assert.ok(schema.includes(check(col, values)), `faltou no schema.sql: ${check(col, values)}`);

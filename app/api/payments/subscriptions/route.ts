@@ -1,4 +1,4 @@
-import { BILLING_TYPES, CYCLES } from "@/lib/types";
+import { BILLING_TYPES, CYCLES, LIMITS } from "@/lib/types";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { asaasFetch, AsaasError, onlyDigits, validCpfCnpj } from "@/lib/asaas";
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 const Body = z.object({
   studentId: z.string().uuid(),
   amount: z.number().positive().max(100000),
-  dueDay: z.number().int().min(1).max(28),
+  dueDay: z.number().int().min(LIMITS.dueDay.min).max(LIMITS.dueDay.max),
   cycle: z.enum(CYCLES).default("MONTHLY"),
   description: z.string().trim().max(120).optional(),
   billingType: z.enum(BILLING_TYPES).default("UNDEFINED"),

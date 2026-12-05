@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import type { BillingSettings, Cycle, Payment, PaymentProvider, Subscription } from "@/lib/types";
+import { LIMITS, type BillingSettings, type Cycle, type Payment, type PaymentProvider, type Subscription } from "@/lib/types";
 import { Check, Money, Plus, Trash } from "@/components/Icons";
 import { addDays, shiftMonth, todayISO } from "@/lib/dates";
 import { formatBRL, formatDateBR, monthLabel, parseDecimal, roundMoney } from "@/lib/format";
@@ -132,7 +132,8 @@ export default function FinanceiroClient({
     const amount = parseAmount();
     if (amount == null) return setError("Informe um valor válido.");
     const day = parseInt(dueDay, 10);
-    if (!(day >= 1 && day <= 28)) return setError("O dia de vencimento vai de 1 a 28.");
+    if (!(day >= LIMITS.dueDay.min && day <= LIMITS.dueDay.max))
+      return setError(`O dia de vencimento vai de ${LIMITS.dueDay.min} a ${LIMITS.dueDay.max}.`);
     setSaving(true);
     setError(null);
     const supabase = createClient();

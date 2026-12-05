@@ -2,10 +2,8 @@
 
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import type { BillingSettings } from "@/lib/types";
+import { LIMITS, type BillingSettings } from "@/lib/types";
 import {
-  BLOCK_DAYS_MAX,
-  BLOCK_DAYS_MIN,
   clampBlockDays,
   DEFAULT_REMINDERS,
   DEFAULT_TEXTS,
@@ -88,7 +86,7 @@ export default function BillingSettingsCard({
         {policy === "bloquear" ? (
           <div className="mt-3">
             <label className="label" htmlFor="bs-days">
-              Bloquear depois de quantos dias de atraso ({BLOCK_DAYS_MIN} a {BLOCK_DAYS_MAX})
+              Bloquear depois de quantos dias de atraso ({LIMITS.blockAfterDays.min} a {LIMITS.blockAfterDays.max})
             </label>
             <input id="bs-days" className="input" inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} />
             <p className="mt-2 text-xs text-zinc-500">

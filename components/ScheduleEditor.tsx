@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Calendar, ChevronRight } from "@/components/Icons";
 import { addDays, formatShort, todayISO, WEEKDAYS_SHORT } from "@/lib/dates";
 import { endDate, workoutState } from "@/lib/schedule";
-import type { ScheduleEntry, ScheduleMode, Workout, WorkoutDay } from "@/lib/types";
+import { LIMITS, type ScheduleEntry, type ScheduleMode, type Workout, type WorkoutDay } from "@/lib/types";
 import { toast } from "@/lib/toast";
 import { friendlyError } from "@/lib/errorMessage";
 
@@ -189,8 +189,8 @@ export default function ScheduleEditor({
             type="number"
             inputMode="numeric"
             onWheel={(e) => e.currentTarget.blur()}
-            min={1}
-            max={52}
+            min={LIMITS.workoutWeeks.min}
+            max={LIMITS.workoutWeeks.max}
             placeholder="Sem término"
             className="input"
             defaultValue={workout.weeks ?? ""}

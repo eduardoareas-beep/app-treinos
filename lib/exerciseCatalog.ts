@@ -1,5 +1,5 @@
 import { normalizeName } from "@/lib/text";
-import { MUSCLE_GROUPS } from "@/lib/types";
+import { LIMITS, MUSCLE_GROUPS } from "@/lib/types";
 import type { Exercise, Level, Mechanic, WorkoutItem } from "@/lib/types";
 
 // Biblioteca global de exercícios (docs/specs-proximas-features.md, item 3).
@@ -324,13 +324,12 @@ export function pickerOptions(mine: Exercise[], catalog: CatalogExercise[], q: s
 
 // ---------- Vídeo do próprio personal ----------
 
-export const MAX_VIDEO_BYTES = 3 * 1024 * 1024;
 export const MAX_VIDEO_SECONDS = 10;
 
 // Valida o arquivo escolhido antes de enviar. Devolve a mensagem de erro, ou null se ok.
 export function videoProblem(file: { type: string; size: number }, durationSeconds: number | null): string | null {
   if (file.type !== "video/mp4") return "Envie um vídeo em MP4.";
-  if (file.size > MAX_VIDEO_BYTES) return `O vídeo tem ${(file.size / 1048576).toFixed(1)} MB; o máximo é 3 MB. Grave um trecho mais curto ou em qualidade menor.`;
+  if (file.size > LIMITS.exerciseVideoMaxBytes) return `O vídeo tem ${(file.size / 1048576).toFixed(1)} MB; o máximo é 3 MB. Grave um trecho mais curto ou em qualidade menor.`;
   if (durationSeconds == null || !Number.isFinite(durationSeconds)) return "Não foi possível ler a duração do vídeo.";
   if (durationSeconds > MAX_VIDEO_SECONDS) return `O vídeo tem ${Math.ceil(durationSeconds)} s; o máximo é ${MAX_VIDEO_SECONDS} s.`;
   return null;

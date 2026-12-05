@@ -2,7 +2,7 @@ import { toCsv } from "@/lib/csv";
 import { formatBRL, formatDateBR, roundMoney } from "@/lib/format";
 import { firstName } from "@/lib/text";
 import { addDays, diffDays } from "@/lib/dates";
-import type { BillingPolicy, Cycle } from "@/lib/types";
+import { LIMITS, type BillingPolicy, type Cycle } from "@/lib/types";
 
 // Cobrança: lógica pura (sem banco), usada pelo cron, pelo Financeiro e pelos testes.
 // O SQL `my_billing_status()` espelha billingStatus(); mantenha os dois iguais.
@@ -55,8 +55,6 @@ export const DEFAULT_TEXTS: Record<ReminderKey, { title: string; body: string }>
   d_plus_7: { title: "Mensalidade em atraso", body: "{valor} venceu em {vencimento}. Toque para pagar." },
 };
 
-export const BLOCK_DAYS_MIN = 3;
-export const BLOCK_DAYS_MAX = 30;
 
 /** Cobrança que conta no financeiro (cancelada/estornada fica de fora). */
 export function isActive(p: Pick<BillingPayment, "status">): boolean {
@@ -78,7 +76,7 @@ export function isOverdue(p: BillingPayment, today: string): boolean {
 
 export function clampBlockDays(n: number): number {
   if (!Number.isFinite(n)) return 7;
-  return Math.min(BLOCK_DAYS_MAX, Math.max(BLOCK_DAYS_MIN, Math.round(n)));
+  return Math.min(LIMITS.blockAfterDays.max, Math.max(LIMITS.blockAfterDays.min, Math.round(n)));
 }
 
 /**

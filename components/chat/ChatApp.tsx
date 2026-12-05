@@ -7,7 +7,7 @@ import { ChevronLeft, Close, ImageIcon, Plus, Send, Trash, Users } from "@/compo
 import { confirmDialog } from "@/lib/confirmDialog";
 import { toast } from "@/lib/toast";
 import { friendlyError } from "@/lib/errorMessage";
-import type { Message, Role, ThreadSummary } from "@/lib/types";
+import { LIMITS, type Message, type Role, type ThreadSummary } from "@/lib/types";
 
 export type LinkedStudent = { id: string; full_name: string; user_id: string | null };
 
@@ -429,7 +429,7 @@ export default function ChatApp({
                 </button>
                 <textarea
                   rows={1}
-                  maxLength={4000}
+                  maxLength={LIMITS.messageMaxChars}
                   className="input max-h-32 min-h-10 resize-none"
                   placeholder="Escreva uma mensagem"
                   value={text}
