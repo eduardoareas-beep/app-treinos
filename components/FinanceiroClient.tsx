@@ -27,7 +27,7 @@ import {
 import { confirmDialog } from "@/lib/confirmDialog";
 import { toast } from "@/lib/toast";
 import { friendlyError } from "@/lib/errorMessage";
-import { omitId } from "@/lib/omit";
+import { omit } from "@/lib/omit";
 
 export type FinStudent = {
   id: string;
@@ -238,7 +238,7 @@ export default function FinanceiroClient({
     if (e) return toast.error(friendlyError(e));
     setPayments((prev) => prev.filter((p) => p.id !== payment.id));
     toast.undo("Lançamento excluído.", async () => {
-      const rest = omitId(payment);
+      const rest = omit(payment, "id", "paid"); // paid é gerado pelo banco
       const { data } = await supabase.from("payments").insert(rest).select().single();
       if (data) setPayments((prev) => [...prev, data as Payment]);
     });
