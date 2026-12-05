@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Dumbbell, TrendUp, Check, Money } from "@/components/Icons";
+import { isActiveRoute } from "@/lib/routes";
 
 const ITEMS = [
   { href: "/treino", label: "Treino", Icon: Dumbbell },
@@ -11,10 +12,6 @@ const ITEMS = [
   { href: "/treino/pagamentos", label: "Pagamentos", Icon: Money },
 ];
 
-function isActive(pathname: string, href: string) {
-  if (href === "/treino") return pathname === "/treino";
-  return pathname.startsWith(href);
-}
 
 export default function AlunoBottomNav() {
   const pathname = usePathname();
@@ -24,7 +21,7 @@ export default function AlunoBottomNav() {
     // por cima da qual nada deve ficar.
     <nav className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-ink-700 bg-ink-950/95 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur">
       {ITEMS.map(({ href, label, Icon }) => {
-        const active = isActive(pathname, href);
+        const active = isActiveRoute(pathname, href);
         return (
           <Link
             key={href}

@@ -1,16 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { THEME_DARK, THEME_LIGHT, THEME_KEY as KEY } from "@/lib/themeShared";
 
 export type Tema = "escuro" | "claro" | "auto";
 export type TemaResolvido = "escuro" | "claro";
 
-const KEY = "tema";
 const EVENT = "tema-mudou";
-const COR_BARRA: Record<TemaResolvido, string> = { escuro: "#0a0b0d", claro: "#ffffff" };
-
-// Roda no <head> antes da primeira pintura, para a página não piscar no tema errado.
-export const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem("${KEY}");var c=t==="claro"||(t==="auto"&&matchMedia("(prefers-color-scheme: light)").matches)?"claro":"escuro";var e=document.documentElement;e.dataset.tema=c;e.style.colorScheme=c==="claro"?"light":"dark"}catch(_){}})()`;
+const COR_BARRA: Record<TemaResolvido, string> = { escuro: THEME_DARK, claro: THEME_LIGHT };
 
 export function lerTema(): Tema {
   try {

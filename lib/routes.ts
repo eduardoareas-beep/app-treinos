@@ -13,3 +13,9 @@ export function safeNext(next: string | null | undefined, fallback: string): str
   if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return fallback;
   return next;
 }
+
+/** Item de menu ativo: a home de cada área só na própria página; os demais em toda a seção. */
+export function isActiveRoute(pathname: string, href: string): boolean {
+  if (Object.values(HOME).includes(href)) return pathname === href;
+  return pathname.startsWith(href);
+}
