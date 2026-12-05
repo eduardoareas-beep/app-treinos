@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { uploadExerciseVideo } from "@/lib/supabase/storage";
 import { confirmDialog } from "@/lib/confirmDialog";
@@ -177,26 +177,28 @@ function CatalogTab({
   }, [supabase]);
 
   // Nova busca a cada mudança de texto/filtro, com pausa na digitação
+  // Cada mudança de filtro abre uma nova "geração"; respostas de uma geração
+  // antiga (busca ou "carregar mais") são descartadas.
+  const generation = useRef(0);
   useEffect(() => {
-    let alive = true;
+    const mine = ++generation.current;
     setLoading(true);
     const t = setTimeout(async () => {
       const res = await searchCatalog(supabase, { q, group, equipment, level });
-      if (!alive) return;
+      if (generation.current !== mine) return;
       setItems(res.items);
       setHasMore(res.items.length === CATALOG_PAGE);
       setError(res.error);
       setLoading(false);
     }, 250);
-    return () => {
-      alive = false;
-      clearTimeout(t);
-    };
+    return () => clearTimeout(t);
   }, [supabase, q, group, equipment, level]);
 
   const loadMore = useCallback(async () => {
+    const mine = generation.current;
     setLoading(true);
     const res = await searchCatalog(supabase, { q, group, equipment, level }, items.length);
+    if (generation.current !== mine) return;
     setItems((prev) => [...prev, ...res.items.filter((n) => !prev.some((p) => p.id === n.id))]);
     setHasMore(res.items.length === CATALOG_PAGE);
     setError(res.error);

@@ -79,7 +79,8 @@ export default function NotificationBell({
       const now = new Date().toISOString();
       const ids = items.filter((n) => !n.read_at).map((n) => n.id);
       setFresh(new Set(ids));
-      await supabase.from("notifications").update({ read_at: now }).in("id", ids);
+      const { error } = await supabase.from("notifications").update({ read_at: now }).in("id", ids);
+      if (error) return;
       setItems((prev) => prev.map((n) => (n.read_at ? n : { ...n, read_at: now })));
     }
   }

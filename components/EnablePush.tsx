@@ -103,7 +103,10 @@ export default function EnablePush({
     const reg = await currentRegistration();
     const sub = await reg?.pushManager.getSubscription();
     if (sub) {
-      await createClient().from("push_subscriptions").delete().eq("endpoint", sub.endpoint);
+      // Cancela no navegador mesmo se apagar a linha falhar: o envio que
+      // falhar depois com 410 remove a inscrição antiga.
+      const { error } = await createClient().from("push_subscriptions").delete().eq("endpoint", sub.endpoint);
+      if (error) console.error("push: inscrição não apagada", error.message);
       await sub.unsubscribe();
     }
     setBusy(false);

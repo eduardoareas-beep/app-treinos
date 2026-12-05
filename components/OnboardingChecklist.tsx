@@ -26,7 +26,12 @@ export default function OnboardingChecklist({
 
   async function dismiss() {
     setBusy(true);
-    await createClient().from("profiles").update({ onboarding_dismissed_at: new Date().toISOString() }).eq("id", personalId);
+    const { error: err } = await createClient()
+      .from("profiles")
+      .update({ onboarding_dismissed_at: new Date().toISOString() })
+      .eq("id", personalId);
+    setBusy(false);
+    if (err) return setError(friendlyError(err));
     router.refresh();
   }
 

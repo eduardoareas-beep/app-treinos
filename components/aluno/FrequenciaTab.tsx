@@ -53,7 +53,11 @@ export default function FrequenciaTab({
       .from("session_sets")
       .select("*")
       .eq("session_id", open)
-      .then(({ data }) => setSessionSets((prev) => ({ ...prev, [open]: (data ?? []) as SessionSet[] })));
+      .then(({ data, error }) => {
+        // Falha não vira "sem séries" no cache: abrir de novo tenta outra vez
+        if (error) return toast.error(friendlyError(error));
+        setSessionSets((prev) => ({ ...prev, [open]: (data ?? []) as SessionSet[] }));
+      });
   }, [open, sessionSets]);
   const dayById = new Map(days.map((d) => [d.id, d]));
 

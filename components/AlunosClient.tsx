@@ -33,7 +33,7 @@ export default function AlunosClient({
   initialNew?: boolean;
 }) {
   const router = useRouter();
-  const [students] = useState<Student[]>(initialStudents);
+  const students = initialStudents;
   const [statusFilter, setStatusFilter] = useState<AdherenceStatus | null>(initialStatus);
   const [riskFilter, setRiskFilter] = useState<ChurnLevel | null>(initialRisk);
   const [sortKey, setSortKey] = useState<SortKey>(initialRisk ? "risco" : initialStatus ? "status" : "recentes");
