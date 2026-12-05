@@ -15,8 +15,8 @@ import { itemFromCatalog, itemFromExercise, type PickerOption } from "@/lib/exer
 import { ChevronLeft, ChevronRight, Copy, GripVertical, More, Plus, Print, Trash } from "@/components/Icons";
 import { confirmDialog } from "@/lib/confirmDialog";
 import { toast } from "@/lib/toast";
+import { deleteWithUndo } from "@/lib/deleteWithUndo";
 import { friendlyError } from "@/lib/errorMessage";
-import { omitId } from "@/lib/omit";
 import { duplicateDay } from "@/lib/workouts";
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -184,20 +184,12 @@ export default function FichaBuilder({
 
   async function handleDeleteItem(itemId: string) {
     const item = items.find((i) => i.id === itemId);
-    const { error } = await supabase.from("workout_items").delete().eq("id", itemId);
-    if (error) {
-      toast.error(friendlyError(error));
-      return;
-    }
-
-    setItems((prev) => prev.filter((i) => i.id !== itemId));
-    if (item) {
-      toast.undo("Exercício removido da ficha.", async () => {
-        const rest = omitId(item);
-        const { data } = await supabase.from("workout_items").insert(rest).select().single();
-        if (data) setItems((prev) => [...prev, data as WorkoutItem]);
-      });
-    }
+    if (!item) return;
+    await deleteWithUndo(supabase, "workout_items", item, {
+      message: "Exercício removido da ficha.",
+      onDeleted: () => setItems((prev) => prev.filter((i) => i.id !== itemId)),
+      onRestored: (row) => setItems((prev) => [...prev, row]),
+    });
   }
 
   function handleItemAdded(item: WorkoutItem) {

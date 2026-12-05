@@ -7,6 +7,7 @@ import { Check, Plus } from "@/components/Icons";
 import { confirmDialog } from "@/lib/confirmDialog";
 import { decodeCsvBytes, downloadCsv, parseDelimited } from "@/lib/csv";
 import { parseXlsx } from "@/lib/xlsx";
+import { copyText } from "@/lib/useCopy";
 import { STUDENT_IMPORT, acceptAttr, fileExt, rejectReason, sizeLabel } from "@/lib/importFiles";
 import {
   FIELDS,
@@ -224,12 +225,7 @@ export default function ImportAlunos({
   }
 
   async function copy(text: string, msg: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      setNotice(msg);
-    } catch {
-      setNotice("Não foi possível copiar automaticamente.");
-    }
+    setNotice((await copyText(text)) ? msg : "Não foi possível copiar automaticamente.");
   }
 
   const nameMissing = mapping?.full_name == null;

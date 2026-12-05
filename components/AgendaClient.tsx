@@ -6,8 +6,8 @@ import type { Appointment, Student } from "@/lib/types";
 import { Calendar, Check, Plus, Trash } from "@/components/Icons";
 import { confirmDialog } from "@/lib/confirmDialog";
 import { toast } from "@/lib/toast";
+import { deleteWithUndo } from "@/lib/deleteWithUndo";
 import { friendlyError } from "@/lib/errorMessage";
-import { omitId } from "@/lib/omit";
 import { todayISO } from "@/lib/dates";
 
 type StudentLite = Pick<Student, "id" | "full_name">;
@@ -139,21 +139,10 @@ export default function AgendaClient({
     if (!ok) return;
 
     const supabase = createClient();
-    const { error: deleteError } = await supabase
-      .from("appointments")
-      .delete()
-      .eq("id", appointment.id);
-
-    if (deleteError) {
-      toast.error(friendlyError(deleteError));
-      return;
-    }
-
-    setAppointments((prev) => prev.filter((a) => a.id !== appointment.id));
-    toast.undo("Compromisso excluído.", async () => {
-      const rest = omitId(appointment);
-      const { data } = await supabase.from("appointments").insert(rest).select().single();
-      if (data) setAppointments((prev) => [...prev, data as Appointment]);
+    await deleteWithUndo(supabase, "appointments", appointment, {
+      message: "Compromisso excluído.",
+      onDeleted: () => setAppointments((prev) => prev.filter((a) => a.id !== appointment.id)),
+      onRestored: (row) => setAppointments((prev) => [...prev, row]),
     });
   }
 

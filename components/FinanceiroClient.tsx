@@ -26,8 +26,8 @@ import {
 } from "@/lib/billing";
 import { confirmDialog } from "@/lib/confirmDialog";
 import { toast } from "@/lib/toast";
+import { deleteWithUndo } from "@/lib/deleteWithUndo";
 import { friendlyError } from "@/lib/errorMessage";
-import { omit } from "@/lib/omit";
 
 export type FinStudent = {
   id: string;
@@ -233,14 +233,11 @@ export default function FinanceiroClient({
   async function handleDelete(payment: Payment) {
     const ok = await confirmDialog({ title: "Excluir este lançamento?", confirmLabel: "Excluir", danger: true });
     if (!ok) return;
-    const supabase = createClient();
-    const { error: e } = await supabase.from("payments").delete().eq("id", payment.id);
-    if (e) return toast.error(friendlyError(e));
-    setPayments((prev) => prev.filter((p) => p.id !== payment.id));
-    toast.undo("Lançamento excluído.", async () => {
-      const rest = omit(payment, "id", "paid"); // paid é gerado pelo banco
-      const { data } = await supabase.from("payments").insert(rest).select().single();
-      if (data) setPayments((prev) => [...prev, data as Payment]);
+    await deleteWithUndo(createClient(), "payments", payment, {
+      message: "Lançamento excluído.",
+      generated: ["paid"],
+      onDeleted: () => setPayments((prev) => prev.filter((p) => p.id !== payment.id)),
+      onRestored: (row) => setPayments((prev) => [...prev, row]),
     });
   }
 

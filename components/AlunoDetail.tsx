@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useCopy } from "@/lib/useCopy";
 import Link from "next/link";
 import type {
   Anamnese,
@@ -69,7 +70,7 @@ export default function AlunoDetail({
   initialAnamnese: Anamnese | null;
 }) {
   const [tab, setTab] = useState<Tab>("treinos");
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy();
 
   // Contato: chat interno quando a conta está vinculada; WhatsApp como alternativa quando não —
   // hoje o aluno mais sumido (sem conta vinculada) era o único sem nenhuma ação de contato.
@@ -80,16 +81,6 @@ export default function AlunoDetail({
       : null;
 
   const categories = risk ? riskCategories(risk.reasons) : null;
-
-  async function copyCode() {
-    try {
-      await navigator.clipboard.writeText(student.invite_code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // clipboard pode não estar disponível — ignora silenciosamente
-    }
-  }
 
   return (
     <div>
@@ -224,7 +215,7 @@ export default function AlunoDetail({
         <p className="text-3xl font-extrabold tracking-widest text-brand-300">
           {student.invite_code}
         </p>
-        <button type="button" onClick={copyCode} className="btn-ghost mt-2">
+        <button type="button" onClick={() => copy(student.invite_code)} className="btn-ghost mt-2">
           {copied ? (
             <>
               <Check width={16} height={16} />

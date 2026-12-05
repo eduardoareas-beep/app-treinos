@@ -13,8 +13,8 @@ import AssessmentCard from "@/components/avaliacoes/AssessmentCard";
 import { Plus } from "@/components/Icons";
 import { confirmDialog } from "@/lib/confirmDialog";
 import { toast } from "@/lib/toast";
+import { deleteWithUndo } from "@/lib/deleteWithUndo";
 import { friendlyError } from "@/lib/errorMessage";
-import { omitId } from "@/lib/omit";
 import { todayISO } from "@/lib/dates";
 
 // Campos numéricos do formulário, guardados como texto enquanto o personal digita.
@@ -205,22 +205,12 @@ export default function AvaliacoesTab({
     const ok = await confirmDialog({ title: "Excluir esta avaliação?", confirmLabel: "Excluir", danger: true });
     if (!ok) return;
 
-    const supabase = createClient();
-    const { error } = await supabase.from("assessments").delete().eq("id", id);
-
-    if (error) {
-      toast.error(friendlyError(error));
-      return;
-    }
-
-    setAssessments((prev) => prev.filter((a) => a.id !== id));
-    if (assessment) {
-      toast.undo("Avaliação excluída.", async () => {
-        const rest = omitId(assessment);
-        const { data } = await supabase.from("assessments").insert(rest).select().single();
-        if (data) setAssessments((prev) => [...prev, data as Assessment].sort((a, b) => a.date.localeCompare(b.date)));
-      });
-    }
+    if (!assessment) return;
+    await deleteWithUndo(createClient(), "assessments", assessment, {
+      message: "Avaliação excluída.",
+      onDeleted: () => setAssessments((prev) => prev.filter((a) => a.id !== id)),
+      onRestored: (row) => setAssessments((prev) => [...prev, row].sort((a, b) => a.date.localeCompare(b.date))),
+    });
   }
 
   const history = [...assessments].reverse();

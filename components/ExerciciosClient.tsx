@@ -5,8 +5,8 @@ import { createClient } from "@/lib/supabase/client";
 import { uploadExerciseVideo } from "@/lib/supabase/storage";
 import { confirmDialog } from "@/lib/confirmDialog";
 import { toast } from "@/lib/toast";
+import { deleteWithUndo } from "@/lib/deleteWithUndo";
 import { friendlyError } from "@/lib/errorMessage";
-import { omitId } from "@/lib/omit";
 import type { Exercise } from "@/lib/types";
 import { LIMITS, MUSCLE_GROUPS } from "@/lib/types";
 import {
@@ -401,16 +401,10 @@ function MineTab({
   async function handleDelete(exercise: Exercise) {
     const ok = await confirmDialog({ title: "Excluir este exercício?", confirmLabel: "Excluir", danger: true });
     if (!ok) return;
-    const { error: deleteError } = await supabase.from("exercises").delete().eq("id", exercise.id);
-    if (deleteError) {
-      toast.error(friendlyError(deleteError));
-      return;
-    }
-    setExercises((prev) => prev.filter((e) => e.id !== exercise.id));
-    toast.undo("Exercício excluído.", async () => {
-      const rest = omitId(exercise);
-      const { data } = await supabase.from("exercises").insert(rest).select().single();
-      if (data) setExercises((prev) => [data as Exercise, ...prev]);
+    await deleteWithUndo(supabase, "exercises", exercise, {
+      message: "Exercício excluído.",
+      onDeleted: () => setExercises((prev) => prev.filter((e) => e.id !== exercise.id)),
+      onRestored: (row) => setExercises((prev) => [row, ...prev]),
     });
   }
 
