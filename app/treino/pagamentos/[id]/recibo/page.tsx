@@ -5,6 +5,7 @@ import PrintButton from "@/components/PrintButton";
 import { ChevronLeft } from "@/components/Icons";
 import { formatBRL, formatDateBR } from "@/lib/format";
 import type { Payment } from "@/lib/types";
+import { isPaid } from "@/lib/billing";
 
 // Recibo simples, imprimível/PDF. Não é nota fiscal.
 export default async function ReciboPage({ params }: { params: { id: string } }) {
@@ -16,7 +17,7 @@ export default async function ReciboPage({ params }: { params: { id: string } })
   ]);
   const p = payment as Payment | null;
   // O RLS já filtra pelo aluno; a conferência reforça e só emite recibo de cobrança paga.
-  if (!p || !p.paid || !student || p.student_id !== student.id) notFound();
+  if (!p || !isPaid(p) || !student || p.student_id !== student.id) notFound();
   const personal = (info as { personal_name?: string } | null)?.personal_name ?? "Personal";
   const forma = p.provider === "asaas" ? "Pix ou cartão (Asaas)" : "Registrado pelo personal";
 

@@ -413,7 +413,9 @@ create table if not exists public.payments (
   description   text not null default 'Mensalidade',
   amount        numeric not null,
   due_date      date not null,
-  paid          boolean not null default false,
+  status        text not null default 'pending',
+  -- Derivado de status: o app grava só status, e as duas colunas nunca divergem.
+  paid          boolean generated always as (status in ('confirmed', 'received')) stored,
   paid_date     timestamptz,
   created_at    timestamptz not null default now()
 );
@@ -1510,8 +1512,18 @@ do $$ begin
   alter table public.payments add constraint payments_status_check
     check (status in ('pending', 'confirmed', 'received', 'overdue', 'refunded', 'canceled'));
 exception when duplicate_object then null; end $$;
--- Cobranças já pagas antes desta migração passam a constar como recebidas.
-update public.payments set status = 'received' where paid and status = 'pending';
+-- Bancos antigos: paid era gravado à parte e podia divergir de status (cobrança
+-- excluída no Asaas continuava paga). Converte para coluna gerada a partir de status.
+do $$ begin
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'payments'
+               and column_name = 'paid' and is_generated = 'NEVER') then
+    update public.payments set status = 'received' where paid and status = 'pending';
+    alter table public.payments drop column paid;
+    alter table public.payments add column paid boolean
+      generated always as (status in ('confirmed', 'received')) stored;
+  end if;
+end $$;
 -- Índice único completo (não parcial): o upsert do webhook usa on conflict (provider_payment_id).
 create unique index if not exists payments_provider_payment_key
   on public.payments (provider_payment_id);

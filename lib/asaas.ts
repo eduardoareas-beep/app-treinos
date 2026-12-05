@@ -1,3 +1,4 @@
+import { isPaid } from "@/lib/billing";
 import type { PaymentStatus } from "@/lib/types";
 // Cliente e regras do Asaas (conta própria do personal). Conferido na documentação oficial:
 // - base: sandbox https://api-sandbox.asaas.com/v3 · produção https://api.asaas.com/v3
@@ -85,7 +86,6 @@ export function mapStatus(asaasStatus: string | undefined, event?: string): Paym
   }
 }
 
-export const isPaidStatus = (s: PaymentStatus) => s === "confirmed" || s === "received";
 
 const RANK: Record<PaymentStatus, number> = {
   pending: 0,
@@ -140,11 +140,10 @@ export function parseEvent(body: unknown): AsaasEvent | null {
 
 export function paymentRow(p: AsaasPayment, event: string, current: PaymentStatus | null) {
   const status = resolveStatus(current, mapStatus(p.status, event), event);
-  const paid = isPaidStatus(status);
+  const paid = isPaid({ status });
   const paidDay = p.clientPaymentDate ?? p.paymentDate ?? p.confirmedDate ?? null;
   return {
     status,
-    paid,
     paid_date: paid ? (paidDay ? `${paidDay}T12:00:00Z` : new Date().toISOString()) : null,
     ...(p.value != null ? { amount: p.value } : {}),
     ...(p.netValue != null ? { net_amount: p.netValue } : {}),

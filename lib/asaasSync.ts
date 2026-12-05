@@ -1,6 +1,7 @@
 import type { PaymentStatus } from "@/lib/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { paymentRow, type AsaasPayment } from "@/lib/asaas";
+import { isPaid } from "@/lib/billing";
 import { formatBRL, formatDateBR } from "@/lib/format";
 import { firstName } from "@/lib/text";
 
@@ -13,7 +14,7 @@ type Ctx = { personalId: string; subscriptionRowId: string; studentId: string; d
 export async function mirrorPayment(admin: SupabaseClient, p: AsaasPayment, event: string, ctx: Ctx) {
   const { data: existing } = await admin
     .from("payments")
-    .select("id, status, paid")
+    .select("id, status")
     .eq("provider_payment_id", p.id)
     .maybeSingle();
   const row = paymentRow(p, event, (existing?.status as PaymentStatus | undefined) ?? null);
@@ -35,11 +36,11 @@ export async function mirrorPayment(admin: SupabaseClient, p: AsaasPayment, even
       },
       { onConflict: "provider_payment_id" },
     )
-    .select("id, amount, paid")
+    .select("id, amount, status")
     .single();
   if (error || !saved) throw new Error("falha ao gravar cobrança");
 
-  const becamePaid = row.paid && !existing?.paid;
+  const becamePaid = isPaid(row) && !(existing && isPaid(existing));
   if (becamePaid) {
     const { data: s } = await admin.from("students").select("full_name").eq("id", ctx.studentId).maybeSingle();
     await admin.from("notifications").upsert(
@@ -54,7 +55,7 @@ export async function mirrorPayment(admin: SupabaseClient, p: AsaasPayment, even
       { onConflict: "dedupe_key", ignoreDuplicates: true },
     );
   }
-  if (!existing && !row.paid) {
+  if (!existing && !isPaid(row)) {
     const { data: s } = await admin.from("students").select("user_id").eq("id", ctx.studentId).maybeSingle();
     if (s?.user_id) {
       await admin.from("notifications").upsert(

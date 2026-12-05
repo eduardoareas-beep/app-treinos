@@ -426,7 +426,7 @@ export type Payment = {
   description: string;
   amount: number;
   due_date: string; // ISO date
-  paid: boolean;
+  paid: boolean; // gerado do status no banco: só leitura (use isPaid)
   paid_date: string | null;
   created_at: string;
   subscription_id?: string | null;

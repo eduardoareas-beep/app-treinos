@@ -9,6 +9,8 @@ import {
   type ReminderSettings,
   type ReminderStudent,
   type SubscriptionLite,
+  manualCharge,
+  OPEN_STATUSES,
 } from "@/lib/billing";
 import type { Cycle } from "@/lib/types";
 
@@ -37,16 +39,7 @@ export async function runBilling(admin: SupabaseClient, today: string) {
   const toCreate: Record<string, unknown>[] = [];
   for (const s of (subs ?? []) as SubRow[]) {
     for (const due of dueDatesToCreate({ ...s, cycle: s.cycle as Cycle }, today)) {
-      toCreate.push({
-        personal_id: s.personal_id,
-        student_id: s.student_id,
-        subscription_id: s.id,
-        description: s.description,
-        amount: s.amount,
-        due_date: due,
-        provider: "manual",
-        status: "pending",
-      });
+      toCreate.push(manualCharge(s, due));
     }
   }
   let created = 0;
@@ -62,10 +55,10 @@ export async function runBilling(admin: SupabaseClient, today: string) {
   const dueDates = Object.values(REMINDER_OFFSET).map((off) => addDays(today, -off));
   const { data: open } = await admin
     .from("payments")
-    .select("id, student_id, amount, due_date, paid, status")
-    .eq("paid", false)
+    .select("id, student_id, amount, due_date, status")
+    .in("status", OPEN_STATUSES)
     .in("due_date", dueDates);
-  const payments = ((open ?? []) as BillingPayment[]).filter((p) => p.status !== "canceled" && p.status !== "refunded");
+  const payments = (open ?? []) as BillingPayment[];
 
   let reminders: ReminderRow[] = [];
   if (payments.length) {

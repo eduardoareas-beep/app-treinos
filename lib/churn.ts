@@ -4,6 +4,7 @@ import { addDays, diffDays, localDateOf, todayISO } from "@/lib/dates";
 import { loadAdherence, type Adherence } from "@/lib/adherence";
 import { formatDecimal } from "@/lib/format";
 import type { Student } from "@/lib/types";
+import { OPEN_STATUSES } from "@/lib/billing";
 
 // Risco de churn por aluno (docs/specs-churn-rpe.md, item 3).
 // Pesos heurísticos: ainda não há histórico de cancelamentos para calibrar.
@@ -177,7 +178,7 @@ export async function loadChurn(supabase: SupabaseClient, personalId: string) {
       .from("payments")
       .select("student_id, due_date")
       .eq("personal_id", personalId)
-      .eq("paid", false)
+      .in("status", OPEN_STATUSES)
       .lt("due_date", today),
   ]);
 

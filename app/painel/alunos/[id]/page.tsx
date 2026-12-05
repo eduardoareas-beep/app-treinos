@@ -17,6 +17,7 @@ import { withoutJoin } from "@/lib/withoutJoin";
 import { groupCountsByDay, makeGroupResolver } from "@/lib/charts";
 import { buildSeries, compactSeries } from "@/lib/progress";
 import { computeChurn } from "@/lib/churn";
+import { OPEN_STATUSES } from "@/lib/billing";
 
 export default async function AlunoPage({
   params,
@@ -85,7 +86,7 @@ export default async function AlunoPage({
       .from("payments")
       .select("due_date")
       .eq("student_id", params.id)
-      .eq("paid", false)
+      .in("status", OPEN_STATUSES)
       .lt("due_date", today),
   ]);
 

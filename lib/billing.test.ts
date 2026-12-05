@@ -20,7 +20,6 @@ const pay = (extra: Partial<BillingPayment> = {}): BillingPayment => ({
   student_id: "s1",
   amount: 250,
   due_date: TODAY,
-  paid: false,
   status: "pending",
   ...extra,
 });
@@ -29,7 +28,7 @@ test("billingStatus: sem atraso é ok; vence hoje não é atraso", () => {
   const base = { policy: "bloquear" as const, blockAfterDays: 7, waivedUntil: null, today: TODAY };
   assert.equal(billingStatus({ ...base, payments: [] }), "ok");
   assert.equal(billingStatus({ ...base, payments: [pay()] }), "ok");
-  assert.equal(billingStatus({ ...base, payments: [pay({ due_date: "2026-10-01", paid: true })] }), "ok");
+  assert.equal(billingStatus({ ...base, payments: [pay({ due_date: "2026-10-01", status: "received" })] }), "ok");
 });
 
 test("billingStatus: política avisar nunca bloqueia", () => {
@@ -68,11 +67,11 @@ test("billingStatus: cobrança cancelada não conta", () => {
 });
 
 const sample: BillingPayment[] = [
-  pay({ id: "a", amount: 200, due_date: "2026-10-05", paid: true }),
-  pay({ id: "b", amount: 150.5, due_date: "2026-10-10", paid: false }), // vencida
-  pay({ id: "c", amount: 100, due_date: "2026-10-25", paid: false }), // a vencer
+  pay({ id: "a", amount: 200, due_date: "2026-10-05", status: "received" }),
+  pay({ id: "b", amount: 150.5, due_date: "2026-10-10", status: "pending" }), // vencida
+  pay({ id: "c", amount: 100, due_date: "2026-10-25", status: "pending" }), // a vencer
   pay({ id: "d", amount: 999, due_date: "2026-10-12", status: "canceled" }),
-  pay({ id: "e", amount: 80, due_date: "2026-09-30", paid: true }),
+  pay({ id: "e", amount: 80, due_date: "2026-09-30", status: "received" }),
 ];
 
 test("summarizeMonth: bate com a soma das cobranças", () => {
@@ -195,7 +194,7 @@ test("buildReminders: lembrete desligado, pago ou cancelado não envia", () => {
     today: TODAY,
   });
   assert.equal(off.filter((r) => r.type === "billing").length, 0);
-  for (const extra of [{ paid: true }, { status: "canceled" }]) {
+  for (const extra of [{ status: "received" as const }, { status: "canceled" as const }]) {
     assert.equal(
       buildReminders({
         payments: [pay({ due_date: "2026-10-15", ...extra })],

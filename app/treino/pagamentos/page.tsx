@@ -3,7 +3,7 @@ import { requireAluno } from "@/lib/auth";
 import CopyText from "@/components/CopyText";
 import { ChevronLeft } from "@/components/Icons";
 import { todayISO } from "@/lib/dates";
-import { daysLate, isActive } from "@/lib/billing";
+import { daysLate, isActive, isPaid } from "@/lib/billing";
 import { formatBRL, formatDateBR } from "@/lib/format";
 import type { Payment } from "@/lib/types";
 
@@ -16,8 +16,8 @@ export default async function PagamentosPage() {
     supabase.rpc("my_billing_info"),
   ]);
   const payments = ((data ?? []) as Payment[]).filter(isActive);
-  const open = payments.filter((p) => !p.paid).sort((a, b) => a.due_date.localeCompare(b.due_date));
-  const paid = payments.filter((p) => p.paid);
+  const open = payments.filter((p) => !isPaid(p)).sort((a, b) => a.due_date.localeCompare(b.due_date));
+  const paid = payments.filter(isPaid);
   const pix = (info as { pix_key_manual?: string | null } | null)?.pix_key_manual ?? null;
 
   return (

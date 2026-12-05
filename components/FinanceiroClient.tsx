@@ -14,6 +14,11 @@ import {
   debtors,
   dueDatesToCreate,
   isActive,
+  isOpen,
+  isOverdue,
+  isPaid,
+  manualCharge,
+  manualPaidPatch,
   monthOf,
   paymentsCsv,
   revenueByMonth,
@@ -83,9 +88,9 @@ export default function FinanceiroClient({
     return payments
       .filter((p) => isActive(p) && monthOf(p.due_date) === month)
       .filter((p) => {
-        if (filter === "abertas") return !p.paid;
-        if (filter === "pagas") return p.paid;
-        if (filter === "atrasadas") return !p.paid && p.due_date < today;
+        if (filter === "abertas") return isOpen(p);
+        if (filter === "pagas") return isPaid(p);
+        if (filter === "atrasadas") return isOverdue(p, today);
         return true;
       })
       .sort((a, b) => a.due_date.localeCompare(b.due_date));
@@ -190,15 +195,7 @@ export default function FinanceiroClient({
       const { data: created } = await supabase
         .from("payments")
         .upsert(
-          first.map((due) => ({
-            personal_id: personalId,
-            student_id: studentId,
-            subscription_id: (sub as Subscription).id,
-            description: (sub as Subscription).description,
-            amount,
-            due_date: due,
-            provider: "manual",
-          })),
+          first.map((due) => manualCharge(sub as Subscription, due)),
           { onConflict: "subscription_id,due_date", ignoreDuplicates: true },
         )
         .select();
@@ -227,12 +224,7 @@ export default function FinanceiroClient({
   }
 
   async function handleTogglePaid(payment: Payment) {
-    const nextPaid = !payment.paid;
-    const patch = {
-      paid: nextPaid,
-      paid_date: nextPaid ? new Date().toISOString() : null,
-      status: nextPaid ? "received" : "pending",
-    } as const;
+    const patch = manualPaidPatch(!isPaid(payment));
     const { error: e } = await createClient().from("payments").update(patch).eq("id", payment.id);
     if (e) return toast.error(friendlyError(e));
     setPayments((prev) => prev.map((p) => (p.id === payment.id ? { ...p, ...patch } : p)));
@@ -268,7 +260,7 @@ export default function FinanceiroClient({
           description: p.description,
           amount: p.amount,
           due_date: p.due_date,
-          paid: p.paid,
+          paid: isPaid(p),
           paid_date: p.paid_date,
         })),
     ));
@@ -570,15 +562,16 @@ export default function FinanceiroClient({
       ) : (
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {list.map((payment) => {
-            const isLate = !payment.paid && payment.due_date < today;
+            const isLate = isOverdue(payment, today);
+            const paid = isPaid(payment);
             return (
               <div key={payment.id} className="card flex items-center gap-3 p-4">
                 <button
                   type="button"
                   onClick={() => handleTogglePaid(payment)}
-                  aria-label={payment.paid ? "Marcar como não pago" : "Marcar como pago"}
+                  aria-label={paid ? "Marcar como não pago" : "Marcar como pago"}
                   className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border ${
-                    payment.paid
+                    paid
                       ? "border-emerald-400 bg-emerald-400/10 text-emerald-400"
                       : "border-ink-700 text-zinc-500 hover:bg-ink-800"
                   }`}
@@ -591,7 +584,7 @@ export default function FinanceiroClient({
                   <p className="mt-0.5 text-xs text-zinc-500">
                     Vence {formatDateBR(payment.due_date)}
                     {isLate && <span className="text-red-400"> (atrasado)</span>}
-                    {payment.paid && <span className="text-emerald-400"> (pago)</span>}
+                    {paid && <span className="text-emerald-400"> (pago)</span>}
                   </p>
                 </div>
                 <p className="shrink-0 font-bold text-zinc-100">{formatBRL(Number(payment.amount))}</p>

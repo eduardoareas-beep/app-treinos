@@ -2,7 +2,7 @@ import { toCsv } from "@/lib/csv";
 import { formatBRL, formatDateBR, roundMoney } from "@/lib/format";
 import { firstName } from "@/lib/text";
 import { addDays, diffDays } from "@/lib/dates";
-import { LIMITS, type BillingPolicy, type Cycle } from "@/lib/types";
+import { LIMITS, PAYMENT_STATUSES, type BillingPolicy, type Cycle, type PaymentStatus } from "@/lib/types";
 
 // Cobrança: lógica pura (sem banco), usada pelo cron, pelo Financeiro e pelos testes.
 // O SQL `my_billing_status()` espelha billingStatus(); mantenha os dois iguais.
@@ -12,8 +12,7 @@ export type BillingPayment = {
   student_id: string;
   amount: number;
   due_date: string; // YYYY-MM-DD
-  paid: boolean;
-  status?: string | null;
+  status: PaymentStatus;
 };
 
 export type BillingStatus = "ok" | "atrasado" | "bloqueado";
@@ -56,13 +55,46 @@ export const DEFAULT_TEXTS: Record<ReminderKey, { title: string; body: string }>
 };
 
 
+// A situação de uma cobrança vem só de `status`; a coluna `paid` do banco é
+// gerada a partir dele (supabase/schema.sql), então nunca diverge.
+type WithStatus = { status: PaymentStatus | string };
+
+export function isPaid(p: WithStatus): boolean {
+  return p.status === "confirmed" || p.status === "received";
+}
+
 /** Cobrança que conta no financeiro (cancelada/estornada fica de fora). */
-export function isActive(p: Pick<BillingPayment, "status">): boolean {
+export function isActive(p: WithStatus): boolean {
   return p.status !== "canceled" && p.status !== "refunded";
 }
 
-export function isOpen(p: BillingPayment): boolean {
-  return !p.paid && isActive(p);
+export function isOpen(p: WithStatus): boolean {
+  return isActive(p) && !isPaid(p);
+}
+
+/** Status em aberto, para filtrar no banco: `.in("status", OPEN_STATUSES)`. */
+export const OPEN_STATUSES = PAYMENT_STATUSES.filter((status) => isOpen({ status }));
+
+/** Baixa manual: o personal marca (ou desmarca) uma cobrança como paga. */
+export function manualPaidPatch(paid: boolean, now = new Date().toISOString()) {
+  return { status: (paid ? "received" : "pending") as PaymentStatus, paid_date: paid ? now : null };
+}
+
+/** Cobrança de uma mensalidade manual num vencimento (cron e primeira cobrança no Financeiro). */
+export function manualCharge(
+  sub: { id: string; personal_id: string; student_id: string; description: string; amount: number },
+  dueDate: string,
+) {
+  return {
+    personal_id: sub.personal_id,
+    student_id: sub.student_id,
+    subscription_id: sub.id,
+    description: sub.description,
+    amount: sub.amount,
+    due_date: dueDate,
+    provider: "manual" as const,
+    status: "pending" as const,
+  };
 }
 
 /** Dias de atraso (0 no vencimento; negativo antes dele). */
@@ -70,7 +102,7 @@ export function daysLate(dueDate: string, today: string): number {
   return diffDays(today, dueDate);
 }
 
-export function isOverdue(p: BillingPayment, today: string): boolean {
+export function isOverdue(p: WithStatus & { due_date: string }, today: string): boolean {
   return isOpen(p) && p.due_date < today;
 }
 
@@ -123,7 +155,7 @@ export function summarizeMonth(payments: BillingPayment[], month: string, today:
     if (!isActive(p) || monthOf(p.due_date) !== month) continue;
     const amount = Number(p.amount);
     cobrado += amount;
-    if (p.paid) recebido += amount;
+    if (isPaid(p)) recebido += amount;
     else {
       aReceber += amount;
       if (p.due_date < today) atrasado += amount;
@@ -154,7 +186,7 @@ export function revenueByMonth(payments: BillingPayment[], endMonth: string, cou
     month,
     recebido: Math.round(
       payments
-        .filter((p) => p.paid && isActive(p) && monthOf(p.due_date) === month)
+        .filter((p) => isPaid(p) && monthOf(p.due_date) === month)
         .reduce((s, p) => s + Number(p.amount), 0) * 100,
     ) / 100,
   }));
