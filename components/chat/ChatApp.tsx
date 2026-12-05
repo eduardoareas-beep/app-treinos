@@ -9,18 +9,15 @@ import { toast } from "@/lib/toast";
 import { friendlyError } from "@/lib/errorMessage";
 import { LIMITS, type Message, type Role, type ThreadSummary } from "@/lib/types";
 import { BUCKETS, storagePath, uploadAndSign } from "@/lib/supabase/storage";
+import { formatDateBR, formatTime } from "@/lib/format";
+import { localDateOf, todayISO } from "@/lib/dates";
 
 export type LinkedStudent = { id: string; full_name: string; user_id: string | null };
 
 const MAX_IMAGE = 5 * 1024 * 1024;
 
 function timeLabel(iso: string) {
-  const d = new Date(iso);
-  const now = new Date();
-  const sameDay = d.toDateString() === now.toDateString();
-  return sameDay
-    ? d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
-    : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+  return localDateOf(iso) === todayISO() ? formatTime(iso) : formatDateBR(iso).slice(0, 5);
 }
 
 /** Chat personal ↔ aluno + grupos. Mesma tela nas duas áreas. */

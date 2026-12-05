@@ -9,6 +9,7 @@ import { toast } from "@/lib/toast";
 import { deleteWithUndo } from "@/lib/deleteWithUndo";
 import { friendlyError } from "@/lib/errorMessage";
 import { todayISO } from "@/lib/dates";
+import { formatDateBR, formatTime } from "@/lib/format";
 
 type StudentLite = Pick<Student, "id" | "full_name">;
 
@@ -147,7 +148,6 @@ export default function AgendaClient({
   }
 
   function renderCard(appointment: Appointment, faded: boolean) {
-    const dt = new Date(appointment.datetime);
     const studentName = appointment.student_id
       ? studentsById.get(appointment.student_id) ?? "Aluno"
       : "Avulso";
@@ -161,8 +161,7 @@ export default function AgendaClient({
           <div className="min-w-0">
             <p className="font-semibold text-zinc-100">{appointment.title}</p>
             <p className="mt-0.5 text-sm text-zinc-400">
-              {dt.toLocaleDateString("pt-BR")} às{" "}
-              {dt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+              {formatDateBR(appointment.datetime)} às {formatTime(appointment.datetime)}
               {" · "}
               {studentName}
               {" · "}

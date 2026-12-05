@@ -7,10 +7,11 @@ import InviteLinks from "@/components/InviteLinks";
 import { inviteState, inviteUrl, type InviteState } from "@/lib/invites";
 import { confirmDialog } from "@/lib/confirmDialog";
 import type { Student } from "@/lib/types";
+import { formatDateBR } from "@/lib/format";
 
 export type InviteInfo = { used_at: string | null; revoked_at: string | null; expires_at: string };
 
-const date = (iso: string) => new Date(iso).toLocaleDateString("pt-BR");
+const date = formatDateBR;
 
 /** Cartão do aluno: gerar/revogar link de convite, WhatsApp, QR code e desvincular. */
 export default function InviteCard({

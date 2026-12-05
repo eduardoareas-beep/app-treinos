@@ -1,13 +1,19 @@
-// Como números, dinheiro e datas aparecem para quem usa o app (pt-BR).
+// Como números, dinheiro e datas aparecem para quem usa o app (pt-BR, horário de Brasília).
+import { TIMEZONE, localDateOf } from "@/lib/dates";
 
 export function formatBRL(value: number): string {
   return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
-/** "2026-03-05" → "05/03/2026". Aceita timestamp ISO (usa só a data). */
+/** "2026-03-05" → "05/03/2026". Timestamp ISO vira o dia dele em Brasília. */
 export function formatDateBR(iso: string): string {
-  const [y, m, d] = iso.slice(0, 10).split("-");
+  const [y, m, d] = (iso.length > 10 ? localDateOf(iso) : iso).split("-");
   return `${d}/${m}/${y}`;
+}
+
+/** Timestamp ISO → "14:05" em Brasília. */
+export function formatTime(ts: string): string {
+  return new Date(ts).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: TIMEZONE });
 }
 
 /** "2026-03" ou "2026-03-01" → "março de 2026". */

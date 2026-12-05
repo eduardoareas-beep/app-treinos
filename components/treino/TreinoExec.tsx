@@ -21,6 +21,7 @@ import type { SessionDetailItem, WorkoutDay, WorkoutItem } from "@/lib/types";
 import { formatKg, parseDecimal } from "@/lib/format";
 import { applySwap, type LibraryExercise, type Swap } from "@/lib/swap";
 import { dayTitle } from "@/lib/schedule";
+import { formatTime } from "@/lib/format";
 
 // edited: o aluno mexeu no valor (senão é o pré-preenchido, mostrado em cinza)
 type SetRow = { reps: string; load: string; done: boolean; edited?: boolean };
@@ -477,7 +478,7 @@ export default function TreinoExec({
           <p className="text-sm font-semibold">Continuar o treino de hoje?</p>
           <p className="mt-0.5 text-xs text-zinc-400">
             Você começou às{" "}
-            {new Date(pendingDraft.startedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} e o
+            {formatTime(pendingDraft.startedAt)} e o
             progresso ficou salvo no aparelho.
           </p>
           <div className="mt-3 flex gap-2">

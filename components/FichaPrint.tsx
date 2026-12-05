@@ -4,6 +4,8 @@ import Link from "next/link";
 import type { Student, Workout, WorkoutDay, WorkoutItem } from "@/lib/types";
 import { ChevronLeft, Print } from "@/components/Icons";
 import { KIND_LABEL, describeBlock, isBlock } from "@/lib/blocks";
+import { formatDateBR } from "@/lib/format";
+import { todayISO } from "@/lib/dates";
 
 /**
  * FichaPrint — versão "folha de papel" da ficha de treino, pensada para
@@ -22,7 +24,7 @@ export default function FichaPrint({
   items: WorkoutItem[];
   personalName: string;
 }) {
-  const today = new Date().toLocaleDateString("pt-BR");
+  const today = formatDateBR(todayISO());
   const sortedDays = days.slice().sort((a, b) => a.order_index - b.order_index);
 
   return (

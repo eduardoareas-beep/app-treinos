@@ -30,6 +30,7 @@ import {
 import { inviteListText, inviteMessage, inviteUrl } from "@/lib/invites";
 import { whatsappUrl } from "@/lib/phone";
 import { friendlyError } from "@/lib/errorMessage";
+import { formatDateBR, formatTime } from "@/lib/format";
 
 export type RecentBatch = { id: string; count: number; unlinked: number; createdAt: string };
 
@@ -490,7 +491,7 @@ export default function ImportAlunos({
             {recent.map((b) => (
               <li key={b.id} className="flex items-center gap-3 py-2.5 text-sm">
                 <span className="min-w-0 flex-1 text-zinc-300">
-                  {b.count} {b.count === 1 ? "aluno" : "alunos"} · {new Date(b.createdAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}
+                  {b.count} {b.count === 1 ? "aluno" : "alunos"} · {formatDateBR(b.createdAt)} {formatTime(b.createdAt)}
                   {b.unlinked < b.count && <span className="block text-xs text-zinc-500">{b.count - b.unlinked} já com conta (não serão removidos)</span>}
                 </span>
                 <button type="button" disabled={busy || b.unlinked === 0} onClick={() => undo(b.id)} className="btn-ghost shrink-0 px-3 py-1.5 text-xs">
