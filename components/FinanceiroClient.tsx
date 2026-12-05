@@ -188,18 +188,19 @@ export default function FinanceiroClient({
       .single();
     if (subError || !sub) {
       setSaving(false);
-      return setError(subError?.message ?? "Não foi possível criar a mensalidade.");
+      return setError(friendlyError(subError, "Não foi possível criar a mensalidade."));
     }
     // Se o vencimento cai nos próximos 5 dias, já gera a cobrança (o cron faria só amanhã).
     const first = dueDatesToCreate(sub as Subscription, today);
     if (first.length) {
-      const { data: created } = await supabase
+      const { data: created, error: chargeError } = await supabase
         .from("payments")
         .upsert(
           first.map((due) => manualCharge(sub as Subscription, due)),
           { onConflict: "subscription_id,due_date", ignoreDuplicates: true },
         )
         .select();
+      if (chargeError) toast.error(friendlyError(chargeError, "Mensalidade criada, mas a primeira cobrança falhou."));
       if (created?.length) setPayments((prev) => [...prev, ...(created as Payment[])]);
     }
     setSaving(false);
@@ -589,7 +590,7 @@ export default function FinanceiroClient({
                 <button
                   type="button"
                   onClick={() => handleDelete(payment)}
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700 text-zinc-400 hover:bg-ink-800 hover:text-red-400"
+                  className="btn-icon text-zinc-400 hover:text-red-400"
                   aria-label="Excluir lançamento"
                 >
                   <Trash width={16} height={16} />

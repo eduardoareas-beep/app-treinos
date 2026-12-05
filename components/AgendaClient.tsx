@@ -10,6 +10,7 @@ import { deleteWithUndo } from "@/lib/deleteWithUndo";
 import { friendlyError } from "@/lib/errorMessage";
 import { todayISO } from "@/lib/dates";
 import { formatDateBR, formatTime } from "@/lib/format";
+import { zonedInstant } from "@/lib/dates";
 
 type StudentLite = Pick<Student, "id" | "full_name">;
 
@@ -83,8 +84,10 @@ export default function AgendaClient({
       return;
     }
 
-    const datetime = new Date(`${date}T${time}`);
-    if (Number.isNaN(datetime.getTime())) {
+    let datetime: string;
+    try {
+      datetime = zonedInstant(date, time);
+    } catch {
       setError("Data/hora inválida.");
       return;
     }
@@ -99,7 +102,7 @@ export default function AgendaClient({
         personal_id: personalId,
         student_id: studentId || null,
         title: title.trim(),
-        datetime: datetime.toISOString(),
+        datetime,
         duration_min: durationMin,
         notes: notes.trim() || null,
       })
@@ -174,7 +177,7 @@ export default function AgendaClient({
           <button
             type="button"
             onClick={() => handleDelete(appointment)}
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700 text-zinc-400 hover:bg-ink-800 hover:text-red-400"
+            className="btn-icon text-zinc-400 hover:text-red-400"
             aria-label="Excluir compromisso"
           >
             <Trash width={16} height={16} />

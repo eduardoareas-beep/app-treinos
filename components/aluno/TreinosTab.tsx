@@ -308,7 +308,7 @@ export default function TreinosTab({
                 type="button"
                 onClick={() => handleDuplicateWorkout(workout)}
                 disabled={duplicatingId === workout.id}
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700 text-zinc-400 hover:bg-ink-800 hover:text-brand-300"
+                className="btn-icon text-zinc-400 hover:text-brand-300"
                 aria-label="Duplicar ficha"
               >
                 <Copy width={16} height={16} />
@@ -318,7 +318,7 @@ export default function TreinosTab({
                   type="button"
                   onClick={() => handleDeactivateWorkout(workout.id)}
                   disabled={deactivatingId === workout.id}
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700 text-zinc-400 hover:bg-ink-800 hover:text-amber-300"
+                  className="btn-icon text-zinc-400 hover:text-amber-300"
                   aria-label="Desativar ficha (vira histórico, sem apagar)"
                   title="Desativar — vira histórico, sem apagar"
                 >
@@ -328,7 +328,7 @@ export default function TreinosTab({
               <button
                 type="button"
                 onClick={() => handleDeleteWorkout(workout.id)}
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700 text-zinc-400 hover:bg-ink-800 hover:text-red-400"
+                className="btn-icon text-zinc-400 hover:text-red-400"
                 aria-label="Excluir ficha"
               >
                 <Trash width={16} height={16} />

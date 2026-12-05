@@ -115,7 +115,7 @@ export default async function PainelPage() {
                 </Link>
                 <Link
                   href={`/painel/mensagens?aluno=${r.student_id}`}
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700 text-zinc-400 hover:bg-ink-800 hover:text-brand-300"
+                  className="btn-icon text-zinc-400 hover:text-brand-300"
                   aria-label="Mandar mensagem"
                 >
                   <Chat width={16} height={16} />
@@ -191,7 +191,7 @@ export default async function PainelPage() {
                 </Link>
                 <Link
                   href={`/painel/mensagens?aluno=${a.student_id}`}
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700 text-zinc-400 hover:bg-ink-800 hover:text-brand-300"
+                  className="btn-icon text-zinc-400 hover:text-brand-300"
                   aria-label="Mandar mensagem"
                 >
                   <Chat width={16} height={16} />

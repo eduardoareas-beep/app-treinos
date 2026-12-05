@@ -39,7 +39,7 @@ export default async function TreinoLayout({
             <Link
               href="/treino/mensagens"
               aria-label="Mensagens"
-              className="relative grid h-9 w-9 place-items-center rounded-xl border border-ink-700 bg-ink-850 text-zinc-300 hover:bg-ink-800"
+              className="relative btn-icon bg-ink-850 text-zinc-300"
             >
               <Chat width={18} height={18} />
               <UnreadBadge className="absolute -right-1 -top-1" />
@@ -48,11 +48,11 @@ export default async function TreinoLayout({
             <Link
               href="/treino/configuracoes"
               aria-label="Configurações"
-              className="grid h-9 w-9 place-items-center rounded-xl border border-ink-700 bg-ink-850 text-zinc-300 hover:bg-ink-800"
+              className="btn-icon bg-ink-850 text-zinc-300"
             >
               <Settings width={18} height={18} />
             </Link>
-            <ThemeToggle className="grid h-9 w-9 place-items-center rounded-xl border border-ink-700 bg-ink-850 text-zinc-300 hover:bg-ink-800" />
+            <ThemeToggle className="btn-icon bg-ink-850 text-zinc-300" />
           </div>
         </div>
       </header>

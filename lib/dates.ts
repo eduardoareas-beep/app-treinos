@@ -34,10 +34,15 @@ function offsetMinutes(at: Date): number {
   return (Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute) - at.getTime()) / 60_000;
 }
 
-/** Instante (ISO, UTC) em que começa o dia `iso` no Brasil: limite de consultas por data local. */
+/** Instante (ISO, UTC) do relógio do Brasil marcando `time` ("HH:mm") no dia `date`. Data inválida → erro. */
+export function zonedInstant(date: string, time: string): string {
+  const asUtc = new Date(`${date}T${time}:00Z`);
+  return new Date(asUtc.getTime() - offsetMinutes(asUtc) * 60_000).toISOString();
+}
+
+/** Instante em que começa o dia `iso` no Brasil: limite de consultas por data local. */
 export function startOfDay(iso: string): string {
-  const utcMidnight = new Date(`${iso}T00:00:00Z`);
-  return new Date(utcMidnight.getTime() - offsetMinutes(utcMidnight) * 60_000).toISOString();
+  return zonedInstant(iso, "00:00");
 }
 
 /** Dia (no fuso do Brasil) em que um timestamp aconteceu. */

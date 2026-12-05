@@ -13,6 +13,7 @@ import { toast } from "@/lib/toast";
 import { friendlyError } from "@/lib/errorMessage";
 import { dayTitle } from "@/lib/schedule";
 import { formatDateBR } from "@/lib/format";
+import { useRouter } from "next/navigation";
 
 const STATE_STYLE: Record<DayState, string> = {
   done: "bg-brand-300",
@@ -60,6 +61,7 @@ export default function FrequenciaTab({
         setSessionSets((prev) => ({ ...prev, [open]: (data ?? []) as SessionSet[] }));
       });
   }, [open, sessionSets]);
+  const router = useRouter();
   const dayById = new Map(days.map((d) => [d.id, d]));
 
   async function saveTarget(value: number | null) {
@@ -72,7 +74,9 @@ export default function FrequenciaTab({
     if (error) {
       toast.error(friendlyError(error));
       setTarget(previous);
+      return;
     }
+    router.refresh(); // status e adesão são calculados no servidor a partir da meta
   }
 
   // Colunas = semanas, linhas = dias da semana

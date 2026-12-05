@@ -3,6 +3,10 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import CountBadge from "@/components/CountBadge";
+
+/** Disparado na janela quando uma conversa é marcada como lida. */
+export const CHAT_READ_EVENT = "chat:read";
 
 /** Contador de mensagens não lidas (atualiza em tempo real). */
 export default function UnreadBadge({ className = "" }: { className?: string }) {
@@ -19,20 +23,13 @@ export default function UnreadBadge({ className = "" }: { className?: string }) 
       .channel(`unread-${Math.random().toString(36).slice(2)}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, load)
       .subscribe();
-    window.addEventListener("chat:read", load);
+    window.addEventListener(CHAT_READ_EVENT, load);
     return () => {
       alive = false;
       supabase.removeChannel(channel);
-      window.removeEventListener("chat:read", load);
+      window.removeEventListener(CHAT_READ_EVENT, load);
     };
   }, [supabase, pathname]);
 
-  if (count === 0) return null;
-  return (
-    <span
-      className={`grid h-[18px] min-w-[18px] place-items-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white ${className}`}
-    >
-      {count > 99 ? "99+" : count}
-    </span>
-  );
+  return <CountBadge count={count} className={className} />;
 }

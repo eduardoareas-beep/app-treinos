@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { firstName } from "@/lib/text";
-import { addDays, diffDays, localDateOf, todayISO } from "@/lib/dates";
+import { addDays, diffDays, localDateOf, startOfDay, todayISO } from "@/lib/dates";
 import { loadAdherence, type Adherence } from "@/lib/adherence";
 import { formatDecimal } from "@/lib/format";
 import type { Student } from "@/lib/types";
@@ -39,11 +39,15 @@ export const CHURN_INFO: Record<ChurnLevel, { label: string; color: string }> = 
   baixo: { label: "Risco baixo", color: "bg-brand-300" },
 };
 
+/** Do que o motivo trata: decide a ação sugerida ao personal. */
+export type ChurnCategory = "inatividade" | "cobranca" | "outro";
+
 export type ChurnRisk = {
   student_id: string;
   score: number; // 0–100
   level: ChurnLevel;
   reasons: string[]; // do sinal de maior peso para o menor
+  categories: ChurnCategory[]; // sem repetição
 };
 
 export type ChurnInput = {
@@ -93,33 +97,34 @@ export function computeChurn({
   // Sem conta vinculada não há uso a medir.
   if (!student.user_id || adherence.status === "nao_vinculado") return null;
 
-  const signals: { points: number; reason: string }[] = [];
-  const add = (points: number, reason: string) => points > 0 && signals.push({ points, reason });
+  const signals: { points: number; reason: string; category: ChurnCategory }[] = [];
+  const add = (points: number, category: ChurnCategory, reason: string) =>
+    points > 0 && signals.push({ points, category, reason });
 
   // 1. Dias sem treinar
   const since = adherence.daysSince;
   if (since == null) {
-    if (diffDays(today, localDateOf(student.created_at)) >= 7) add(W.neverTrained, "nunca treinou");
-  } else if (since >= 14) add(W.inactive14, `${since} dias sem treinar`);
-  else if (since >= 10) add(W.inactive10, `${since} dias sem treinar`);
-  else if (since >= 7) add(W.inactive7, `${since} dias sem treinar`);
+    if (diffDays(today, localDateOf(student.created_at)) >= 7) add(W.neverTrained, "inatividade", "nunca treinou");
+  } else if (since >= 14) add(W.inactive14, "inatividade", `${since} dias sem treinar`);
+  else if (since >= 10) add(W.inactive10, "inatividade", `${since} dias sem treinar`);
+  else if (since >= 7) add(W.inactive7, "inatividade", `${since} dias sem treinar`);
 
   // 2. Queda de frequência
   const freq = frequencyDrop(logs, student.created_at, today);
   if (freq) {
     const pct = Math.round(freq.drop * 100);
     const reason = `frequência caiu ${pct}% (${formatDecimal(freq.baseWeekly)} → ${formatDecimal(freq.recentWeekly)}/semana)`;
-    if (freq.drop >= 0.6) add(W.drop60, reason);
-    else if (freq.drop >= 0.4) add(W.drop40, reason);
-    else if (freq.drop >= 0.25) add(W.drop25, reason);
+    if (freq.drop >= 0.6) add(W.drop60, "inatividade", reason);
+    else if (freq.drop >= 0.4) add(W.drop40, "inatividade", reason);
+    else if (freq.drop >= 0.25) add(W.drop25, "inatividade", reason);
   }
 
   // 3. Adesão baixa / 4. sem ficha
-  if (adherence.status === "sem_ficha") add(W.noWorkout, "sem ficha ativa");
+  if (adherence.status === "sem_ficha") add(W.noWorkout, "outro", "sem ficha ativa");
   else if (adherence.rate != null) {
     const pct = Math.round(adherence.rate * 100);
-    if (adherence.rate < 0.5) add(W.rateBelow50, `adesão de ${pct}% em 30 dias`);
-    else if (adherence.rate < 0.8) add(W.rateBelow80, `adesão de ${pct}% em 30 dias`);
+    if (adherence.rate < 0.5) add(W.rateBelow50, "outro", `adesão de ${pct}% em 30 dias`);
+    else if (adherence.rate < 0.8) add(W.rateBelow80, "outro", `adesão de ${pct}% em 30 dias`);
   }
 
   // 5. Esforço alto: média das 3 últimas notas dos últimos 30 dias (mín. 2)
@@ -130,8 +135,8 @@ export function computeChurn({
   if (lastRatings.length >= 2) {
     const avg = lastRatings.reduce((s, r) => s + r.rpe, 0) / lastRatings.length;
     const reason = `esforço médio ${avg.toFixed(1).replace(".", ",")}/10 nos últimos treinos`;
-    if (avg >= 9) add(W.rpe9, reason);
-    else if (avg >= 8) add(W.rpe8, reason);
+    if (avg >= 9) add(W.rpe9, "outro", reason);
+    else if (avg >= 8) add(W.rpe8, "outro", reason);
   }
 
   // 6. Mensalidade vencida (a mais antiga em aberto)
@@ -142,19 +147,25 @@ export function computeChurn({
       overdue.length > 1
         ? `${overdue.length} mensalidades vencidas (a mais antiga há ${plural(days, "dia", "dias")})`
         : `mensalidade vencida há ${plural(days, "dia", "dias")}`;
-    add(days >= 15 ? W.overdue15 : W.overdue1, reason);
+    add(days >= 15 ? W.overdue15 : W.overdue1, "cobranca", reason);
   }
 
   // 7. Sumiu do app
   if (student.last_seen_at) {
     const away = diffDays(today, localDateOf(student.last_seen_at));
-    if (away >= 14) add(W.appAway14, `não abre o app há ${away} dias`);
-    else if (away >= 7) add(W.appAway7, `não abre o app há ${away} dias`);
+    if (away >= 14) add(W.appAway14, "inatividade", `não abre o app há ${away} dias`);
+    else if (away >= 7) add(W.appAway7, "inatividade", `não abre o app há ${away} dias`);
   }
 
   signals.sort((a, b) => b.points - a.points);
   const score = Math.min(100, signals.reduce((s, x) => s + x.points, 0));
-  return { student_id: student.id, score, level: levelOf(score), reasons: signals.map((s) => s.reason) };
+  return {
+    student_id: student.id,
+    score,
+    level: levelOf(score),
+    reasons: signals.map((s) => s.reason),
+    categories: Array.from(new Set(signals.map((s) => s.category))),
+  };
 }
 
 export function sortByRisk(a: ChurnRisk | undefined, b: ChurnRisk | undefined) {
@@ -172,7 +183,7 @@ export async function loadChurn(supabase: SupabaseClient, personalId: string) {
       .select("student_id, completed_at, rpe, students!inner(personal_id)")
       .eq("students.personal_id", personalId)
       .not("rpe", "is", null)
-      .gte("completed_at", `${addDays(today, -31)}T00:00:00Z`)
+      .gte("completed_at", startOfDay(addDays(today, -31)))
       .limit(5000),
     supabase
       .from("payments")

@@ -29,15 +29,6 @@ import { firstName } from "@/lib/text";
 
 type Tab = "treinos" | "frequencia" | "evolucao" | "avaliacoes" | "anamnese";
 
-// Ação sugerida por categoria de motivo de risco — não é 1 ação por motivo (ficaria repetitivo
-// quando há vários motivos da mesma categoria), é 1 ação por categoria presente nos motivos.
-function riskCategories(reasons: string[]) {
-  return {
-    inactivity: reasons.some((r) => /sem treinar|nunca treinou|não abre o app|frequência caiu/.test(r)),
-    billing: reasons.some((r) => /mensalidade/.test(r)),
-  };
-}
-
 export default function AlunoDetail({
   personalId,
   series,
@@ -87,7 +78,7 @@ export default function AlunoDetail({
       ? { kind: "whatsapp" as const, href: whatsappUrl(student.phone, reengageMessage(personalName, student.full_name)) }
       : null;
 
-  const categories = risk ? riskCategories(risk.reasons) : null;
+  const categories = new Set(risk?.categories);
 
   return (
     <div>
@@ -190,9 +181,9 @@ export default function AlunoDetail({
               <li key={reason}>· {reason}</li>
             ))}
           </ul>
-          {(categories?.inactivity || categories?.billing) && (
+          {(categories.has("inatividade") || categories.has("cobranca")) && (
             <div className="mt-3 flex flex-wrap gap-2">
-              {categories.inactivity && contact && (
+              {categories.has("inatividade") && contact && (
                 <a
                   href={contact.href}
                   target={contact.kind === "whatsapp" ? "_blank" : undefined}
@@ -202,7 +193,7 @@ export default function AlunoDetail({
                   {contact.kind === "whatsapp" ? "Chamar no WhatsApp" : "Mandar mensagem"}
                 </a>
               )}
-              {categories.billing && (
+              {categories.has("cobranca") && (
                 <Link href="/painel/financeiro" className="btn-ghost">
                   Ver financeiro
                 </Link>

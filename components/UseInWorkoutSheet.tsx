@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { DEFAULT_CONFIG } from "@/lib/blocks";
 import { itemFromCatalog, itemFromExercise, type CatalogExercise } from "@/lib/exerciseCatalog";
 import type { Exercise } from "@/lib/types";
 import { friendlyError } from "@/lib/errorMessage";
+import { newItemRow, nextOrder } from "@/lib/workouts";
 
 type Day = { id: string; label: string; title: string | null; order_index: number };
 type WorkoutOpt = {
@@ -77,26 +77,11 @@ export default function UseInWorkoutSheet({
     if (!current || !dayId) return;
     setSaving(true);
     setError(null);
-    const { count } = await supabase
-      .from("workout_items")
-      .select("id", { count: "exact", head: true })
-      .eq("day_id", dayId);
+    const { data: last } = await supabase.from("workout_items").select("order_index").eq("day_id", dayId);
     const snap = target.kind === "catalog" ? itemFromCatalog(target.exercise) : itemFromExercise(target.exercise);
-    const { error: insertError } = await supabase.from("workout_items").insert({
-      day_id: dayId,
-      exercise_id: snap.exercise_id,
-      catalog_id: snap.catalog_id,
-      name: snap.name,
-      muscle_group: snap.muscle_group,
-      image_url: snap.image_url,
-      image2_url: snap.image2_url,
-      media_url: snap.media_url,
-      sets: "3",
-      reps: "12",
-      kind: "strength",
-      config: DEFAULT_CONFIG.strength,
-      order_index: count ?? 0,
-    });
+    const { error: insertError } = await supabase
+      .from("workout_items")
+      .insert(newItemRow(dayId, snap, "strength", nextOrder(last ?? [])));
     setSaving(false);
     if (insertError) {
       setError(friendlyError(insertError));

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { dispatchPush } from "@/lib/dispatchPush";
 import { ChevronLeft, Close, ImageIcon, Plus, Send, Trash, Users } from "@/components/Icons";
@@ -11,6 +11,7 @@ import { LIMITS, type Message, type Role, type ThreadSummary } from "@/lib/types
 import { BUCKETS, storagePath, uploadAndSign } from "@/lib/supabase/storage";
 import { formatDateBR, formatTime } from "@/lib/format";
 import { localDateOf, todayISO } from "@/lib/dates";
+import { CHAT_READ_EVENT } from "@/components/UnreadBadge";
 
 export type LinkedStudent = { id: string; full_name: string; user_id: string | null };
 
@@ -48,6 +49,8 @@ export default function ChatApp({
   const activeRef = useRef(activeId);
   activeRef.current = activeId;
 
+  // Estável entre renders: o modal de grupo recarrega os membros quando a lista muda
+  const linked = useMemo(() => students.filter((s) => s.user_id), [students]);
   const isPersonal = me.role === "personal";
   const active = threads.find((t) => t.id === activeId) ?? null;
   const canPost = active ? !active.announce_only || isPersonal : false;
@@ -61,7 +64,7 @@ export default function ChatApp({
     async (threadId: string) => {
       await supabase.rpc("mark_thread_read", { p_thread_id: threadId });
       setThreads((prev) => prev.map((t) => (t.id === threadId ? { ...t, unread: 0 } : t)));
-      window.dispatchEvent(new Event("chat:read"));
+      window.dispatchEvent(new Event(CHAT_READ_EVENT));
     },
     [supabase],
   );
@@ -173,8 +176,7 @@ export default function ChatApp({
       setError(friendlyError(e));
       return;
     }
-    await send(text.trim() || null, url);
-    setText("");
+    if (await send(text.trim() || null, url)) setText("");
   }
 
   async function handleDelete(id: string) {
@@ -204,7 +206,6 @@ export default function ChatApp({
     setActiveId(data as string);
   }
 
-  const linked = students.filter((s) => s.user_id);
   const withoutThread = linked.filter(
     (s) => !threads.some((t) => t.kind === "direct" && t.student_id === s.id),
   );

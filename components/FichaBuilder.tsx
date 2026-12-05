@@ -20,6 +20,7 @@ import { friendlyError } from "@/lib/errorMessage";
 import { duplicateDay } from "@/lib/workouts";
 import { saveRow, inList } from "@/lib/saveRow";
 import { useClickOutside } from "@/lib/useClickOutside";
+import { newItemRow, nextOrder } from "@/lib/workouts";
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
@@ -100,8 +101,7 @@ export default function FichaBuilder({
 
   async function handleAddDay() {
     setAddingDay(true);
-    // Depois do último (excluir um dia deixa buracos na ordem)
-    const order = days.reduce((max, day) => Math.max(max, day.order_index), -1) + 1;
+    const order = nextOrder(days);
     const label = ALPHABET[order] ?? String(order + 1);
 
     const { data, error } = await supabase
@@ -389,21 +389,22 @@ function DayCard({
     setAddingItem(true);
     const { data, error } = await supabase
       .from("workout_items")
-      .insert({
-        day_id: day.id,
-        exercise_id: chosen?.exercise_id ?? null,
-        catalog_id: chosen?.catalog_id ?? null,
-        name,
-        muscle_group: chosen?.muscle_group ?? null,
-        image_url: chosen?.image_url ?? null,
-        image2_url: chosen?.image2_url ?? null,
-        media_url: chosen?.media_url ?? null,
-        sets: block ? null : "3",
-        reps: block ? null : "12",
-        kind: newKind,
-        config: DEFAULT_CONFIG[newKind],
-        order_index: items.length,
-      })
+      .insert(
+        newItemRow(
+          day.id,
+          {
+            exercise_id: chosen?.exercise_id ?? null,
+            catalog_id: chosen?.catalog_id ?? null,
+            name,
+            muscle_group: chosen?.muscle_group ?? null,
+            image_url: chosen?.image_url ?? null,
+            image2_url: chosen?.image2_url ?? null,
+            media_url: chosen?.media_url ?? null,
+          },
+          newKind,
+          nextOrder(items),
+        ),
+      )
       .select()
       .single();
     setAddingItem(false);
@@ -439,8 +440,8 @@ function DayCard({
           disabled={duplicating}
           aria-label={`Duplicar dia ${day.label}`}
           title="Duplicar dia de treino"
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700
-                     text-zinc-400 hover:bg-ink-800 hover:text-brand-300 disabled:opacity-50"
+          className="btn-icon
+                     text-zinc-400 hover:text-brand-300 disabled:opacity-50"
         >
           <Copy width={16} height={16} />
         </button>
@@ -448,8 +449,8 @@ function DayCard({
           type="button"
           onClick={() => onDeleteDay(day.id)}
           aria-label="Excluir dia"
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700
-                     text-zinc-400 hover:bg-ink-800 hover:text-red-400"
+          className="btn-icon
+                     text-zinc-400 hover:text-red-400"
         >
           <Trash width={16} height={16} />
         </button>

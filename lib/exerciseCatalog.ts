@@ -259,7 +259,7 @@ export function findNameClashes(rows: Pick<CatalogRow, "source_id" | "name" | "a
 
 // ---------- Usar o catálogo numa ficha (sem copiar) ----------
 
-type ItemSnapshot = Pick<
+export type ItemSnapshot = Pick<
   WorkoutItem,
   "exercise_id" | "catalog_id" | "name" | "muscle_group" | "image_url" | "image2_url" | "media_url"
 >;

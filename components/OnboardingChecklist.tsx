@@ -39,6 +39,7 @@ export default function OnboardingChecklist({
     setBusy(true);
     setError(null);
     const supabase = createClient();
+    let sampleId: string | null = null;
     try {
       const { data: student, error: sErr } = await supabase
         .from("students")
@@ -46,6 +47,7 @@ export default function OnboardingChecklist({
         .select("id")
         .single();
       if (sErr || !student) throw sErr ?? new Error("Não foi possível criar o aluno de exemplo.");
+      sampleId = student.id as string;
       await saveDraftAsWorkout(supabase, {
         personalId,
         studentId: student.id,
@@ -56,6 +58,8 @@ export default function OnboardingChecklist({
       router.push(`/painel/alunos/${student.id}`);
       router.refresh();
     } catch (e) {
+      // Sem a ficha o exemplo não serve, e tentar de novo criaria um segundo aluno
+      if (sampleId) await supabase.from("students").delete().eq("id", sampleId);
       setError(friendlyError(e, "Não foi possível criar o exemplo."));
       setBusy(false);
     }

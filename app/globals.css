@@ -135,6 +135,9 @@ a,
   .btn-ghost {
     @apply btn border border-ink-700 bg-ink-850 text-zinc-100 hover:bg-ink-800;
   }
+  .btn-icon {
+    @apply grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700 hover:bg-ink-800;
+  }
   .chip {
     @apply inline-flex items-center rounded-full border border-ink-700 bg-ink-850
            px-2.5 py-0.5 text-xs font-medium text-zinc-300;

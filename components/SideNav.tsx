@@ -37,16 +37,16 @@ export default function SideNav() {
           <Link
             href="/painel/configuracoes"
             aria-label="Configurações"
-            className={`grid h-9 w-9 place-items-center rounded-xl border border-ink-700 hover:bg-ink-800 ${
+            className={`btn-icon ${
               pathname.startsWith("/painel/configuracoes") ? "bg-brand-300 text-on-brand" : "bg-ink-850 text-zinc-300"
             }`}
           >
             <Settings width={18} height={18} />
           </Link>
-          <ThemeToggle className="grid h-9 w-9 place-items-center rounded-xl border border-ink-700 bg-ink-850 text-zinc-300 hover:bg-ink-800" />
+          <ThemeToggle className="btn-icon bg-ink-850 text-zinc-300" />
           <LogoutButton
             withLabel={false}
-            className="grid h-9 w-9 place-items-center rounded-xl border border-ink-700 bg-ink-850 text-zinc-300 hover:bg-ink-800"
+            className="btn-icon bg-ink-850 text-zinc-300"
           />
         </div>
       </header>

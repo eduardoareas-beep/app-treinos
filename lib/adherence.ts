@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { addDays, diffDays, localDateOf, todayISO, weekdayOf } from "@/lib/dates";
+import { addDays, diffDays, localDateOf, startOfDay, todayISO, weekdayOf } from "@/lib/dates";
 import { currentWorkout, plannedDays, type LogLite } from "@/lib/schedule";
 import type { ScheduleEntry, Student, Workout } from "@/lib/types";
 
@@ -147,11 +147,13 @@ export function buildHeatmap(
   return out;
 }
 
+/** Quantos dias de treinos alimentam adesão, risco e gráficos (lista e página do aluno iguais). */
+export const LOG_WINDOW_DAYS = 120;
+
 // Carrega tudo de um personal numa leva só (sem N+1).
-// Logs de 120 dias: cobrem o gráfico de 12 semanas + a janela de 30 dias.
 export async function loadAdherence(supabase: SupabaseClient, personalId: string) {
   const today = todayISO();
-  const since = `${addDays(today, -120)}T00:00:00Z`;
+  const since = startOfDay(addDays(today, -LOG_WINDOW_DAYS));
 
   // Uma rodada só: agenda e treinos feitos filtram pelo personal via join,
   // sem esperar as listas de alunos e fichas.

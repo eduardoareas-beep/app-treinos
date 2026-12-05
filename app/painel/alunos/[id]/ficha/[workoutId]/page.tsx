@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
 import { requirePersonal } from "@/lib/auth";
-import type { Exercise, ScheduleEntry, Workout, WorkoutDay, WorkoutItem } from "@/lib/types";
+import type { Exercise, ScheduleEntry, Workout } from "@/lib/types";
 import FichaBuilder from "@/components/FichaBuilder";
-import { withoutJoin } from "@/lib/withoutJoin";
+import { loadWorkoutTree } from "@/lib/workouts";
 
 export default async function FichaPage({
   params,
@@ -12,31 +12,14 @@ export default async function FichaPage({
   const { supabase, user } = await requirePersonal();
 
   // Uma rodada só: os exercícios filtram pela ficha via join com os dias
-  const [
-    { data: workout },
-    { data: days },
-    { data: items },
-    { data: exercises },
-    { data: schedule },
-    { data: siblings },
-  ] = await Promise.all([
-    supabase.from("workouts").select("*").eq("id", params.workoutId).eq("student_id", params.id).eq("personal_id", user.id).maybeSingle(),
-    supabase
-      .from("workout_days")
-      .select("*")
-      .eq("workout_id", params.workoutId)
-      .order("order_index", { ascending: true }),
-    supabase
-      .from("workout_items")
-      .select("*, workout_days!inner(workout_id)")
-      .eq("workout_days.workout_id", params.workoutId)
-      .order("order_index", { ascending: true }),
+  const [tree, { data: exercises }, { data: schedule }, { data: siblings }] = await Promise.all([
+    loadWorkoutTree(supabase, { workoutId: params.workoutId, studentId: params.id, personalId: user.id }),
     supabase.from("exercises").select("*").eq("personal_id", user.id).order("name", { ascending: true }),
     supabase.from("workout_schedule").select("*").eq("workout_id", params.workoutId),
     supabase.from("workouts").select("*").eq("student_id", params.id),
   ]);
 
-  if (!workout) notFound();
+  if (!tree) notFound();
 
   return (
     <FichaBuilder
@@ -44,9 +27,9 @@ export default async function FichaPage({
       siblings={(siblings ?? []) as Workout[]}
       studentId={params.id}
       workoutId={params.workoutId}
-      initialWorkout={workout as Workout}
-      initialDays={(days ?? []) as WorkoutDay[]}
-      initialItems={withoutJoin(items, "workout_days") as WorkoutItem[]}
+      initialWorkout={tree.workout}
+      initialDays={tree.days}
+      initialItems={tree.items}
       library={(exercises ?? []) as Exercise[]}
     />
   );

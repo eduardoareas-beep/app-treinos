@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Bell } from "@/components/Icons";
 import type { AppNotification } from "@/lib/types";
 import { useClickOutside } from "@/lib/useClickOutside";
+import CountBadge from "@/components/CountBadge";
 
 function ago(iso: string) {
   const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -85,17 +86,10 @@ export default function NotificationBell({
         type="button"
         onClick={toggle}
         aria-label="Notificações"
-        className="relative grid h-9 w-9 place-items-center rounded-xl border border-ink-700 bg-ink-850 text-zinc-300 hover:bg-ink-800"
+        className="relative btn-icon bg-ink-850 text-zinc-300"
       >
         <Bell width={18} height={18} />
-        {unread > 0 && (
-          // bg-red-600 (não red-500) + texto 11px: red-500/branco mede 3.8:1, abaixo do
-          // mínimo de 4.5:1, e 10px fica abaixo do piso de legibilidade (ver critique de
-          // usabilidade da área do personal).
-          <span className="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white">
-            {unread > 99 ? "99+" : unread}
-          </span>
-        )}
+        <CountBadge count={unread} className="absolute -right-1 -top-1" />
       </button>
       {open && (
         <div
