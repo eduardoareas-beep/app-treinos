@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useEffect } from "react";
 import { useWakeLock } from "@/lib/useWakeLock";
 import { useRouter } from "next/navigation";
@@ -13,7 +13,8 @@ import ExerciseThumb from "@/components/ExerciseThumb";
 import ExerciseDemo from "@/components/ExerciseDemo";
 import EnablePush from "@/components/EnablePush";
 import BlockTimer from "@/components/BlockTimer";
-import { KIND_LABEL, describeBlock, isBlock } from "@/lib/blocks";
+import { KIND_LABEL, describeBlock, formatClock, isBlock } from "@/lib/blocks";
+import { useSignals } from "@/lib/useSignals";
 import { exerciseKey, firstNumber, formatSets, historyByKey, newRecord, setsTotal, type Best, type NewRecord, type PrevSets } from "@/lib/progress";
 import { SWAP_REASONS, type SessionDetailItem, type SessionMeta, type SwapReason, type WorkoutDay, type WorkoutItem } from "@/lib/types";
 import { formatKg, parseDecimal } from "@/lib/format";
@@ -29,12 +30,6 @@ type Draft = {
   swaps?: Record<string, Swap>;
 };
 
-function formatMMSS(totalSeconds: number) {
-  const safe = Math.max(0, totalSeconds);
-  const m = Math.floor(safe / 60);
-  const s = safe % 60;
-  return `${m}:${s.toString().padStart(2, "0")}`;
-}
 
 function numOrEmpty(n: number | null | undefined) {
   return n == null ? "" : formatKg(n);
@@ -210,15 +205,14 @@ export default function TreinoExec({
   const [restItemId, setRestItemId] = useState<string | null>(null);
   const [restEndAt, setRestEndAt] = useState<number | null>(null);
   const [restSecondsLeft, setRestSecondsLeft] = useState(0);
-  // Criado no toque que marca a série (o navegador só libera som após um gesto)
-  const restAudio = useRef<AudioContext | null>(null);
+  const signals = useSignals();
 
   useEffect(() => {
     if (!restEndAt) return;
     const tick = () => {
       const left = Math.round((restEndAt - Date.now()) / 1000);
       if (left <= 0) {
-        signalRestEnd(restAudio.current);
+        signals.restEnd();
         setRestSecondsLeft(0);
         setRestEndAt(null);
         setRestItemId(null);
@@ -229,7 +223,7 @@ export default function TreinoExec({
     tick();
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
-  }, [restEndAt]);
+  }, [restEndAt, signals]);
 
   // Rascunho salvo no aparelho: oferece continuar depois de fechar/recarregar
   const [pendingDraft, setPendingDraft] = useState<Draft | null>(null);
@@ -243,7 +237,6 @@ export default function TreinoExec({
     Object.values(rows).some((list) => list.some((r) => r.done)) || Object.keys(blockResults).length > 0;
   // Treino em andamento: a tela não apaga entre uma série e outra
   useWakeLock(touched);
-  useEffect(() => () => void restAudio.current?.close().catch(() => {}), []);
   useEffect(() => {
     if (!draftReady || pendingDraft || !touched) return;
     // Debounced: sem isso, cada tecla digitada em reps/carga grava no localStorage na hora.
@@ -315,12 +308,7 @@ export default function TreinoExec({
   const openId = manualFocusId ?? firstIncompleteId ?? items[0]?.id ?? null;
 
   function startRest(seconds: number, itemId: string) {
-    try {
-      restAudio.current ??= new AudioContext();
-      restAudio.current.resume().catch(() => {});
-    } catch {
-      // sem áudio: o aviso fica só na vibração e na tela
-    }
+    signals.unlock(); // no toque que marca a série: o navegador só libera som após um gesto
     setRestItemId(itemId);
     setRestEndAt(Date.now() + seconds * 1000);
     setRestSecondsLeft(seconds);
@@ -806,7 +794,7 @@ export default function TreinoExec({
           </div>
           <div className="relative grid place-items-center">
             <span className="absolute h-44 w-44 rounded-full bg-brand-300/30 animate-breathe" />
-            <span className="relative text-6xl font-bold tabular-nums">{formatMMSS(restSecondsLeft)}</span>
+            <span className="relative text-6xl font-bold tabular-nums">{formatClock(restSecondsLeft)}</span>
           </div>
           <div className="flex w-full max-w-xs gap-3">
             <button type="button" onClick={addRest15} className="btn-ghost flex-1 py-3.5">
@@ -1242,20 +1230,3 @@ function SuggestionChip({ suggestion: s }: { suggestion?: Suggestion }) {
 }
 
 // Fim do descanso: dois bipes curtos e vibração (onde o aparelho permitir).
-function signalRestEnd(ctx: AudioContext | null) {
-  try {
-    navigator.vibrate?.([200, 100, 200]);
-    if (!ctx) return;
-    for (const at of [0, 0.25]) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.frequency.value = 880;
-      gain.gain.value = 0.2;
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(ctx.currentTime + at);
-      osc.stop(ctx.currentTime + at + 0.18);
-    }
-  } catch {
-    // aviso é um extra; nunca interrompe o treino
-  }
-}
