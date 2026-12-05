@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireApiUser } from "@/lib/apiAuth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { aiConfigured, aiErrorMessage, generateStructured } from "@/lib/ai/client";
-import { SWAP_DAILY_LIMIT } from "@/lib/ai/limits";
+import { checkStudentSwapLimit, recordUsage } from "@/lib/ai/usage";
 import { libraryForPrompt } from "@/lib/ai/library";
 import { SUBSTITUTE_SYSTEM } from "@/lib/ai/prompts";
 import { SWAP_REASON_LABEL, swapCandidates, type LibraryExercise } from "@/lib/swap";
@@ -54,19 +54,12 @@ export async function POST(request: NextRequest) {
   }
   const item = itemRow as WorkoutItem;
 
-  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  const [{ data: libraryData }, { data: dayItems }, { count: used }, { data: anamnese }] = await Promise.all([
+  const [{ data: libraryData }, { data: dayItems }, { data: anamnese }] = await Promise.all([
     supabase
       .from("exercises")
       .select("id, name, muscle_group, image_url, image2_url, media_url")
       .eq("personal_id", owner.personal_id),
     supabase.from("workout_items").select("id, name, exercise_id").eq("day_id", item.day_id),
-    admin
-      .from("ai_usage")
-      .select("id", { count: "exact", head: true })
-      .eq("student_id", student.id)
-      .eq("feature", "substitute_exercise")
-      .gte("created_at", since),
     // Só lesões e restrições, sem identificar o aluno.
     admin.from("anamneses").select("injuries, restrictions").eq("student_id", student.id).maybeSingle(),
   ]);
@@ -76,11 +69,10 @@ export async function POST(request: NextRequest) {
   // Com 0 ou 1 opção a IA não tem o que escolher; a lista da tela basta.
   if (candidates.length < 2) return NextResponse.json({ suggestions: [] });
 
-  if ((used ?? 0) >= SWAP_DAILY_LIMIT) {
-    return NextResponse.json(
-      { error: `Limite de ${SWAP_DAILY_LIMIT} sugestões da IA por dia atingido. Escolha pela lista.` },
-      { status: 429 },
-    );
+  try {
+    await checkStudentSwapLimit(admin, student.id);
+  } catch (error) {
+    return NextResponse.json({ error: aiErrorMessage(error) }, { status: 429 });
   }
 
   const context = [
@@ -98,13 +90,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const { data, usage } = await generateStructured(OutputSchema, "substituicao", SUBSTITUTE_SYSTEM, context, "low", 4000);
-    await admin.from("ai_usage").insert({
-      personal_id: owner.personal_id,
-      student_id: student.id,
-      feature: "substitute_exercise",
-      input_tokens: usage.input_tokens,
-      output_tokens: usage.output_tokens,
-    });
+    await recordUsage(admin, { personalId: owner.personal_id, studentId: student.id, feature: "substitute_exercise", usage });
 
     // Só ids da lista, sem repetição.
     const allowed = new Set(candidates.map((c) => c.id));

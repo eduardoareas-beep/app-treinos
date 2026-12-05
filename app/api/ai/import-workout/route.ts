@@ -7,9 +7,7 @@ import {
   aiConfigured,
   aiErrorMessage,
   addUsage,
-  checkDailyLimit,
   generateStructured,
-  recordUsage,
   transcribeImage,
   type AiUsage,
 } from "@/lib/ai/client";
@@ -19,6 +17,7 @@ import { libraryForPrompt, linkToLibrary } from "@/lib/ai/library";
 import { ImportOutputSchema } from "@/lib/ai/workoutSchema";
 import type { Exercise } from "@/lib/types";
 import { BUCKETS } from "@/lib/supabase/storage";
+import { checkPersonalLimit, recordUsage } from "@/lib/ai/usage";
 
 export const maxDuration = 300;
 
@@ -131,7 +130,7 @@ export async function POST(request: NextRequest) {
   const lib = (library ?? []) as Pick<Exercise, "id" | "name" | "muscle_group">[];
 
   try {
-    await checkDailyLimit(supabase, user.id);
+    await checkPersonalLimit(supabase, user.id);
 
     let usage: AiUsage = { input_tokens: 0, output_tokens: 0 };
     let content: string;
@@ -142,7 +141,7 @@ export async function POST(request: NextRequest) {
       const transcript = await transcribeImage(signed.signedUrl, VISION_PROMPT);
       usage = transcript.usage;
       if (!transcript.text) {
-        await recordUsage(supabase, user.id, "import_workout", usage);
+        await recordUsage(supabase, { personalId: user.id, feature: "import_workout", usage });
         return fail("A IA não conseguiu ler esta foto. Tente uma foto mais nítida.");
       }
       content = `Transcrição da foto "${job.file_name}":\n\n${transcript.text}`;
@@ -156,7 +155,7 @@ export async function POST(request: NextRequest) {
       `${IMPORT_SYSTEM}\n\nBiblioteca de exercícios do personal (id | nome | grupo):\n${libraryForPrompt(lib)}`,
       `${content}\n\nTranscreva a(s) ficha(s) do arquivo "${job.file_name}".`,
     );
-    await recordUsage(supabase, user.id, "import_workout", addUsage(usage, result.usage));
+    await recordUsage(supabase, { personalId: user.id, feature: "import_workout", usage: addUsage(usage, result.usage) });
 
     const out = result.data;
     if (!out.found || out.workouts.length === 0) {

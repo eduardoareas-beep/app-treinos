@@ -4,9 +4,7 @@ import { requireApiUser } from "@/lib/apiAuth";
 import {
   aiConfigured,
   aiErrorMessage,
-  checkDailyLimit,
   generateStructured,
-  recordUsage,
 } from "@/lib/ai/client";
 import { GENERATE_SYSTEM } from "@/lib/ai/prompts";
 import { libraryForPrompt, linkToLibrary } from "@/lib/ai/library";
@@ -14,6 +12,7 @@ import { DraftWorkoutSchema } from "@/lib/ai/workoutSchema";
 import { ageFromBirthDate } from "@/lib/bodyfat";
 import { LEVELS, PARQ_QUESTIONS, type Anamnese, type Assessment, type Exercise, type Student } from "@/lib/types";
 import { todayISO } from "@/lib/dates";
+import { checkPersonalLimit, recordUsage } from "@/lib/ai/usage";
 
 export const maxDuration = 120;
 
@@ -93,7 +92,7 @@ export async function POST(request: NextRequest) {
   const lib = (library ?? []) as Pick<Exercise, "id" | "name" | "muscle_group">[];
 
   try {
-    await checkDailyLimit(supabase, user.id);
+    await checkPersonalLimit(supabase, user.id);
 
     const request_ = [
       `Aluno:\n${studentContext(student as Student, anamnese as Anamnese | null, (assessments?.[0] as Assessment) ?? null)}`,
@@ -115,7 +114,7 @@ export async function POST(request: NextRequest) {
       `${GENERATE_SYSTEM}\n\nBiblioteca de exercícios do personal (id | nome | grupo):\n${libraryForPrompt(lib)}`,
       userContent,
     );
-    await recordUsage(supabase, user.id, "generate_workout", usage);
+    await recordUsage(supabase, { personalId: user.id, feature: "generate_workout", usage });
 
     const workout = linkToLibrary(data, lib);
     return NextResponse.json({ workout });

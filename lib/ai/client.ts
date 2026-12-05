@@ -1,8 +1,5 @@
-import type { AiFeature } from "@/lib/types";
 import Groq from "groq-sdk";
 import { z } from "zod";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { DAILY_LIMIT } from "@/lib/ai/limits";
 
 // Camada de IA (só no servidor). A chave fica em GROQ_API_KEY.
 // Texto/JSON: gpt-oss-120b, o único modelo da Groq com saída estruturada estrita
@@ -116,33 +113,6 @@ export async function transcribeImage(imageUrl: string, instructions: string): P
     max_completion_tokens: 8000,
   });
   return { text: response.choices[0]?.message.content?.trim() ?? "", usage: toUsage(response.usage) };
-}
-
-export async function checkDailyLimit(supabase: SupabaseClient, personalId: string) {
-  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  const { count } = await supabase
-    .from("ai_usage")
-    .select("id", { count: "exact", head: true })
-    .eq("personal_id", personalId)
-    .in("feature", ["generate_workout", "import_workout"]) // trocas do aluno têm cota própria
-    .gte("created_at", since);
-  if ((count ?? 0) >= DAILY_LIMIT) {
-    throw new AiLimitError(`Limite de ${DAILY_LIMIT} usos de IA nas últimas 24 h atingido.`);
-  }
-}
-
-export async function recordUsage(
-  supabase: SupabaseClient,
-  personalId: string,
-  feature: Exclude<AiFeature, "substitute_exercise">,
-  usage: AiUsage | undefined,
-) {
-  await supabase.from("ai_usage").insert({
-    personal_id: personalId,
-    feature,
-    input_tokens: usage?.input_tokens ?? null,
-    output_tokens: usage?.output_tokens ?? null,
-  });
 }
 
 // Mensagem amigável para os erros da API.
