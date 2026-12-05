@@ -7,7 +7,7 @@ import { Check, Plus } from "@/components/Icons";
 import DraftEditor from "@/components/ai/DraftEditor";
 import { saveDraftAsWorkout } from "@/lib/saveDraft";
 import { dispatchPush } from "@/lib/dispatchPush";
-import { IMPORT_ACCEPT, MAX_IMPORT_BYTES, MAX_IMPORT_FILES } from "@/lib/ai/limits";
+import { WORKOUT_IMPORT, acceptAttr, rejectReason, sizeLabel } from "@/lib/importFiles";
 import type { ImportedWorkout } from "@/lib/ai/workoutSchema";
 import { workoutState } from "@/lib/schedule";
 import { confirmDialog } from "@/lib/confirmDialog";
@@ -118,27 +118,27 @@ export default function ImportClient({
   async function addFiles(list: FileList | File[]) {
     setNotice(null);
     const files = Array.from(list);
-    const room = MAX_IMPORT_FILES - entries.filter((e) => e.status !== "error").length;
-    if (files.length > room) setNotice(`Máximo de ${MAX_IMPORT_FILES} arquivos por vez. Os excedentes foram ignorados.`);
+    const room = WORKOUT_IMPORT.maxFiles - entries.filter((e) => e.status !== "error").length;
+    if (files.length > room) setNotice(`Máximo de ${WORKOUT_IMPORT.maxFiles} arquivos por vez. Os excedentes foram ignorados.`);
 
     const accepted = files.slice(0, Math.max(0, room)).map((file) => {
-      const tooBig = file.size > MAX_IMPORT_BYTES;
+      const rejected = rejectReason(WORKOUT_IMPORT, file.name, file.size);
       const entry: Entry = {
         key: `${file.name}-${Math.random().toString(36).slice(2)}`,
         name: file.name,
         preview: file.type.startsWith("image/") ? URL.createObjectURL(file) : null,
         jobId: null,
-        status: tooBig ? "error" : "uploading",
-        error: tooBig ? "Arquivo acima de 10 MB." : null,
+        status: rejected ? "error" : "uploading",
+        error: rejected,
         drafts: [],
         open: false,
       };
-      return { entry, file, tooBig };
+      return { entry, file, rejected };
     });
     setEntries((prev) => [...prev, ...accepted.map((a) => a.entry)]);
 
     // Até 3 arquivos ao mesmo tempo
-    const queue = accepted.filter((a) => !a.tooBig);
+    const queue = accepted.filter((a) => !a.rejected);
     const worker = async () => {
       for (let next = queue.shift(); next; next = queue.shift()) {
         await processFile(next.entry, next.file).catch(() =>
@@ -256,13 +256,13 @@ export default function ImportClient({
       >
         <p className="font-semibold">Arraste os arquivos aqui</p>
         <p className="text-xs text-zinc-500">
-          JPG, PNG, WEBP, PDF (com texto), XLSX ou CSV · até {MAX_IMPORT_FILES} arquivos de 10 MB · os arquivos são apagados em 7 dias
+          JPG, PNG, WEBP, PDF (com texto), XLSX ou CSV · até {WORKOUT_IMPORT.maxFiles} arquivos de {sizeLabel(WORKOUT_IMPORT.maxBytes)} · os arquivos são apagados em {WORKOUT_IMPORT.retentionDays} dias
         </p>
         <input
           ref={inputRef}
           type="file"
           multiple
-          accept={IMPORT_ACCEPT}
+          accept={acceptAttr(WORKOUT_IMPORT)}
           className="hidden"
           onChange={(e) => {
             if (e.target.files?.length) addFiles(e.target.files);

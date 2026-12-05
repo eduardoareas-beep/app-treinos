@@ -7,6 +7,7 @@ import { Check, Plus } from "@/components/Icons";
 import { confirmDialog } from "@/lib/confirmDialog";
 import { decodeCsvBytes, downloadCsv, parseDelimited } from "@/lib/csv";
 import { parseXlsx } from "@/lib/xlsx";
+import { STUDENT_IMPORT, acceptAttr, fileExt, rejectReason, sizeLabel } from "@/lib/importFiles";
 import {
   FIELDS,
   MAX_IMPORT_ROWS,
@@ -43,7 +44,6 @@ type Result = {
 
 type Link = { id: string; name: string; phone: string | null; url: string };
 
-const MAX_BYTES = 5 * 1024 * 1024;
 const STATUS_UI: Record<RowStatus, { label: string; cls: string }> = {
   novo: { label: "Novo", cls: "text-brand-300" },
   erro: { label: "Erro", cls: "text-red-300" },
@@ -108,12 +108,11 @@ export default function ImportAlunos({
 
   async function handleFile(file: File) {
     setError(null);
-    if (file.size > MAX_BYTES) return setError("Arquivo acima de 5 MB.");
-    const lower = file.name.toLowerCase();
+    const rejected = rejectReason(STUDENT_IMPORT, file.name, file.size);
+    if (rejected) return setError(rejected);
     try {
-      if (lower.endsWith(".xls")) return setError("Formato .xls antigo. Salve a planilha como .xlsx ou .csv e envie de novo.");
       const buf = await file.arrayBuffer();
-      const t = lower.endsWith(".xlsx") ? await parseXlsx(buf) : parseDelimited(decodeCsvBytes(new Uint8Array(buf)));
+      const t = fileExt(file.name) === "xlsx" ? await parseXlsx(buf) : parseDelimited(decodeCsvBytes(new Uint8Array(buf)));
       load(t, file.name);
     } catch {
       setError("Não foi possível ler o arquivo. Confira se é um .csv ou .xlsx válido.");
@@ -266,7 +265,7 @@ export default function ImportAlunos({
               <input
                 ref={fileRef}
                 type="file"
-                accept=".csv,.xlsx,.txt,text/csv"
+                accept={`${acceptAttr(STUDENT_IMPORT)},text/csv`}
                 className="hidden"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
@@ -278,7 +277,7 @@ export default function ImportAlunos({
                 <Plus width={16} height={16} />
                 Escolher arquivo
               </button>
-              <p className="text-xs text-zinc-500">.csv ou .xlsx · até 5 MB · acentos e separador ; funcionam</p>
+              <p className="text-xs text-zinc-500">.csv ou .xlsx · até {sizeLabel(STUDENT_IMPORT.maxBytes)} · acentos e separador ; funcionam</p>
             </div>
           ) : (
             <div className="space-y-3">

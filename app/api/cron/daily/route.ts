@@ -8,6 +8,7 @@ import { runBilling } from "@/lib/billingCron";
 import { buildCheckinReminders, generateMonthlyReports } from "@/lib/checkinCron";
 import { dayTitle, currentWorkout, plannedDays, type LogLite } from "@/lib/schedule";
 import type { ScheduleEntry, Student, Workout, WorkoutDay } from "@/lib/types";
+import { WORKOUT_IMPORT } from "@/lib/importFiles";
 import { BUCKETS } from "@/lib/supabase/storage";
 
 // Roda 1x por dia às 7h (Brasil) — ver vercel.json.
@@ -146,11 +147,11 @@ export async function GET(request: NextRequest) {
     console.error("cron de check-in falhou", e instanceof Error ? e.message : "erro");
   }
 
-  // Arquivos de importação ficam no máximo 7 dias
+  // Arquivos de importação ficam no máximo WORKOUT_IMPORT.retentionDays
   const { data: oldImports } = await admin
     .from("import_jobs")
     .select("id, file_path")
-    .lt("created_at", new Date(Date.now() - 7 * 86_400_000).toISOString())
+    .lt("created_at", new Date(Date.now() - WORKOUT_IMPORT.retentionDays * 86_400_000).toISOString())
     .neq("file_path", "")
     .limit(500);
   if (oldImports?.length) {
