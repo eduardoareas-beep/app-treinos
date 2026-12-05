@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireAluno } from "@/lib/auth";
 import BillingBlock from "@/components/BillingBlock";
-import TreinoExec from "@/components/TreinoExec";
+import TreinoExec from "@/components/treino/TreinoExec";
 import { addDays, todayISO } from "@/lib/dates";
 import { exerciseKey, historyByKey, type Best, type PrevSets } from "@/lib/progress";
 import { resolveScheduledDate, type LogLite } from "@/lib/schedule";
