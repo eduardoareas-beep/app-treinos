@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Exercise } from "@/lib/types";
-import { matchesQuery, type CatalogExercise, type PickerOption } from "@/lib/exerciseCatalog";
+import { pickerOptions, type CatalogExercise, type PickerOption } from "@/lib/exerciseCatalog";
 import { searchCatalog } from "@/lib/exerciseCatalogClient";
 import ExerciseThumb from "@/components/ExerciseThumb";
 
@@ -39,9 +39,9 @@ export default function ExercisePicker({
   const seq = useRef(0);
 
   const q = value.trim();
-  const customized = new Set(library.map((e) => e.catalog_id).filter(Boolean));
-  const mine = library.filter((e) => matchesQuery(q, e.name)).slice(0, MINE_MAX);
-  const fromCatalog = catalog.filter((c) => !customized.has(c.id)).slice(0, CATALOG_MAX);
+  const options = pickerOptions(library, catalog, q);
+  const mine = options.flatMap((o) => (o.kind === "mine" ? [o.exercise] : [])).slice(0, MINE_MAX);
+  const fromCatalog = options.flatMap((o) => (o.kind === "catalog" ? [o.exercise] : [])).slice(0, CATALOG_MAX);
 
   // Catálogo: só depois de 2 letras e de uma pausa na digitação
   useEffect(() => {

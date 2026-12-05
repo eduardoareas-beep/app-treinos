@@ -1,6 +1,6 @@
-// Catálogo padrão de exercícios para o botão "Carregar biblioteca" em
-// app/painel/exercicios. Cobre todos os MUSCLE_GROUPS de lib/types.ts com
-// exercícios comuns de academia, em português.
+// Exercícios comuns de academia (todos os MUSCLE_GROUPS), em português. Só os
+// testes usam: conferem que cada um tem mídia em exerciseMedia e um único
+// correspondente no catálogo.
 export const EXERCISES_SEED: { name: string; muscle_group: string }[] = [
   // Peito
   { name: "Supino reto com barra", muscle_group: "Peito" },
