@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { requireApiUser } from "@/lib/apiAuth";
 import {
+  AI_NOT_CONFIGURED,
   aiConfigured,
   aiErrorMessage,
   generateStructured,
@@ -59,7 +60,7 @@ function studentContext(student: Student, anamnese: Anamnese | null, assessment:
 
 export async function POST(request: NextRequest) {
   if (!aiConfigured()) {
-    return NextResponse.json({ error: "IA não configurada (falta GROQ_API_KEY)." }, { status: 503 });
+    return NextResponse.json({ error: AI_NOT_CONFIGURED }, { status: 503 });
   }
 
   const auth = await requireApiUser("personal");

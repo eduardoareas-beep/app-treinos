@@ -1,5 +1,6 @@
 import { normalizeName, searchTerms as terms } from "@/lib/text";
 import type { Exercise, SwapReason, WorkoutItem } from "@/lib/types";
+import { LOWER_BODY_GROUPS } from "@/lib/types";
 
 // Troca de exercício pelo aluno durante o treino (docs/specs-troca-exercicio.md).
 // Arquivo sem dependências de servidor: usado pela tela do aluno e pela rota de IA.
@@ -22,10 +23,10 @@ export type Swap = {
   source: "ia" | "lista";
 };
 
-const RELATED: Record<string, string[]> = {
-  Pernas: ["Glúteos"],
-  Glúteos: ["Pernas"],
-};
+// Grupos que se completam numa troca: os da parte inferior entre si
+const RELATED: Record<string, readonly string[]> = Object.fromEntries(
+  LOWER_BODY_GROUPS.map((g) => [g, LOWER_BODY_GROUPS.filter((o) => o !== g)]),
+);
 const MIN_SAME_GROUP = 3;
 
 

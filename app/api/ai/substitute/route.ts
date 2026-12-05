@@ -5,7 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { aiConfigured, aiErrorMessage, generateStructured } from "@/lib/ai/client";
 import { checkStudentSwapLimit, recordUsage } from "@/lib/ai/usage";
 import { libraryForPrompt } from "@/lib/ai/library";
-import { SUBSTITUTE_SYSTEM } from "@/lib/ai/prompts";
+import { SUBSTITUTE_SYSTEM, SUBSTITUTE_MAX_SUGGESTIONS, SUBSTITUTE_WHY_MAX } from "@/lib/ai/prompts";
 import { SWAP_REASON_LABEL, swapCandidates, type LibraryExercise } from "@/lib/swap";
 import { SWAP_REASONS, type WorkoutItem } from "@/lib/types";
 
@@ -21,7 +21,6 @@ const OutputSchema = z.object({
   suggestions: z.array(z.object({ exercise_id: z.string(), why: z.string() })),
 });
 
-const MAX_SUGGESTIONS = 3;
 
 export async function POST(request: NextRequest) {
   if (!aiConfigured()) {
@@ -97,8 +96,8 @@ export async function POST(request: NextRequest) {
     const seen = new Set<string>();
     const suggestions = data.suggestions
       .filter((s) => allowed.has(s.exercise_id) && !seen.has(s.exercise_id) && seen.add(s.exercise_id))
-      .slice(0, MAX_SUGGESTIONS)
-      .map((s) => ({ exercise_id: s.exercise_id, why: s.why.trim().slice(0, 90) }));
+      .slice(0, SUBSTITUTE_MAX_SUGGESTIONS)
+      .map((s) => ({ exercise_id: s.exercise_id, why: s.why.trim().slice(0, SUBSTITUTE_WHY_MAX + 10) }));
     return NextResponse.json({ suggestions });
   } catch (error) {
     return NextResponse.json({ error: aiErrorMessage(error) }, { status: 502 });

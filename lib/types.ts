@@ -301,6 +301,11 @@ export const MUSCLE_GROUPS = [
   "Cardio",
   "Corpo inteiro",
 ] as const;
+export type MuscleGroup = (typeof MUSCLE_GROUPS)[number];
+
+// Regiões do corpo (equilíbrio de treino, passo de carga, trocas parecidas)
+export const UPPER_BODY_GROUPS: readonly MuscleGroup[] = ["Peito", "Costas", "Ombros", "Bíceps", "Tríceps"];
+export const LOWER_BODY_GROUPS: readonly MuscleGroup[] = ["Pernas", "Glúteos"];
 
 // ---- Avaliação física ----
 export type Assessment = {

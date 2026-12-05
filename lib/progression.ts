@@ -1,6 +1,7 @@
 import { formatKg } from "@/lib/format";
 import type { WorkoutItem } from "@/lib/types";
 import { setsTotal, type PrevSets } from "@/lib/progress";
+import { LOWER_BODY_GROUPS } from "@/lib/types";
 
 // Sugestão automática de carga (docs/specs-progressao-offline-saude.md, 2a).
 
@@ -20,10 +21,9 @@ export type Suggestion = {
   reason: string | null;
 };
 
-const LOWER_BODY = ["Pernas", "Glúteos"];
 
 export function defaultStep(muscleGroup: string | null) {
-  return muscleGroup && LOWER_BODY.includes(muscleGroup) ? 5 : 2.5;
+  return muscleGroup && (LOWER_BODY_GROUPS as readonly string[]).includes(muscleGroup) ? 5 : 2.5;
 }
 
 // "8-12" → 8..12 · "10" → 10..10 · "30s", "até a falha" → null

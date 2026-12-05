@@ -3,6 +3,7 @@ import { z } from "zod";
 import { extractText, getDocumentProxy } from "unpdf";
 import { requireApiUser } from "@/lib/apiAuth";
 import {
+  AI_NOT_CONFIGURED,
   aiConfigured,
   aiErrorMessage,
   addUsage,
@@ -76,7 +77,7 @@ const BodySchema = z.object({ jobId: z.string().uuid() });
 
 export async function POST(request: NextRequest) {
   if (!aiConfigured()) {
-    return NextResponse.json({ error: "IA não configurada (falta GROQ_API_KEY)." }, { status: 503 });
+    return NextResponse.json({ error: AI_NOT_CONFIGURED }, { status: 503 });
   }
 
   const auth = await requireApiUser("personal");

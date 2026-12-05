@@ -11,6 +11,9 @@ const MAX_OUTPUT_TOKENS = 16000;
 
 let client: Groq | null = null;
 
+/** Resposta das rotas do personal quando falta a chave da IA no servidor. */
+export const AI_NOT_CONFIGURED = "IA não configurada (falta GROQ_API_KEY).";
+
 export function aiConfigured() {
   return Boolean(process.env.GROQ_API_KEY);
 }

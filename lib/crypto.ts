@@ -4,8 +4,13 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEq
 // (só no servidor): gere com `openssl rand -base64 32`.
 // Formato guardado: v1.<iv>.<tag>.<texto> em base64url.
 
+/** O segredo serve para cifrar (existe e tem tamanho mínimo). */
+export function secretUsable(secret = process.env.PAYMENT_KEY_SECRET): secret is string {
+  return !!secret && secret.length >= 16;
+}
+
 function keyFrom(secret: string | undefined): Buffer {
-  if (!secret || secret.length < 16) throw new Error("PAYMENT_KEY_SECRET ausente ou curto demais");
+  if (!secretUsable(secret)) throw new Error("PAYMENT_KEY_SECRET ausente ou curto demais");
   return createHash("sha256").update(secret).digest();
 }
 
