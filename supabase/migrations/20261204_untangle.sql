@@ -1,19 +1,35 @@
 -- Refatoração "untangle": correções de banco que o app passa a exigir.
--- Aplicar no Supabase (SQL editor) ANTES de publicar esta versão do app.
+-- Ordem: 1) este arquivo no SQL editor do Supabase; 2) publicar o app, logo em
+-- seguida; 3) 20261205_untangle_paid_gerado.sql.
 -- Cada bloco também está em supabase/schema.sql, que segue sendo a fonte da verdade.
 begin;
 
--- ======================= PAYMENTS: paid derivado de status =======================
+-- ======================= PAYMENTS: paid segue status =======================
 -- Antes: paid e status gravados à parte e podiam divergir (cobrança excluída no
--- Asaas ficava "canceled" mas continuava paid = true). Agora paid é gerado.
+-- Asaas ficava "canceled" mas continuava paid = true). Passo 1: a coluna continua
+-- comum e um gatilho a preenche, então a versão antiga do app (que grava paid) e a
+-- nova funcionam. O passo 2 (20261205_untangle_paid_gerado.sql) vem depois do deploy.
+create or replace function public.payments_paid_from_status()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.paid := new.status in ('confirmed', 'received');
+  return new;
+end;
+$$;
+
 do $$ begin
   if exists (select 1 from information_schema.columns
              where table_schema = 'public' and table_name = 'payments'
                and column_name = 'paid' and is_generated = 'NEVER') then
-    update public.payments set status = 'received' where paid and status = 'pending';
-    alter table public.payments drop column paid;
-    alter table public.payments add column paid boolean
-      generated always as (status in ('confirmed', 'received')) stored;
+    update public.payments set status = 'received' where paid and status in ('pending', 'overdue');
+    update public.payments set paid = status in ('confirmed', 'received')
+     where paid is distinct from (status in ('confirmed', 'received'));
+    drop trigger if exists payments_paid_from_status on public.payments;
+    create trigger payments_paid_from_status
+      before insert or update on public.payments
+      for each row execute function public.payments_paid_from_status();
   end if;
 end $$;
 
@@ -139,6 +155,14 @@ create policy ai_usage_own_insert on public.ai_usage
 drop policy if exists sets_insert on public.session_sets;
 create policy sets_insert on public.session_sets
   for insert with check (
+    student_id in (select public.my_student_ids())
+    and exists (select 1 from public.session_logs l
+                where l.id = session_id and l.student_id = session_sets.student_id)
+  );
+drop policy if exists sets_update on public.session_sets;
+create policy sets_update on public.session_sets
+  for update using (student_id in (select public.my_student_ids()))
+  with check (
     student_id in (select public.my_student_ids())
     and exists (select 1 from public.session_logs l
                 where l.id = session_id and l.student_id = session_sets.student_id)
@@ -321,7 +345,10 @@ begin
   if not exists (select 1 from public.students where id = p_student_id and personal_id = auth.uid()) then
     raise exception 'Aluno não encontrado';
   end if;
-  if p_deactivate_current then
+  -- Ficha que só começa no futuro não desliga a atual: o aluno ficaria sem treino
+  -- até lá. Na data, a nova passa à frente por ter início mais recente.
+  if p_deactivate_current
+     and coalesce(nullif(p_workout ->> 'start_date', '')::date, public.local_today()) <= public.local_today() then
     perform public.deactivate_current_workouts(p_student_id);
   end if;
 
@@ -587,7 +614,7 @@ begin
   if v_peso > 0 then
     insert into public.assessments (student_id, personal_id, date, weight, checkin_response_id)
     values (new.student_id, new.personal_id, public.local_today(), v_peso, new.id)
-    on conflict (checkin_response_id) do nothing;
+    on conflict (checkin_response_id) do update set weight = excluded.weight, date = excluded.date;
   end if;
   return new;
 end;

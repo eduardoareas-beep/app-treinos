@@ -595,7 +595,11 @@ create policy sets_insert on public.session_sets
 drop policy if exists sets_update on public.session_sets;
 create policy sets_update on public.session_sets
   for update using (student_id in (select public.my_student_ids()))
-  with check (student_id in (select public.my_student_ids()));
+  with check (
+    student_id in (select public.my_student_ids())
+    and exists (select 1 from public.session_logs l
+                where l.id = session_id and l.student_id = session_sets.student_id)
+  );
 drop policy if exists sets_delete on public.session_sets;
 create policy sets_delete on public.session_sets
   for delete using (student_id in (select public.my_student_ids()));
@@ -1341,11 +1345,13 @@ alter table public.payments add constraint payments_status_check
   check (status in ('pending', 'confirmed', 'received', 'overdue', 'refunded', 'canceled'));
 -- Bancos antigos: paid era gravado à parte e podia divergir de status (cobrança
 -- excluída no Asaas continuava paga). Converte para coluna gerada a partir de status.
+drop trigger if exists payments_paid_from_status on public.payments; -- transição da migração 20261204
+drop function if exists public.payments_paid_from_status();
 do $$ begin
   if exists (select 1 from information_schema.columns
              where table_schema = 'public' and table_name = 'payments'
                and column_name = 'paid' and is_generated = 'NEVER') then
-    update public.payments set status = 'received' where paid and status = 'pending';
+    update public.payments set status = 'received' where paid and status in ('pending', 'overdue');
     alter table public.payments drop column paid;
     alter table public.payments add column paid boolean
       generated always as (status in ('confirmed', 'received')) stored;
@@ -2279,7 +2285,10 @@ begin
   if not exists (select 1 from public.students where id = p_student_id and personal_id = auth.uid()) then
     raise exception 'Aluno não encontrado';
   end if;
-  if p_deactivate_current then
+  -- Ficha que só começa no futuro não desliga a atual: o aluno ficaria sem treino
+  -- até lá. Na data, a nova passa à frente por ter início mais recente.
+  if p_deactivate_current
+     and coalesce(nullif(p_workout ->> 'start_date', '')::date, public.local_today()) <= public.local_today() then
     perform public.deactivate_current_workouts(p_student_id);
   end if;
 
@@ -2544,7 +2553,7 @@ begin
   if v_peso > 0 then
     insert into public.assessments (student_id, personal_id, date, weight, checkin_response_id)
     values (new.student_id, new.personal_id, public.local_today(), v_peso, new.id)
-    on conflict (checkin_response_id) do nothing;
+    on conflict (checkin_response_id) do update set weight = excluded.weight, date = excluded.date;
   end if;
   return new;
 end;
