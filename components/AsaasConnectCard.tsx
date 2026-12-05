@@ -115,7 +115,7 @@ export default function AsaasConnectCard() {
                 type="button"
                 aria-pressed={env === value}
                 onClick={() => setEnv(value)}
-                className={`btn-ghost ${env === value ? "border-brand-300 text-brand-300" : ""}`}
+                className="btn-ghost"
               >
                 {label}
               </button>

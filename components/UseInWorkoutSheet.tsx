@@ -164,7 +164,8 @@ export default function UseInWorkoutSheet({
                       key={d.id}
                       type="button"
                       onClick={() => setDayId(d.id)}
-                      className={`chip ${dayId === d.id ? "border-brand-300 text-brand-300" : ""}`}
+                      aria-pressed={dayId === d.id}
+                      className="chip"
                     >
                       {d.label}
                       {d.title ? ` · ${d.title}` : ""}

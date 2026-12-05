@@ -397,7 +397,7 @@ export default function FinanceiroClient({
                           type="button"
                           aria-pressed={provider === value}
                           onClick={() => setProvider(value)}
-                          className={`btn-ghost ${provider === value ? "border-brand-300 text-brand-300" : ""}`}
+                          className="btn-ghost"
                         >
                           {label}
                         </button>
@@ -540,7 +540,7 @@ export default function FinanceiroClient({
               type="button"
               onClick={() => setFilter(key)}
               aria-pressed={filter === key}
-              className={`chip ${filter === key ? "border-brand-300 text-brand-300" : ""}`}
+              className="chip"
             >
               {label}
             </button>

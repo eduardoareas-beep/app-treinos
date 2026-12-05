@@ -299,7 +299,8 @@ export default function AlunosClient({
               setStatusFilter(null);
               setRiskFilter(null);
             }}
-            className={`chip ${statusFilter == null && riskFilter == null ? "border-brand-300 text-brand-300" : ""}`}
+            aria-pressed={statusFilter == null && riskFilter == null}
+            className="chip"
           >
             Todos
           </button>
@@ -308,7 +309,8 @@ export default function AlunosClient({
               key={st}
               type="button"
               onClick={() => setStatusFilter(statusFilter === st ? null : st)}
-              className={`chip gap-1.5 ${statusFilter === st ? "border-brand-300 text-brand-300" : ""}`}
+              aria-pressed={statusFilter === st}
+              className="chip gap-1.5"
             >
               <span className={`h-2 w-2 rounded-full ${STATUS_INFO[st].color}`} />
               {STATUS_INFO[st].label}
@@ -320,7 +322,8 @@ export default function AlunosClient({
               setRiskFilter(riskFilter === "alto" ? null : "alto");
               if (riskFilter !== "alto") setSortKey("risco");
             }}
-            className={`chip gap-1.5 ${riskFilter === "alto" ? "border-brand-300 text-brand-300" : ""}`}
+            aria-pressed={riskFilter === "alto"}
+            className="chip gap-1.5"
           >
             <span className={`h-2 w-2 rounded-full ${CHURN_INFO.alto.color}`} />
             {CHURN_INFO.alto.label}

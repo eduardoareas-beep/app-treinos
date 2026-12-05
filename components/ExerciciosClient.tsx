@@ -102,7 +102,7 @@ export default function ExerciciosClient({
             role="tab"
             aria-selected={tab === id}
             onClick={() => setTab(id)}
-            className={`btn-ghost ${tab === id ? "border-brand-300 text-brand-300" : ""}`}
+            className="btn-ghost"
           >
             {label}
           </button>
@@ -219,7 +219,8 @@ function CatalogTab({
         <button
           type="button"
           onClick={() => setGroup(null)}
-          className={`chip shrink-0 ${!group ? "border-brand-300 text-brand-300" : ""}`}
+          aria-pressed={!group}
+          className="chip shrink-0"
         >
           Todos
         </button>
@@ -228,7 +229,8 @@ function CatalogTab({
             key={g}
             type="button"
             onClick={() => setGroup(group === g ? null : g)}
-            className={`chip shrink-0 ${group === g ? "border-brand-300 text-brand-300" : ""}`}
+            aria-pressed={group === g}
+            className="chip shrink-0"
           >
             {g}
           </button>
@@ -521,7 +523,8 @@ function MineTab({
           <button
             type="button"
             onClick={() => setActiveGroup(null)}
-            className={`chip shrink-0 ${!activeGroup ? "border-brand-300 text-brand-300" : ""}`}
+            aria-pressed={!activeGroup}
+            className="chip shrink-0"
           >
             Todos
           </button>
@@ -530,7 +533,8 @@ function MineTab({
               key={g}
               type="button"
               onClick={() => setActiveGroup(g)}
-              className={`chip shrink-0 ${activeGroup === g ? "border-brand-300 text-brand-300" : ""}`}
+              aria-pressed={activeGroup === g}
+              className="chip shrink-0"
             >
               {g}
             </button>

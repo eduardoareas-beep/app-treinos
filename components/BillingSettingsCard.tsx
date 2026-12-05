@@ -77,7 +77,7 @@ export default function BillingSettingsCard({
               type="button"
               aria-pressed={policy === value}
               onClick={() => setPolicy(value)}
-              className={`btn-ghost ${policy === value ? "border-brand-300 text-brand-300" : ""}`}
+              className="btn-ghost"
             >
               {label}
             </button>

@@ -133,7 +133,7 @@ export default function SwapSheet({
               role="radio"
               aria-checked={reason === r}
               onClick={() => setReason(r)}
-              className={`chip ${reason === r ? "border-brand-300 text-brand-300" : ""}`}
+              className="chip"
             >
               {SWAP_REASON_LABEL[r]}
             </button>

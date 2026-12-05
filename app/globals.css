@@ -139,6 +139,10 @@ a,
     @apply inline-flex items-center rounded-full border border-ink-700 bg-ink-850
            px-2.5 py-0.5 text-xs font-medium text-zinc-300;
   }
+  /* Opção escolhida num grupo de botões: o estado vem do aria, o visual daqui. */
+  :is(.btn-ghost, .chip):is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]) {
+    @apply border-brand-300 text-brand-300;
+  }
 }
 
 @layer utilities {
