@@ -6,6 +6,7 @@ import type { Exercise } from "@/lib/types";
 import { pickerOptions, type CatalogExercise, type PickerOption } from "@/lib/exerciseCatalog";
 import { searchCatalog } from "@/lib/exerciseCatalogClient";
 import ExerciseThumb from "@/components/ExerciseThumb";
+import { useClickOutside } from "@/lib/useClickOutside";
 
 const MINE_MAX = 6;
 const CATALOG_MAX = 12;
@@ -61,14 +62,7 @@ export default function ExercisePicker({
     return () => clearTimeout(t);
   }, [q, open, supabase]);
 
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: PointerEvent) => {
-      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, [open]);
+  useClickOutside(wrapRef, open, () => setOpen(false));
 
   function choose(opt: PickerOption) {
     onValueChange(opt.exercise.name);

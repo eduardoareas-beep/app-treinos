@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Bell } from "@/components/Icons";
 import type { AppNotification } from "@/lib/types";
+import { useClickOutside } from "@/lib/useClickOutside";
 
 function ago(iso: string) {
   const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -61,14 +62,7 @@ export default function NotificationBell({
     };
   }, [supabase]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onClick);
-    return () => document.removeEventListener("mousedown", onClick);
-  }, [open]);
+  useClickOutside(ref, open, () => setOpen(false));
 
   const unread = items.filter((n) => !n.read_at).length;
 
