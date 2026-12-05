@@ -1,5 +1,6 @@
 import { formatKg } from "@/lib/format";
 import type { WorkoutItem } from "@/lib/types";
+import { setsTotal, type PrevSets } from "@/lib/progress";
 
 // Sugestão automática de carga (docs/specs-progressao-offline-saude.md, 2a).
 
@@ -11,8 +12,6 @@ export const PROGRESSION_LABEL: Record<ProgressionType, string> = {
   linear: "Linear",
   none: "Sem progressão",
 };
-
-export type PrevSet = { reps: number | null; load_kg: number | null };
 
 export type Suggestion = {
   kind: "up" | "same" | "down" | "none";
@@ -35,17 +34,12 @@ export function parseRepRange(reps: string | null): { min: number; max: number }
   return { min: Math.min(...nums), max: Math.max(...nums) };
 }
 
-function setsTotal(sets: string | null) {
-  const nums = (sets?.match(/\d+/g) ?? []).map(Number);
-  return nums.length ? Math.max(...nums) : 1;
-}
-
 const roundTo = (value: number, step: number) => Math.round(value / step) * step;
 
 // sessions: últimas sessões do exercício, mais recente primeiro (séries feitas).
 export function suggestLoad(
   item: Pick<WorkoutItem, "sets" | "reps" | "muscle_group"> & { progression?: Progression | null },
-  sessions: PrevSet[][],
+  sessions: PrevSets[],
 ): Suggestion {
   const progression = item.progression ?? { type: "double" };
   const last = sessions[0] ?? [];
@@ -77,7 +71,7 @@ export function suggestLoad(
 
   // Falha em 2 sessões seguidas com a mesma carga: abaixo do mínimo da faixa
   const floor = range!.min;
-  const failed = (session: PrevSet[] | undefined) =>
+  const failed = (session: PrevSets | undefined) =>
     !!session &&
     session.some((s) => s.load_kg === lastLoad) &&
     session.filter((s) => s.load_kg === lastLoad).some((s) => (s.reps ?? 0) < floor);

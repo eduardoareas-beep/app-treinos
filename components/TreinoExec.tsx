@@ -14,23 +14,13 @@ import ExerciseDemo from "@/components/ExerciseDemo";
 import EnablePush from "@/components/EnablePush";
 import BlockTimer from "@/components/BlockTimer";
 import { KIND_LABEL, describeBlock, isBlock } from "@/lib/blocks";
-import { epley, exerciseKey, firstNumber, formatSets } from "@/lib/progress";
+import { exerciseKey, firstNumber, formatSets, historyByKey, newRecord, setsTotal, type Best, type NewRecord, type PrevSets } from "@/lib/progress";
 import { SWAP_REASONS, type SessionDetailItem, type SessionMeta, type SwapReason, type WorkoutDay, type WorkoutItem } from "@/lib/types";
 import { formatKg, parseDecimal } from "@/lib/format";
 import { applySwap, groupOf, SWAP_REASON_LABEL, swapCandidates, type LibraryExercise, type Swap } from "@/lib/swap";
 
 // edited: o aluno mexeu no valor (senão é o pré-preenchido, mostrado em cinza)
 type SetRow = { reps: string; load: string; done: boolean; edited?: boolean };
-export type PrevSets = { reps: number | null; load_kg: number | null }[];
-
-// Extrai o número de séries de um texto como "4" ou "3-4".
-// Usa o maior número encontrado; se não der pra parsear, assume 1.
-function parseSetsTotal(sets: string | null): number {
-  if (!sets) return 1;
-  const matches = sets.match(/\d+/g);
-  if (!matches || matches.length === 0) return 1;
-  return Math.max(...matches.map(Number));
-}
 
 function formatMMSS(totalSeconds: number) {
   const safe = Math.max(0, totalSeconds);
@@ -88,7 +78,6 @@ export default function TreinoExec({
   scheduledDate,
   recentByKey,
   bestByKey,
-  bestEst1rmByKey,
 }: {
   day: WorkoutDay;
   items: WorkoutItem[];
@@ -96,8 +85,7 @@ export default function TreinoExec({
   studentId: string;
   scheduledDate: string | null;
   recentByKey: Record<string, PrevSets[]>; // últimas sessões, mais recente primeiro
-  bestByKey: Record<string, number>;
-  bestEst1rmByKey: Record<string, number>;
+  bestByKey: Record<string, Best>; // melhor carga e 1RM estimado de sempre
 }) {
   const keyOf = (item: WorkoutItem) => exerciseKey({ exercise_id: item.exercise_id, exercise_name: item.name });
 
@@ -134,7 +122,7 @@ export default function TreinoExec({
     let totalSets = 0;
     items.forEach((item) => {
       // Bloco com timer (Tabata, AMRAP...) conta como 1 etapa
-      const t = isBlock(item) ? 1 : parseSetsTotal(item.sets);
+      const t = isBlock(item) ? 1 : setsTotal(item.sets);
       perItem[item.id] = t;
       totalSets += t;
     });
@@ -184,25 +172,14 @@ export default function TreinoExec({
     const exerciseId = swap.exercise.id;
     createClient()
       .from("session_sets")
-      .select("session_id, set_index, reps, load_kg, performed_at")
+      .select("exercise_id, exercise_name, session_id, set_index, reps, load_kg")
       .eq("student_id", studentId)
       .eq("exercise_id", exerciseId)
       .eq("done", true)
       .order("performed_at", { ascending: false })
       .limit(60)
       .then(({ data }) => {
-        const bySession = new Map<string, { set_index: number; reps: number | null; load_kg: number | null }[]>();
-        for (const r of data ?? []) {
-          if (!bySession.has(r.session_id) && bySession.size >= 2) continue;
-          const list = bySession.get(r.session_id) ?? [];
-          list.push(r);
-          bySession.set(r.session_id, list);
-        }
-        const sessions: PrevSets[] = Array.from(bySession.values()).map((list) =>
-          list
-            .sort((a, b) => a.set_index - b.set_index)
-            .map((r) => ({ reps: r.reps, load_kg: r.load_kg == null ? null : Number(r.load_kg) })),
-        );
+        const sessions = historyByKey(data ?? []).recent[exerciseId] ?? [];
         if (sessions.length === 0) return;
         setExtraRecent((prev) => ({ ...prev, [exerciseId]: sessions }));
         // Só pré-preenche se o aluno ainda não mexeu nas séries
@@ -286,7 +263,7 @@ export default function TreinoExec({
     sessionId: string | null; // null: ficou na fila do aparelho (sem internet)
     clientId: string; // identifica o treino mesmo antes de chegar ao servidor
     durationMin: number;
-    records: { name: string; load: number; prev: number; kind: "load" | "1rm" }[];
+    records: (NewRecord & { name: string })[];
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -408,19 +385,26 @@ export default function TreinoExec({
       };
     });
 
-    const sets = items.filter((item) => !isBlock(item)).flatMap((item) =>
-      (rows[item.id] ?? [])
-        .map((r, i) => ({ r, i }))
-        .filter(({ r }) => r.done)
-        .map(({ r, i }) => ({
-          exercise_id: item.exercise_id,
-          exercise_name: item.name,
-          set_index: i + 1,
-          reps: parseDecimal(r.reps) == null ? null : Math.round(parseDecimal(r.reps)!),
-          load_kg: parseDecimal(r.load),
-          done: true,
-        })),
-    );
+    const setsByItem = items
+      .filter((item) => !isBlock(item))
+      .map((item) => ({
+        item,
+        sets: (rows[item.id] ?? [])
+          .map((r, i) => ({ r, i }))
+          .filter(({ r }) => r.done)
+          .map(({ r, i }) => {
+            const reps = parseDecimal(r.reps);
+            return {
+              exercise_id: item.exercise_id,
+              exercise_name: item.name,
+              set_index: i + 1,
+              reps: reps == null ? null : Math.round(reps),
+              load_kg: parseDecimal(r.load),
+              done: true,
+            };
+          }),
+      }));
+    const sets = setsByItem.flatMap((x) => x.sets);
 
     // client_id deixa o envio idempotente: a fila pode reenviar sem duplicar
     const args: FinishArgs = {
@@ -456,31 +440,10 @@ export default function TreinoExec({
     clearDraft(day.id);
     setSubmitting(false);
 
-    // Recordes: maior carga OU maior 1RM estimado da sessão acima do maior valor anterior.
-    type Record_ = { name: string; load: number; prev: number; kind: "load" | "1rm" };
-    const records = items.flatMap((item): Record_[] => {
-      const key = exerciseKey({ exercise_id: item.exercise_id, exercise_name: item.name });
-      const itemSets = sets.filter((x) => x.exercise_name === item.name && x.load_kg != null);
-      if (itemSets.length === 0) return [];
-
-      const prevLoad = bestByKey[key];
-      const loads = itemSets.map((x) => x.load_kg!);
-      const max = Math.max(...loads);
-      if (prevLoad != null && max > prevLoad) {
-        return [{ name: item.name, load: max, prev: prevLoad, kind: "load" as const }];
-      }
-
-      const prevEst1rm = bestEst1rmByKey[key];
-      const est1rms = itemSets
-        .filter((x) => x.reps != null && x.reps > 0 && x.reps <= 12)
-        .map((x) => epley(x.load_kg!, x.reps!));
-      if (prevEst1rm != null && est1rms.length > 0) {
-        const bestEst1rm = Math.max(...est1rms);
-        if (bestEst1rm > prevEst1rm) {
-          return [{ name: item.name, load: bestEst1rm, prev: prevEst1rm, kind: "1rm" as const }];
-        }
-      }
-      return [];
+    // Recordes: maior carga OU maior 1RM estimado da sessão acima do melhor anterior.
+    const records = setsByItem.flatMap(({ item, sets: itemSets }) => {
+      const record = newRecord(itemSets, bestByKey[keyOf(item)]);
+      return record ? [{ name: item.name, ...record }] : [];
     });
 
     if (sessionId) dispatchPush();
@@ -716,7 +679,7 @@ export default function TreinoExec({
               )}
 
               {(() => {
-                const prev = lastByKey[exerciseKey({ exercise_id: item.exercise_id, exercise_name: item.name })];
+                const prev = lastByKey[keyOf(item)];
                 return prev && prev.length > 0 ? (
                   <p className="text-xs text-zinc-400">
                     Última vez: <span className="font-semibold text-zinc-200">{formatSets(prev)}</span>
@@ -870,7 +833,7 @@ function FinishScreen({
     sessionId: string | null;
     clientId: string;
     durationMin: number;
-    records: { name: string; load: number; prev: number; kind: "load" | "1rm" }[];
+    records: (NewRecord & { name: string })[];
   };
   onClose: () => void;
 }) {
@@ -939,7 +902,7 @@ function FinishScreen({
               <p key={r.name} className="text-sm text-zinc-200">
                 {r.name}
                 {r.kind === "1rm" ? " (1RM est.)" : ""}:{" "}
-                <span className="font-semibold">{formatKg(r.load)} kg</span>{" "}
+                <span className="font-semibold">{formatKg(r.value)} kg</span>{" "}
                 <span className="text-zinc-500">(antes {formatKg(r.prev)} kg)</span>
               </p>
             ))}
