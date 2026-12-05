@@ -18,7 +18,7 @@ import { libraryForPrompt, linkToLibrary } from "@/lib/ai/library";
 import { ImportOutputSchema } from "@/lib/ai/workoutSchema";
 import type { Exercise } from "@/lib/types";
 import { BUCKETS } from "@/lib/supabase/storage";
-import { checkPersonalLimit, recordUsage } from "@/lib/ai/usage";
+import { checkPersonalLimit, recordFailedUsage, recordUsage } from "@/lib/ai/usage";
 
 export const maxDuration = 300;
 
@@ -119,10 +119,11 @@ export async function POST(request: NextRequest) {
     .eq("personal_id", user.id);
   const lib = (library ?? []) as Pick<Exercise, "id" | "name" | "muscle_group">[];
 
+  // Tokens gastos que ainda não foram para a cota
+  let usage: AiUsage = { input_tokens: 0, output_tokens: 0 };
   try {
     await checkPersonalLimit(supabase, user.id);
 
-    let usage: AiUsage = { input_tokens: 0, output_tokens: 0 };
     let content: string;
     if (source.kind === "image") {
       // Link temporário: a foto vai direto do Storage para a IA, sem base64
@@ -132,6 +133,7 @@ export async function POST(request: NextRequest) {
       usage = transcript.usage;
       if (!transcript.text) {
         await recordUsage(supabase, { personalId: user.id, feature: "import_workout", usage });
+        usage = { input_tokens: 0, output_tokens: 0 };
         return fail("A IA não conseguiu ler esta foto. Tente uma foto mais nítida.");
       }
       content = `Transcrição da foto "${job.file_name}":\n\n${transcript.text}`;
@@ -146,6 +148,7 @@ export async function POST(request: NextRequest) {
       `${content}\n\nTranscreva a(s) ficha(s) do arquivo "${job.file_name}".`,
     );
     await recordUsage(supabase, { personalId: user.id, feature: "import_workout", usage: addUsage(usage, result.usage) });
+    usage = { input_tokens: 0, output_tokens: 0 };
 
     const out = result.data;
     if (!out.found || out.workouts.length === 0) {
@@ -157,6 +160,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ workouts });
   } catch (error) {
     console.error("import-workout", error);
+    await recordFailedUsage(supabase, { personalId: user.id, feature: "import_workout" }, error, usage);
     return fail(aiErrorMessage(error), 502);
   }
 }

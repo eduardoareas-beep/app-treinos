@@ -54,6 +54,5 @@ export const ImportOutputSchema = z.object({
 });
 
 export type DraftItem = z.infer<typeof DraftItemSchema>;
-export type DraftDay = z.infer<typeof DraftDaySchema>;
 export type DraftWorkout = z.infer<typeof DraftWorkoutSchema>;
 export type ImportedWorkout = z.infer<typeof ImportOutputSchema>["workouts"][number];

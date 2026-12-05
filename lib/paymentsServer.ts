@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireApiUser } from "@/lib/apiAuth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { decryptSecret, secretUsable } from "@/lib/crypto";
+import { decryptSecret } from "@/lib/crypto";
 import type { AsaasEnv } from "@/lib/asaas";
 
 /** Personal logado (papel conferido no banco) ou a resposta de erro pronta. */
@@ -11,10 +11,6 @@ export async function requirePersonalApi() {
   const admin = createAdminClient();
   if (!admin) return { error: NextResponse.json({ error: "Servidor sem SUPABASE_SERVICE_ROLE_KEY." }, { status: 500 }) } as const;
   return { admin, user: auth.user } as const;
-}
-
-export function paymentsConfigured() {
-  return secretUsable();
 }
 
 /** Chave de API do personal, decifrada só na memória desta requisição. */

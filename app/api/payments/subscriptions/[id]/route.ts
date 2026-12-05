@@ -27,6 +27,8 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
       }
     }
   }
-  await ctx.admin.from("subscriptions").update({ status: "canceled" }).eq("id", sub.id);
+  const { error } = await ctx.admin.from("subscriptions").update({ status: "canceled" }).eq("id", sub.id);
+  // Repetir o cancelamento é seguro: o Asaas responde 404 e seguimos
+  if (error) return NextResponse.json({ error: "Não foi possível marcar como cancelada. Tente de novo." }, { status: 500 });
   return NextResponse.json({ ok: true });
 }

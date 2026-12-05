@@ -24,7 +24,11 @@ export function getGroq() {
 }
 
 export class AiLimitError extends Error {}
-export class AiOutputError extends Error {}
+export class AiOutputError extends Error {
+  constructor(message: string, readonly usage: AiUsage) {
+    super(message);
+  }
+}
 
 export type AiUsage = { input_tokens: number; output_tokens: number };
 
@@ -86,15 +90,15 @@ export async function generateStructured<T extends z.ZodType>(
 
   const usage = toUsage(response.usage);
   const choice = response.choices[0];
-  if (choice?.finish_reason === "length") throw new AiOutputError("A resposta da IA veio incompleta.");
+  if (choice?.finish_reason === "length") throw new AiOutputError("A resposta da IA veio incompleta.", usage);
   let json: unknown;
   try {
     json = JSON.parse(choice?.message.content ?? "");
   } catch {
-    throw new AiOutputError("A resposta da IA veio em formato inválido.");
+    throw new AiOutputError("A resposta da IA veio em formato inválido.", usage);
   }
   const parsed = schema.safeParse(json);
-  if (!parsed.success) throw new AiOutputError("A resposta da IA veio em formato inválido.");
+  if (!parsed.success) throw new AiOutputError("A resposta da IA veio em formato inválido.", usage);
   return { data: parsed.data, usage };
 }
 

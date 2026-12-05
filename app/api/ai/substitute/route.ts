@@ -2,8 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { requireApiUser } from "@/lib/apiAuth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { aiConfigured, aiErrorMessage, generateStructured } from "@/lib/ai/client";
-import { checkStudentSwapLimit, recordUsage } from "@/lib/ai/usage";
+import { aiConfigured, aiErrorMessage, AiLimitError, generateStructured } from "@/lib/ai/client";
+import { checkStudentSwapLimit, recordFailedUsage, recordUsage } from "@/lib/ai/usage";
 import { libraryForPrompt } from "@/lib/ai/library";
 import { SUBSTITUTE_SYSTEM, SUBSTITUTE_MAX_SUGGESTIONS, SUBSTITUTE_WHY_MAX } from "@/lib/ai/prompts";
 import { SWAP_REASON_LABEL, swapCandidates, type LibraryExercise } from "@/lib/swap";
@@ -71,7 +71,8 @@ export async function POST(request: NextRequest) {
   try {
     await checkStudentSwapLimit(admin, student.id);
   } catch (error) {
-    return NextResponse.json({ error: aiErrorMessage(error) }, { status: 429 });
+    // Cota estourada é 429; falha ao consultar a cota, 503
+    return NextResponse.json({ error: aiErrorMessage(error) }, { status: error instanceof AiLimitError ? 429 : 503 });
   }
 
   const context = [
@@ -100,6 +101,7 @@ export async function POST(request: NextRequest) {
       .map((s) => ({ exercise_id: s.exercise_id, why: s.why.trim().slice(0, SUBSTITUTE_WHY_MAX + 10) }));
     return NextResponse.json({ suggestions });
   } catch (error) {
+    await recordFailedUsage(admin, { personalId: owner.personal_id, studentId: student.id, feature: "substitute_exercise" }, error);
     return NextResponse.json({ error: aiErrorMessage(error) }, { status: 502 });
   }
 }

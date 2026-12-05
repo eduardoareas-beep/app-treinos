@@ -1,7 +1,7 @@
 import { toCsv } from "@/lib/csv";
 import { formatBRL, formatDateBR, roundMoney } from "@/lib/format";
 import { firstName } from "@/lib/text";
-import { addDays, diffDays } from "@/lib/dates";
+import { addDays, diffDays, shiftMonth } from "@/lib/dates";
 import { LIMITS, PAYMENT_STATUSES, type BillingPolicy, type Cycle, type PaymentStatus, type SubscriptionStatus } from "@/lib/types";
 import type { NotificationRow } from "@/lib/notifications";
 
@@ -181,16 +181,7 @@ export function summarizeMonth(payments: BillingPayment[], month: string, today:
 
 /** Faturamento (recebido) dos últimos `count` meses, do mais antigo ao mais novo. */
 export function revenueByMonth(payments: BillingPayment[], endMonth: string, count: number) {
-  const months: string[] = [];
-  let [y, m] = endMonth.split("-").map(Number);
-  for (let i = 0; i < count; i++) {
-    months.unshift(`${y}-${String(m).padStart(2, "0")}`);
-    m -= 1;
-    if (m === 0) {
-      m = 12;
-      y -= 1;
-    }
-  }
+  const months = Array.from({ length: count }, (_, i) => shiftMonth(endMonth, i + 1 - count));
   return months.map((month) => ({
     month,
     recebido: Math.round(
@@ -258,11 +249,6 @@ const isoDate = (y: number, m: number, d: number) =>
 /** Antecedência com que a cobrança do ciclo é criada. */
 export const CHARGE_LEAD_DAYS = 5;
 
-function addMonths(year: number, month: number, n: number): [number, number] {
-  const idx = year * 12 + (month - 1) + n;
-  return [Math.floor(idx / 12), (idx % 12) + 1];
-}
-
 /**
  * Vencimentos da assinatura que devem virar cobrança hoje: os que vencem entre
  * hoje e hoje + 5 dias, e não antes do início da assinatura. Quem roda duas vezes
@@ -273,10 +259,10 @@ export function dueDatesToCreate(sub: SubscriptionLite, today: string): string[]
   const day = clampDueDay(sub.due_day);
   const step = CYCLE_MONTHS[sub.cycle];
   const horizon = addDays(today, CHARGE_LEAD_DAYS);
-  const [sy, sm] = sub.start_date.split("-").map(Number);
+  const firstMonth = sub.start_date.slice(0, 7);
   const out: string[] = [];
   for (let i = 0; i < 120; i++) {
-    const [y, m] = addMonths(sy, sm, i * step);
+    const [y, m] = shiftMonth(firstMonth, i * step).split("-").map(Number);
     const due = isoDate(y, m, day);
     if (due > horizon) break;
     if (due >= today && due >= sub.start_date) out.push(due);
@@ -287,11 +273,12 @@ export function dueDatesToCreate(sub: SubscriptionLite, today: string): string[]
 /** Próximo vencimento a partir de hoje (hoje conta) para o dia escolhido; usado ao criar no Asaas. */
 export function nextDueDate(dueDay: number, today: string): string {
   const day = clampDueDay(dueDay);
-  const [y, m] = today.split("-").map(Number);
-  const thisMonth = isoDate(y, m, day);
-  if (thisMonth >= today) return thisMonth;
-  const [ny, nm] = addMonths(y, m, 1);
-  return isoDate(ny, nm, day);
+  const dueIn = (month: string) => {
+    const [y, m] = month.split("-").map(Number);
+    return isoDate(y, m, day);
+  };
+  const thisMonth = dueIn(today.slice(0, 7));
+  return thisMonth >= today ? thisMonth : dueIn(shiftMonth(today.slice(0, 7), 1));
 }
 
 // ---------- Régua de lembretes ----------

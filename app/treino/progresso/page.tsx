@@ -13,6 +13,7 @@ import type { LogLite } from "@/lib/schedule";
 import { dayTitle } from "@/lib/schedule";
 import type { SessionSet, WorkoutDay } from "@/lib/types";
 import { withoutJoin } from "@/lib/withoutJoin";
+import { fetchAll } from "@/lib/supabase/query";
 
 const CALENDAR_WEEKS = 26;
 
@@ -31,14 +32,19 @@ export default async function ProgressoPage() {
     { data: items },
   ] = await Promise.all([
     myStudent(),
-    supabase
-      .from("session_sets")
-      .select("session_id, exercise_id, exercise_name, set_index, reps, load_kg, done, performed_at, students!inner(user_id)")
-      .eq("students.user_id", user.id)
-      // desc: o limit precisa manter os registros mais recentes, não os mais antigos
-      // (buildSeries reordena cronologicamente por conta própria, então a ordem aqui não importa pro resultado).
-      .order("performed_at", { ascending: false })
-      .limit(5000),
+    fetchAll(
+      (from, to) =>
+        supabase
+          .from("session_sets")
+          .select("session_id, exercise_id, exercise_name, set_index, reps, load_kg, done, performed_at, students!inner(user_id)")
+          .eq("students.user_id", user.id)
+          // desc: o limit precisa manter os registros mais recentes, não os mais antigos
+          // (buildSeries reordena cronologicamente por conta própria, então a ordem aqui não importa pro resultado).
+          .order("performed_at", { ascending: false })
+          .order("id")
+          .range(from, to),
+      5000,
+    ).then((data) => ({ data })),
     myPlan(),
     // O nome do dia vem junto (antes era uma consulta separada)
     supabase

@@ -1,6 +1,7 @@
 import webpush from "web-push";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { hourNow } from "@/lib/dates";
+import { must } from "@/lib/supabase/query";
 
 type Pending = {
   id: string;
@@ -23,7 +24,8 @@ export function pushConfigured() {
 }
 
 // Envia por push as notificações ainda não enviadas (criadas pelos gatilhos do
-// banco ou pelo cron). Cada linha é marcada com pushed_at, com ou sem push.
+// banco ou pelo cron). Cada linha é marcada com pushed_at antes do envio, com ou
+// sem push: quem marca é quem envia, então chamadas simultâneas não duplicam.
 export async function sendPending(admin: SupabaseClient) {
   webpush.setVapidDetails(
     process.env.VAPID_SUBJECT || "mailto:contato@example.com",
@@ -32,14 +34,19 @@ export async function sendPending(admin: SupabaseClient) {
   );
 
   const since = new Date(Date.now() - 30 * 60_000).toISOString();
-  const { data: pending } = await admin
-    .from("notifications")
-    .select("id, user_id, type, title, body, url, tag")
-    .is("pushed_at", null)
-    .gte("created_at", since)
-    .order("created_at")
-    .limit(300);
-  const list = (pending ?? []) as Pending[];
+  const pending = await must(
+    admin.from("notifications").select("id").is("pushed_at", null).gte("created_at", since).order("created_at").limit(300),
+  );
+  if (!pending?.length) return { sent: 0 };
+  const claimed = await must(
+    admin
+      .from("notifications")
+      .update({ pushed_at: new Date().toISOString() })
+      .in("id", pending.map((n) => n.id as string))
+      .is("pushed_at", null)
+      .select("id, user_id, type, title, body, url, tag"),
+  );
+  const list = (claimed ?? []) as Pending[];
   if (list.length === 0) return { sent: 0 };
 
   const userIds = Array.from(new Set(list.map((n) => n.user_id)));
@@ -78,13 +85,6 @@ export async function sendPending(admin: SupabaseClient) {
     }
   }
 
-  await admin
-    .from("notifications")
-    .update({ pushed_at: new Date().toISOString() })
-    .in(
-      "id",
-      list.map((n) => n.id),
-    );
   if (dead.length) await admin.from("push_subscriptions").delete().in("id", dead);
   return { sent, removed: dead.length };
 }

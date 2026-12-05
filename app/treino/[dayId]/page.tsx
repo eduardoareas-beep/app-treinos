@@ -13,6 +13,7 @@ import type {
   WorkoutDay,
   WorkoutItem,
 } from "@/lib/types";
+import { PAGE_ROWS } from "@/lib/supabase/query";
 
 export default async function TreinoDayPage({
   params,
@@ -59,7 +60,7 @@ export default async function TreinoDayPage({
       .eq("student_id", student.id)
       .eq("done", true)
       .order("performed_at", { ascending: false })
-      .limit(2000),
+      .limit(PAGE_ROWS), // o servidor não devolve mais que isso por consulta
     // Biblioteca do personal, para o aluno trocar exercício (funciona offline)
     supabase
       .from("exercises")

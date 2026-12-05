@@ -24,8 +24,8 @@ function inMonth(iso: string, start: string, end: string) {
 function loadsThatWentUp(series: ExerciseSeries[], start: string, end: string) {
   const out: MonthlyReportMetrics["loads_up"] = [];
   for (const s of series) {
-    const before = s.points.filter((p) => p.date < start);
-    const during = s.points.filter((p) => inMonth(p.date.slice(0, 10), start, end));
+    const before = s.points.filter((p) => localDateOf(p.date) < start);
+    const during = s.points.filter((p) => inMonth(localDateOf(p.date), start, end));
     if (!during.length) continue;
     const bestBefore = Math.max(0, ...before.map((p) => p.maxLoad ?? 0));
     const bestDuring = Math.max(0, ...during.map((p) => p.maxLoad ?? 0));

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { AiLimitError, type AiUsage } from "@/lib/ai/client";
+import { addUsage, AiLimitError, AiOutputError, type AiUsage } from "@/lib/ai/client";
 import { DAILY_LIMIT, SWAP_DAILY_LIMIT } from "@/lib/ai/limits";
 import type { AiFeature } from "@/lib/types";
 
@@ -11,12 +11,13 @@ const since24h = () => new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
 /** Lança AiLimitError se o personal já usou a cota de gerar/importar. */
 export async function checkPersonalLimit(supabase: SupabaseClient, personalId: string) {
-  const { count } = await supabase
+  const { count, error } = await supabase
     .from("ai_usage")
     .select("id", { count: "exact", head: true })
     .eq("personal_id", personalId)
     .in("feature", PERSONAL_FEATURES)
     .gte("created_at", since24h());
+  if (error) throw new Error(error.message); // sem saber o uso, não libera
   if ((count ?? 0) >= DAILY_LIMIT) {
     throw new AiLimitError(`Limite de ${DAILY_LIMIT} usos de IA nas últimas 24 h atingido.`);
   }
@@ -24,15 +25,27 @@ export async function checkPersonalLimit(supabase: SupabaseClient, personalId: s
 
 /** Lança AiLimitError se o aluno já usou a cota de trocas com IA. */
 export async function checkStudentSwapLimit(admin: SupabaseClient, studentId: string) {
-  const { count } = await admin
+  const { count, error } = await admin
     .from("ai_usage")
     .select("id", { count: "exact", head: true })
     .eq("student_id", studentId)
     .eq("feature", "substitute_exercise")
     .gte("created_at", since24h());
+  if (error) throw new Error(error.message);
   if ((count ?? 0) >= SWAP_DAILY_LIMIT) {
     throw new AiLimitError(`Limite de ${SWAP_DAILY_LIMIT} sugestões da IA por dia atingido. Escolha pela lista.`);
   }
+}
+
+/** Resposta inutilizável também gasta tokens: conta na cota. */
+export async function recordFailedUsage(
+  supabase: SupabaseClient,
+  use: { personalId: string; studentId?: string; feature: AiFeature },
+  error: unknown,
+  alreadySpent: AiUsage = { input_tokens: 0, output_tokens: 0 },
+) {
+  const usage = error instanceof AiOutputError ? addUsage(alreadySpent, error.usage) : alreadySpent;
+  if (usage.input_tokens + usage.output_tokens > 0) await recordUsage(supabase, { ...use, usage });
 }
 
 export async function recordUsage(

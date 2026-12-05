@@ -2,14 +2,15 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { notify } from "@/lib/notify";
 import type { NotificationRow } from "@/lib/notifications";
-import { computeAdherence } from "@/lib/adherence";
-import { addDays, todayISO, localDateOf, weekdayOf, startOfDay } from "@/lib/dates";
+import { computeAdherence, loadTraining } from "@/lib/adherence";
+import { addDays, todayISO, localDateOf, weekdayOf } from "@/lib/dates";
 import { runBilling } from "@/lib/billingCron";
 import { buildCheckinReminders, generateMonthlyReports } from "@/lib/checkinCron";
-import { dayTitle, currentWorkout, plannedDays, type LogLite } from "@/lib/schedule";
-import type { ScheduleEntry, Student, Workout, WorkoutDay } from "@/lib/types";
+import { dayTitle, currentWorkout, plannedDays } from "@/lib/schedule";
+import type { Student, WorkoutDay } from "@/lib/types";
 import { WORKOUT_IMPORT } from "@/lib/importFiles";
 import { BUCKETS } from "@/lib/supabase/storage";
+import { fetchAll, must } from "@/lib/supabase/query";
 
 // Roda 1x por dia às 7h (Brasil) — ver vercel.json.
 // Lembrete de treino, início de nova fase, (às segundas) resumo de adesão e cobrança.
@@ -24,30 +25,15 @@ export async function GET(request: NextRequest) {
   if (!admin) return NextResponse.json({ error: "SUPABASE_SERVICE_ROLE_KEY ausente" }, { status: 500 });
 
   const today = todayISO();
-  const [{ data: students }, { data: workouts }] = await Promise.all([
-    admin.from("students").select("*"),
-    admin.from("workouts").select("*").eq("active", true),
-  ]);
-  const studentList = (students ?? []) as Student[];
-  const workoutList = (workouts ?? []) as Workout[];
-
+  const { students: studentList, workouts: allWorkouts, schedule: scheduleList, logs: logList } =
+    await loadTraining(admin, today);
+  const workoutList = allWorkouts.filter((w) => w.active);
   const workoutIds = workoutList.map((w) => w.id);
-  const [{ data: schedule }, { data: days }, { data: logs }] = await Promise.all([
-    workoutIds.length
-      ? admin.from("workout_schedule").select("*").in("workout_id", workoutIds)
-      : Promise.resolve({ data: [] }),
-    workoutIds.length
-      ? admin.from("workout_days").select("*").in("workout_id", workoutIds)
-      : Promise.resolve({ data: [] }),
-    admin
-      .from("session_logs")
-      .select("student_id, day_id, completed_at, scheduled_date")
-      .gte("completed_at", startOfDay(addDays(today, -35)))
-      .limit(50000),
-  ]);
-  const scheduleList = (schedule ?? []) as ScheduleEntry[];
-  const dayList = (days ?? []) as WorkoutDay[];
-  const logList = (logs ?? []) as (LogLite & { student_id: string })[];
+  const dayList = workoutIds.length
+    ? await fetchAll<WorkoutDay>((from, to) =>
+        admin.from("workout_days").select("*").in("workout_id", workoutIds).order("order_index").order("id").range(from, to),
+      )
+    : [];
 
   // Preferências de cada usuário: aplicadas por notify() no fim
   const rows: NotificationRow[] = [];
@@ -104,7 +90,7 @@ export async function GET(request: NextRequest) {
         (s) =>
           computeAdherence(
             s,
-            workoutList.filter((w) => w.student_id === s.id),
+            allWorkouts.filter((w) => w.student_id === s.id),
             scheduleList,
             logList.filter((l) => l.student_id === s.id),
             today,
@@ -137,7 +123,7 @@ export async function GET(request: NextRequest) {
     console.error("cron billing falhou", e instanceof Error ? e.message : "erro");
   }
 
-  // Check-in semanal: lembrete de hoje + devolutiva mensal (só no dia 1).
+  // Check-in semanal: lembrete de hoje + devolutiva mensal (primeiros dias do mês).
   // Uma falha aqui não derruba o resto do cron.
   let monthlyReportsCreated = 0;
   try {
@@ -148,15 +134,23 @@ export async function GET(request: NextRequest) {
   }
 
   // Arquivos de importação ficam no máximo WORKOUT_IMPORT.retentionDays
-  const { data: oldImports } = await admin
-    .from("import_jobs")
-    .select("id, file_path")
-    .lt("created_at", new Date(Date.now() - WORKOUT_IMPORT.retentionDays * 86_400_000).toISOString())
-    .neq("file_path", "")
-    .limit(500);
+  const oldImports = await must(
+    admin
+      .from("import_jobs")
+      .select("id, file_path")
+      .lt("created_at", new Date(Date.now() - WORKOUT_IMPORT.retentionDays * 86_400_000).toISOString())
+      .neq("file_path", "")
+      .limit(500),
+  );
+  let importsRemoved = 0;
   if (oldImports?.length) {
-    await admin.storage.from(BUCKETS.imports).remove(oldImports.map((j) => j.file_path as string));
-    await admin.from("import_jobs").update({ file_path: "" }).in("id", oldImports.map((j) => j.id));
+    const { error: removeError } = await admin.storage.from(BUCKETS.imports).remove(oldImports.map((j) => j.file_path as string));
+    // Sem apagar o arquivo, o caminho fica: a próxima rodada tenta de novo
+    if (removeError) console.error("cron: arquivos de importação não apagados", removeError.message);
+    else {
+      await must(admin.from("import_jobs").update({ file_path: "" }).in("id", oldImports.map((j) => j.id)));
+      importsRemoved = oldImports.length;
+    }
   }
 
   const { created, push } = await notify(admin, rows);
@@ -164,7 +158,7 @@ export async function GET(request: NextRequest) {
     created,
     billingCreated,
     monthlyReportsCreated,
-    importsRemoved: oldImports?.length ?? 0,
+    importsRemoved,
     push,
   });
 }

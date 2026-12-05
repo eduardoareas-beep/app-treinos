@@ -35,7 +35,7 @@ export function isVisible(w: Workout, today = todayISO()) {
 export function currentWorkout(workouts: Workout[], today = todayISO()): Workout | null {
   const visible = workouts.filter((w) => isVisible(w, today));
   visible.sort((a, b) =>
-    (b.start_date ?? b.created_at.slice(0, 10)).localeCompare(a.start_date ?? a.created_at.slice(0, 10)) ||
+    (b.start_date ?? localDateOf(b.created_at)).localeCompare(a.start_date ?? localDateOf(a.created_at)) ||
     b.created_at.localeCompare(a.created_at),
   );
   return visible[0] ?? null;

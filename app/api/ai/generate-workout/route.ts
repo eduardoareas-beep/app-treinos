@@ -13,7 +13,7 @@ import { DraftWorkoutSchema } from "@/lib/ai/workoutSchema";
 import { ageFromBirthDate } from "@/lib/bodyfat";
 import { LEVELS, PARQ_QUESTIONS, type Anamnese, type Assessment, type Exercise, type Student } from "@/lib/types";
 import { todayISO } from "@/lib/dates";
-import { checkPersonalLimit, recordUsage } from "@/lib/ai/usage";
+import { checkPersonalLimit, recordFailedUsage, recordUsage } from "@/lib/ai/usage";
 
 export const maxDuration = 120;
 
@@ -121,6 +121,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ workout });
   } catch (error) {
     console.error("generate-workout", error);
+    await recordFailedUsage(supabase, { personalId: user.id, feature: "generate_workout" }, error);
     return NextResponse.json({ error: aiErrorMessage(error) }, { status: 502 });
   }
 }
