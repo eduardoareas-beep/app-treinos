@@ -70,6 +70,13 @@ export default function AlunoDetail({
   initialAnamnese: Anamnese | null;
 }) {
   const [tab, setTab] = useState<Tab>("treinos");
+  // Abas já abertas continuam montadas (escondidas): o que foi salvo nelas não
+  // volta ao estado do carregamento da página ao trocar de aba.
+  const [visited, setVisited] = useState<Set<Tab>>(() => new Set<Tab>(["treinos"]));
+  const openTab = (t: Tab) => {
+    setTab(t);
+    setVisited((prev) => (prev.has(t) ? prev : new Set(prev).add(t)));
+  };
   const { copied, copy } = useCopy();
 
   // Contato: chat interno quando a conta está vinculada; WhatsApp como alternativa quando não —
@@ -248,7 +255,7 @@ export default function AlunoDetail({
           <button
             key={t.id}
             type="button"
-            onClick={() => setTab(t.id)}
+            onClick={() => openTab(t.id)}
             className={`flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
               tab === t.id
                 ? "bg-brand-300 text-on-brand"
@@ -261,43 +268,53 @@ export default function AlunoDetail({
       </div>
 
       <div id="student-workouts" className="mt-4 scroll-mt-6">
-        {tab === "treinos" && (
-          <TreinosTab
-            studentId={student.id}
-            student={student}
-            initialWorkouts={initialWorkouts}
-          />
-        )}
-        {tab === "frequencia" && (
-          <FrequenciaTab
-            student={student}
-            adherence={adherence}
-            heatmap={heatmap}
-            logs={logs}
-            days={days}
-          />
-        )}
-        {tab === "evolucao" && (
-          <div className="space-y-4">
-            <MuscleBalanceChart counts={groupCounts} forPersonal />
-            <SuggestionStats logs={logs} />
-            <ProgressoView series={series} />
+        {visited.has("treinos") && (
+          <div hidden={tab !== "treinos"}>
+            <TreinosTab
+              studentId={student.id}
+              student={student}
+              initialWorkouts={initialWorkouts}
+            />
           </div>
         )}
-        {tab === "avaliacoes" && (
-          <AvaliacoesTab
-            studentId={student.id}
-            personalId={personalId}
-            student={student}
-            initialAssessments={initialAssessments}
-          />
+        {visited.has("frequencia") && (
+          <div hidden={tab !== "frequencia"}>
+            <FrequenciaTab
+              student={student}
+              adherence={adherence}
+              heatmap={heatmap}
+              logs={logs}
+              days={days}
+            />
+          </div>
         )}
-        {tab === "anamnese" && (
-          <AnamneseTab
-            studentId={student.id}
-            personalId={personalId}
-            initialAnamnese={initialAnamnese}
-          />
+        {visited.has("evolucao") && (
+          <div hidden={tab !== "evolucao"}>
+            <div className="space-y-4">
+              <MuscleBalanceChart counts={groupCounts} forPersonal />
+              <SuggestionStats logs={logs} />
+              <ProgressoView series={series} />
+            </div>
+          </div>
+        )}
+        {visited.has("avaliacoes") && (
+          <div hidden={tab !== "avaliacoes"}>
+            <AvaliacoesTab
+              studentId={student.id}
+              personalId={personalId}
+              student={student}
+              initialAssessments={initialAssessments}
+            />
+          </div>
+        )}
+        {visited.has("anamnese") && (
+          <div hidden={tab !== "anamnese"}>
+            <AnamneseTab
+              studentId={student.id}
+              personalId={personalId}
+              initialAnamnese={initialAnamnese}
+            />
+          </div>
         )}
       </div>
     </div>

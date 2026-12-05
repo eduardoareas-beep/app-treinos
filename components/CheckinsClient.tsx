@@ -7,6 +7,7 @@ import { DEFAULT_CHECKIN_FORM_NAME, DEFAULT_CHECKIN_QUESTIONS, questionLabel } f
 import { monthLabel } from "@/lib/format";
 import { Check, Chat } from "@/components/Icons";
 import { friendlyError } from "@/lib/errorMessage";
+import { toast } from "@/lib/toast";
 
 type StudentLite = Pick<Student, "id" | "full_name">;
 
@@ -105,7 +106,7 @@ export default function CheckinsClient({
       .eq("id", a.id)
       .select("*")
       .single();
-    if (err || !data) return;
+    if (err || !data) return toast.error(friendlyError(err));
     setAssignments((prev) => prev.map((x) => (x.id === a.id ? (data as CheckinAssignment) : x)));
   }
 
@@ -117,7 +118,7 @@ export default function CheckinsClient({
       .eq("id", r.id)
       .select("*")
       .single();
-    if (err || !data) return;
+    if (err || !data) return toast.error(friendlyError(err));
     setResponses((prev) => prev.map((x) => (x.id === r.id ? (data as CheckinResponse) : x)));
   }
 
@@ -128,7 +129,7 @@ export default function CheckinsClient({
       .eq("id", r.id)
       .select("*")
       .single();
-    if (err || !data) return;
+    if (err || !data) return toast.error(friendlyError(err));
     setReports((prev) => prev.map((x) => (x.id === r.id ? (data as MonthlyReport) : x)));
   }
 
@@ -294,9 +295,10 @@ function ResponseCard({
   r: CheckinResponse;
   name: string;
   form: CheckinForm | undefined;
-  onReply: (r: CheckinResponse, text: string) => void;
+  onReply: (r: CheckinResponse, text: string) => Promise<unknown>;
 }) {
   const [text, setText] = useState(r.coach_reply ?? "");
+  const [busy, setBusy] = useState(false);
   return (
     <div className="card space-y-2 p-4">
       <div className="flex items-center justify-between">
@@ -314,7 +316,15 @@ function ResponseCard({
       {r.status !== "respondido" && (
         <div className="flex items-center gap-2 pt-1">
           <input className="input" placeholder="Responder…" value={text} onChange={(e) => setText(e.target.value)} />
-          <button className="btn-ghost shrink-0" onClick={() => onReply(r, text)}>
+          <button
+            className="btn-ghost shrink-0"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              await onReply(r, text);
+              setBusy(false);
+            }}
+          >
             <Chat width={16} height={16} />
           </button>
         </div>
@@ -329,8 +339,9 @@ function ResponseCard({
   );
 }
 
-function ReportCard({ r, name, onRelease }: { r: MonthlyReport; name: string; onRelease: (r: MonthlyReport, note: string) => void }) {
+function ReportCard({ r, name, onRelease }: { r: MonthlyReport; name: string; onRelease: (r: MonthlyReport, note: string) => Promise<unknown> }) {
   const [note, setNote] = useState(r.coach_note ?? "");
+  const [busy, setBusy] = useState(false);
   const m = r.metrics;
   return (
     <div className="card space-y-3 p-4">
@@ -363,7 +374,15 @@ function ReportCard({ r, name, onRelease }: { r: MonthlyReport; name: string; on
         <label className="label">Recado para o aluno</label>
         <textarea className="input min-h-20" value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
-      <button className="btn-primary" onClick={() => onRelease(r, note)}>
+      <button
+        className="btn-primary"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          await onRelease(r, note);
+          setBusy(false);
+        }}
+      >
         Liberar para o aluno
       </button>
     </div>

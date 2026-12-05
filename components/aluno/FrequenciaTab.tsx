@@ -58,12 +58,16 @@ export default function FrequenciaTab({
   const dayById = new Map(days.map((d) => [d.id, d]));
 
   async function saveTarget(value: number | null) {
+    const previous = target;
     setTarget(value);
     const { error } = await createClient()
       .from("students")
       .update({ weekly_target: value })
       .eq("id", student.id);
-    if (error) toast.error(friendlyError(error));
+    if (error) {
+      toast.error(friendlyError(error));
+      setTarget(previous);
+    }
   }
 
   // Colunas = semanas, linhas = dias da semana

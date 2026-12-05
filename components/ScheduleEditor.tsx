@@ -8,6 +8,7 @@ import { endDate, workoutState } from "@/lib/schedule";
 import { LIMITS, type ScheduleEntry, type ScheduleMode, type Workout, type WorkoutDay } from "@/lib/types";
 import { toast } from "@/lib/toast";
 import { friendlyError } from "@/lib/errorMessage";
+import { saveRow } from "@/lib/saveRow";
 
 const STATE_LABEL = {
   inativa: "Inativa",
@@ -46,11 +47,9 @@ export default function ScheduleEditor({
   const orderedDays = [...days].sort((a, b) => a.order_index - b.order_index);
 
   async function updateWorkout(patch: Partial<Workout>) {
-    onWorkoutChange(patch);
     setSaving(true);
-    const { error } = await supabase.from("workouts").update(patch).eq("id", workout.id);
+    await saveRow(supabase, "workouts", workout, patch, (update) => onWorkoutChange(update(workout)));
     setSaving(false);
-    if (error) toast.error(friendlyError(error));
   }
 
   async function setWeekday(weekday: number, dayId: string) {

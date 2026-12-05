@@ -18,6 +18,7 @@ import { toast } from "@/lib/toast";
 import { deleteWithUndo } from "@/lib/deleteWithUndo";
 import { friendlyError } from "@/lib/errorMessage";
 import { duplicateDay } from "@/lib/workouts";
+import { saveRow, inList } from "@/lib/saveRow";
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
@@ -68,24 +69,13 @@ export default function FichaBuilder({
 
   async function handleWorkoutBlur(field: "name" | "goal", value: string) {
     const parsed = field === "goal" && value.trim() === "" ? null : value;
-    setWorkout((prev) => ({ ...prev, [field]: parsed }));
-
-    const { error } = await supabase
-      .from("workouts")
-      .update({ [field]: parsed })
-      .eq("id", workoutId);
-    if (error) toast.error(friendlyError(error));
+    await saveRow(supabase, "workouts", workout, { [field]: parsed }, setWorkout);
   }
 
   async function handleDayTitleBlur(dayId: string, value: string) {
-    const parsed = value.trim() === "" ? null : value;
-    setDays((prev) => prev.map((d) => (d.id === dayId ? { ...d, title: parsed } : d)));
-
-    const { error } = await supabase
-      .from("workout_days")
-      .update({ title: parsed })
-      .eq("id", dayId);
-    if (error) toast.error(friendlyError(error));
+    const day = days.find((d) => d.id === dayId);
+    if (!day) return;
+    await saveRow(supabase, "workout_days", day, { title: value.trim() === "" ? null : value }, inList(setDays, dayId));
   }
 
   async function handleDeleteDay(dayId: string) {
@@ -146,40 +136,25 @@ export default function FichaBuilder({
     }
   }
 
-  async function handleItemFieldBlur(itemId: string, field: ItemTextField, value: string) {
-    const parsed = value.trim() === "" ? null : value;
-    setItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, [field]: parsed } : i)));
-
-    const { error } = await supabase
-      .from("workout_items")
-      .update({ [field]: parsed })
-      .eq("id", itemId);
-    if (error) toast.error(friendlyError(error));
+  function saveItem(itemId: string, patch: Partial<WorkoutItem>) {
+    const item = items.find((i) => i.id === itemId);
+    if (item) void saveRow(supabase, "workout_items", item, patch, inList(setItems, itemId));
   }
 
-  async function handleItemRestBlur(itemId: string, value: string) {
-    const parsed = value.trim() === "" ? null : parseInt(value, 10);
-    setItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, rest_seconds: parsed } : i)));
-
-    const { error } = await supabase
-      .from("workout_items")
-      .update({ rest_seconds: parsed })
-      .eq("id", itemId);
-    if (error) toast.error(friendlyError(error));
+  function handleItemFieldBlur(itemId: string, field: ItemTextField, value: string) {
+    saveItem(itemId, { [field]: value.trim() === "" ? null : value });
   }
 
-  async function handleItemProgressionChange(itemId: string, progression: Progression) {
-    setItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, progression } : i)));
-
-    const { error } = await supabase.from("workout_items").update({ progression }).eq("id", itemId);
-    if (error) toast.error(friendlyError(error));
+  function handleItemRestBlur(itemId: string, value: string) {
+    saveItem(itemId, { rest_seconds: value.trim() === "" ? null : parseInt(value, 10) });
   }
 
-  async function handleItemConfigChange(itemId: string, config: BlockConfig) {
-    setItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, config } : i)));
+  function handleItemProgressionChange(itemId: string, progression: Progression) {
+    saveItem(itemId, { progression });
+  }
 
-    const { error } = await supabase.from("workout_items").update({ config }).eq("id", itemId);
-    if (error) toast.error(friendlyError(error));
+  function handleItemConfigChange(itemId: string, config: BlockConfig) {
+    saveItem(itemId, { config });
   }
 
   async function handleDeleteItem(itemId: string) {
@@ -226,12 +201,22 @@ export default function FichaBuilder({
       .map((i, idx) => ({ ...i, order_index: idx }))
       .filter((i) => items.find((o) => o.id === i.id)!.order_index !== i.order_index);
     if (changed.length === 0) return;
+    const before = items;
     setItems((prev) => prev.map((i) => changed.find((c) => c.id === i.id) ?? i));
     const results = await Promise.all(
       changed.map((c) => supabase.from("workout_items").update({ order_index: c.order_index }).eq("id", c.id)),
     );
     const failed = results.find((r) => r.error);
-    if (failed?.error) toast.error(friendlyError(failed.error));
+    if (failed?.error) {
+      toast.error(friendlyError(failed.error));
+      // Recarrega a ordem do banco: parte das linhas pode ter sido gravada
+      const { data } = await supabase
+        .from("workout_items")
+        .select("id, order_index")
+        .in("id", changed.map((c) => c.id));
+      const saved = new Map((data ?? []).map((r) => [r.id as string, r.order_index as number]));
+      setItems(before.map((i) => (saved.has(i.id) ? { ...i, order_index: saved.get(i.id)! } : i)));
+    }
   }
 
   return (

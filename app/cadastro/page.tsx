@@ -9,6 +9,7 @@ import PasswordInput from "@/components/PasswordInput";
 import { INVITE_ERRORS, isTokenShape } from "@/lib/invites";
 import { HOME } from "@/lib/routes";
 import AuthCard from "@/components/AuthCard";
+import { MIN_PASSWORD, passwordWeakness } from "@/lib/password";
 
 type InvitePreview = { status: string; personal_name?: string; student_name?: string; student_email?: string | null };
 
@@ -63,10 +64,8 @@ function Cadastro() {
     setError(null);
     setInfo(null);
 
-    if (password.length < 6) {
-      setError("A senha precisa ter no mínimo 6 caracteres.");
-      return;
-    }
+    const weak = passwordWeakness(password);
+    if (weak) return setError(weak);
 
     setLoading(true);
     const supabase = createClient();
@@ -201,7 +200,7 @@ function Cadastro() {
           <PasswordInput
             id="password"
             required
-            minLength={6}
+            minLength={MIN_PASSWORD}
             autoComplete="new-password"
             className="input"
             value={password}

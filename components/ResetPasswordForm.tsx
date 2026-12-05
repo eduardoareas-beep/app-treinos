@@ -4,7 +4,8 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import PasswordFields, { passwordErrorMessage, passwordProblem } from "@/components/PasswordFields";
+import PasswordFields from "@/components/PasswordFields";
+import { passwordErrorMessage, passwordProblem } from "@/lib/password";
 import { homeFor } from "@/lib/routes";
 import AuthCard from "@/components/AuthCard";
 
