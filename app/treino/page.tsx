@@ -113,7 +113,7 @@ export default async function TreinoPage() {
 
   return (
     <div className="space-y-6">
-      <PrecacheDays urls={days.map((d) => `/treino/${d.id}`)} />
+      <PrecacheDays dayIds={days.map((d) => d.id)} />
       <div>
         <h1 className="text-xl font-bold">Bora treinar, {firstName}</h1>
         {workout ? (

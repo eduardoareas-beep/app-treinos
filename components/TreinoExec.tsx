@@ -21,6 +21,13 @@ import { applySwap, groupOf, SWAP_REASON_LABEL, swapCandidates, type LibraryExer
 
 // edited: o aluno mexeu no valor (senão é o pré-preenchido, mostrado em cinza)
 type SetRow = { reps: string; load: string; done: boolean; edited?: boolean };
+// O que fica no aparelho para retomar o treino depois de fechar ou recarregar
+type Draft = {
+  startedAt: string;
+  rows: Record<string, SetRow[]>;
+  blockResults: Record<string, string>;
+  swaps?: Record<string, Swap>;
+};
 
 function formatMMSS(totalSeconds: number) {
   const safe = Math.max(0, totalSeconds);
@@ -225,10 +232,10 @@ export default function TreinoExec({
   }, [restEndAt]);
 
   // Rascunho salvo no aparelho: oferece continuar depois de fechar/recarregar
-  const [pendingDraft, setPendingDraft] = useState<ReturnType<typeof loadDraft<Record<string, SetRow[]>>>>(null);
+  const [pendingDraft, setPendingDraft] = useState<Draft | null>(null);
   const [draftReady, setDraftReady] = useState(false);
   useEffect(() => {
-    setPendingDraft(loadDraft<Record<string, SetRow[]>>(day.id));
+    setPendingDraft(loadDraft<Draft>(day.id));
     setDraftReady(true);
   }, [day.id]);
 
@@ -240,7 +247,7 @@ export default function TreinoExec({
   useEffect(() => {
     if (!draftReady || pendingDraft || !touched) return;
     // Debounced: sem isso, cada tecla digitada em reps/carga grava no localStorage na hora.
-    const id = setTimeout(() => saveDraft(day.id, { startedAt, rows, blockResults, swaps }), 400);
+    const id = setTimeout(() => saveDraft<Draft>(day.id, { startedAt, rows, blockResults, swaps }), 400);
     return () => clearTimeout(id);
   }, [draftReady, pendingDraft, touched, day.id, startedAt, rows, blockResults, swaps]);
 
