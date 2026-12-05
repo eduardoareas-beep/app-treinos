@@ -11,6 +11,7 @@ import type { SwapReason } from "@/lib/types";
 import type { SessionLog, SessionSet, Student, WorkoutDay } from "@/lib/types";
 import { toast } from "@/lib/toast";
 import { friendlyError } from "@/lib/errorMessage";
+import { dayTitle } from "@/lib/schedule";
 
 const STATE_STYLE: Record<DayState, string> = {
   done: "bg-brand-300",
@@ -231,7 +232,7 @@ export default function FrequenciaTab({
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold">
-                        {day ? day.title || `Treino ${day.label}` : "Treino"}
+                        {day ? dayTitle(day) : "Treino"}
                       </p>
                       <p className="text-xs text-zinc-400">
                         {new Date(log.completed_at).toLocaleDateString("pt-BR")} · {done}/{total} {(log.detail ?? []).some((d) => d.kind && d.kind !== "strength") ? "etapas" : "séries"}

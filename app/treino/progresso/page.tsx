@@ -10,6 +10,7 @@ import { groupCountsByDay, makeGroupResolver, weeklyStreak } from "@/lib/charts"
 import { buildSeries, compactSeries } from "@/lib/progress";
 import { addDays, toISODate, todayISO } from "@/lib/dates";
 import type { LogLite } from "@/lib/schedule";
+import { dayTitle } from "@/lib/schedule";
 import type { ScheduleEntry, SessionSet, Workout, WorkoutDay } from "@/lib/types";
 import { withoutJoin } from "@/lib/withoutJoin";
 
@@ -70,7 +71,7 @@ export default async function ProgressoPage() {
   const trained: Record<string, string> = {};
   for (const l of logRows) {
     const day = l.workout_days;
-    trained[toISODate(new Date(l.completed_at))] = day ? day.title || `Treino ${day.label}` : "Treino feito";
+    trained[toISODate(new Date(l.completed_at))] = day ? dayTitle(day) : "Treino feito";
   }
 
   // Gráficos calculados aqui: o navegador recebe pontos e contagens, não as séries

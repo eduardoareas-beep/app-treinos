@@ -4,7 +4,7 @@ import ClaimForm from "@/components/ClaimForm";
 import { PrecacheDays } from "@/components/OfflineManager";
 import { Chat, ChevronRight, Flame, TrendUp } from "@/components/Icons";
 import { addDays, formatShort, todayISO, toISODate, WEEKDAYS_LONG, WEEKDAYS_SHORT, weekdayOf } from "@/lib/dates";
-import { currentWorkout, getToday, plannedDays, weekNumber, type LogLite } from "@/lib/schedule";
+import { dayTitle, currentWorkout, getToday, plannedDays, weekNumber, type LogLite } from "@/lib/schedule";
 import { DEFAULT_WEEKLY_TARGET } from "@/lib/adherence";
 import { weeklyStreak } from "@/lib/charts";
 import { weekStartOf } from "@/lib/checkin";
@@ -145,7 +145,7 @@ export default async function TreinoPage() {
             </span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-lg font-bold">
-                {todayInfo.day.title || `Treino ${todayInfo.day.label}`}
+                {dayTitle(todayInfo.day)}
               </p>
               <p className="text-sm text-zinc-400">
                 {(itemCounts[todayInfo.day.id] ?? 0)} exercício
@@ -166,7 +166,7 @@ export default async function TreinoPage() {
           {todayInfo.next && (
             <p className="mt-1 text-sm text-zinc-400">
               Próximo treino: {WEEKDAYS_LONG[weekdayOf(todayInfo.next.date)]} (
-              {formatShort(todayInfo.next.date)}) — {todayInfo.next.day.title || `Treino ${todayInfo.next.day.label}`}
+              {formatShort(todayInfo.next.date)}) — {dayTitle(todayInfo.next.day)}
             </p>
           )}
         </div>
@@ -265,7 +265,7 @@ export default async function TreinoPage() {
                   {day.label}
                 </span>
                 <div className="flex-1">
-                  <p className="text-sm font-semibold">{day.title || `Treino ${day.label}`}</p>
+                  <p className="text-sm font-semibold">{dayTitle(day)}</p>
                   <p className="text-xs text-zinc-400">
                     {itemCounts[day.id] ?? 0} exercício
                     {(itemCounts[day.id] ?? 0) === 1 ? "" : "s"}

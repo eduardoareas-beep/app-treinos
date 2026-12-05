@@ -20,6 +20,7 @@ import { exerciseKey, firstNumber, formatSets, historyByKey, newRecord, setsTota
 import type { SessionDetailItem, WorkoutDay, WorkoutItem } from "@/lib/types";
 import { formatKg, parseDecimal } from "@/lib/format";
 import { applySwap, type LibraryExercise, type Swap } from "@/lib/swap";
+import { dayTitle } from "@/lib/schedule";
 
 // edited: o aluno mexeu no valor (senão é o pré-preenchido, mostrado em cinza)
 type SetRow = { reps: string; load: string; done: boolean; edited?: boolean };
@@ -494,7 +495,7 @@ export default function TreinoExec({
           {day.label}
         </span>
         <div className="min-w-0 flex-1">
-          <h1 className="text-lg font-semibold">{day.title || `Treino ${day.label}`}</h1>
+          <h1 className="text-lg font-semibold">{dayTitle(day)}</h1>
           <p className="text-sm text-zinc-400">
             {doneSets}/{totalSets} {unit}
           </p>

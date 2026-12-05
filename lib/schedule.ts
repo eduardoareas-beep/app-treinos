@@ -141,3 +141,8 @@ export function resolveScheduledDate(
   if (todayPlan && !fulfilled.has(today)) return today;
   return null;
 }
+
+/** Nome do dia como o aluno vê: o título dado pelo personal, ou "Treino A". */
+export function dayTitle(day: { title: string | null; label: string }): string {
+  return day.title || `Treino ${day.label}`;
+}

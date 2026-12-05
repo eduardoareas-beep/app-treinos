@@ -9,6 +9,7 @@ import type { NewRecord } from "@/lib/progress";
 import type { SessionMeta, WorkoutDay } from "@/lib/types";
 import { Check } from "@/components/Icons";
 import EnablePush from "@/components/EnablePush";
+import { dayTitle } from "@/lib/schedule";
 // Tela de fim de treino: resumo, recordes, esforço percebido e comentário ao personal.
 export default function FinishScreen({
   day,
@@ -57,7 +58,7 @@ export default function FinishScreen({
     const meta: { session: SessionMeta } = {
       session: {
         label: day.label,
-        title: day.title || `Treino ${day.label}`,
+        title: dayTitle(day),
         sets_done: doneSets,
         sets_total: totalSets,
         duration_min: result.durationMin,

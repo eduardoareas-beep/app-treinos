@@ -5,7 +5,7 @@ import { computeAdherence } from "@/lib/adherence";
 import { addDays, todayISO, toISODate, weekdayOf } from "@/lib/dates";
 import { runBilling } from "@/lib/billingCron";
 import { buildCheckinReminders, generateMonthlyReports } from "@/lib/checkinCron";
-import { currentWorkout, plannedDays, type LogLite } from "@/lib/schedule";
+import { dayTitle, currentWorkout, plannedDays, type LogLite } from "@/lib/schedule";
 import type { ScheduleEntry, Student, Workout, WorkoutDay } from "@/lib/types";
 
 // Roda 1x por dia às 7h (Brasil) — ver vercel.json.
@@ -90,7 +90,7 @@ export async function GET(request: NextRequest) {
       title: "Hoje tem treino 💪",
       body:
         w.schedule_mode === "weekly" && day
-          ? day.title || `Treino ${day.label}`
+          ? dayTitle(day)
           : "Seu próximo treino está esperando.",
       url: "/treino",
       dedupe_key: `reminder:${s.id}:${today}`,
