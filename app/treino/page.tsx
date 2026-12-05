@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireAluno } from "@/lib/auth";
+import { myStudent, requireAluno } from "@/lib/auth";
 import ClaimForm from "@/components/ClaimForm";
 import { PrecacheDays } from "@/components/OfflineManager";
 import { Chat, ChevronRight, Flame, TrendUp } from "@/components/Icons";
@@ -8,7 +8,7 @@ import { dayTitle, currentWorkout, getToday, plannedDays, weekNumber, type LogLi
 import { DEFAULT_WEEKLY_TARGET } from "@/lib/adherence";
 import { weeklyStreak } from "@/lib/charts";
 import { weekStartOf } from "@/lib/checkin";
-import type { ScheduleEntry, Student, Workout, WorkoutDay } from "@/lib/types";
+import type { ScheduleEntry, Workout, WorkoutDay } from "@/lib/types";
 import { firstName as firstNameOf } from "@/lib/text";
 
 export default async function TreinoPage() {
@@ -17,8 +17,8 @@ export default async function TreinoPage() {
   const today = todayISO();
   // Cadastro, fichas, agenda e treinos dos últimos 6 meses (sequência de
   // semanas na meta) juntos: tudo filtra pelo aluno logado via join.
-  const [{ data: students }, { data: workouts }, { data: logsData }, { data: allSchedule }] = await Promise.all([
-    supabase.from("students").select("*").eq("user_id", user.id).limit(1),
+  const [student, { data: workouts }, { data: logsData }, { data: allSchedule }] = await Promise.all([
+    myStudent(),
     supabase.from("workouts").select("*, students!inner(user_id)").eq("students.user_id", user.id).eq("active", true),
     supabase
       .from("session_logs")
@@ -31,7 +31,6 @@ export default async function TreinoPage() {
       .eq("workouts.students.user_id", user.id),
   ]);
 
-  const student = (students?.[0] as Student | undefined) ?? null;
 
   if (!student) {
     return <ClaimForm />;

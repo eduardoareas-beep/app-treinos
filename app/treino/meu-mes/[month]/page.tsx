@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireAluno } from "@/lib/auth";
+import { myStudent, requireAluno } from "@/lib/auth";
 import type { MonthlyReport } from "@/lib/types";
 import { monthLabel } from "@/lib/format";
 import { ChevronLeft } from "@/components/Icons";
 
 export default async function MeuMesPage({ params }: { params: { month: string } }) {
-  const { supabase, user } = await requireAluno();
+  const { supabase } = await requireAluno();
 
-  const { data: student } = await supabase.from("students").select("id, full_name").eq("user_id", user.id).maybeSingle();
+  const student = await myStudent();
   if (!student) notFound();
 
   const { data: report } = await supabase

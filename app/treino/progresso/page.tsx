@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { requireAluno } from "@/lib/auth";
+import { myStudent, requireAluno } from "@/lib/auth";
 import ProgressoView from "@/components/ProgressoView";
 import MuscleBalanceChart from "@/components/charts/MuscleBalanceChart";
 import ConsistencyCalendar from "@/components/charts/ConsistencyCalendar";
@@ -23,7 +23,7 @@ export default async function ProgressoPage() {
 
   // Uma rodada: tudo filtra pelo aluno logado via join (ou pelo RLS)
   const [
-    { data: students },
+    student,
     { data: sets },
     { data: workouts },
     { data: schedule },
@@ -31,7 +31,7 @@ export default async function ProgressoPage() {
     { data: library },
     { data: items },
   ] = await Promise.all([
-    supabase.from("students").select("id, weekly_target").eq("user_id", user.id).limit(1),
+    myStudent(),
     supabase
       .from("session_sets")
       .select("session_id, exercise_id, exercise_name, set_index, reps, load_kg, done, performed_at, students!inner(user_id)")
@@ -55,7 +55,6 @@ export default async function ProgressoPage() {
     supabase.from("exercises").select("id, name, muscle_group"),
     supabase.from("workout_items").select("name, muscle_group"),
   ]);
-  const student = students?.[0];
   if (!student) redirect("/treino");
 
   const setList = withoutJoin(sets, "students") as unknown as SessionSet[];

@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import ExcelJS from "exceljs";
 import { extractText, getDocumentProxy } from "unpdf";
-import { createClient } from "@/lib/supabase/server";
+import { requireApiUser } from "@/lib/apiAuth";
 import {
   aiConfigured,
   aiErrorMessage,
@@ -89,11 +89,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "IA não configurada (falta GROQ_API_KEY)." }, { status: 503 });
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Faça login." }, { status: 401 });
+  const auth = await requireApiUser("personal");
+  if ("error" in auth) return auth.error;
+  const { supabase, user } = auth;
 
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Dados inválidos." }, { status: 400 });

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requireAluno } from "@/lib/auth";
+import { myStudent, requireAluno } from "@/lib/auth";
 import ChatApp from "@/components/chat/ChatApp";
 import type { ThreadSummary } from "@/lib/types";
 
@@ -10,11 +10,10 @@ export default async function MensagensAlunoPage({
 }) {
   const { supabase, user } = await requireAluno();
 
-  const [{ data: students }, { data: existing }] = await Promise.all([
-    supabase.from("students").select("id").eq("user_id", user.id).limit(1),
+  const [student, { data: existing }] = await Promise.all([
+    myStudent(),
     supabase.rpc("my_threads"),
   ]);
-  const student = students?.[0];
   if (!student) redirect("/treino");
 
   // A conversa com o personal só precisa ser criada na primeira visita

@@ -1,20 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { requireApiUser } from "@/lib/apiAuth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decryptSecret } from "@/lib/crypto";
 import type { AsaasEnv } from "@/lib/asaas";
 
 /** Personal logado (papel conferido no banco) ou a resposta de erro pronta. */
 export async function requirePersonalApi() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { error: NextResponse.json({ error: "Faça login." }, { status: 401 }) } as const;
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
-  if (profile?.role !== "personal") {
-    return { error: NextResponse.json({ error: "Apenas para personal." }, { status: 403 }) } as const;
-  }
+  const auth = await requireApiUser("personal");
+  if ("error" in auth) return { error: auth.error } as const;
+  const { supabase, user } = auth;
   const admin = createAdminClient();
   if (!admin) return { error: NextResponse.json({ error: "Servidor sem SUPABASE_SERVICE_ROLE_KEY." }, { status: 500 }) } as const;
   return { supabase, admin, user } as const;

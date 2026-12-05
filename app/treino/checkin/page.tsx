@@ -1,14 +1,14 @@
-import { requireAluno } from "@/lib/auth";
+import { myStudent, requireAluno } from "@/lib/auth";
 import type { CheckinForm, CheckinResponse } from "@/lib/types";
 import CheckinFormClient from "@/components/CheckinFormClient";
 import { weekStartOf } from "@/lib/checkin";
 import { todayISO } from "@/lib/dates";
 
 export default async function CheckinPage() {
-  const { supabase, user } = await requireAluno();
+  const { supabase } = await requireAluno();
   const weekStart = weekStartOf(todayISO());
 
-  const { data: student } = await supabase.from("students").select("id").eq("user_id", user.id).maybeSingle();
+  const student = await myStudent();
   if (!student) {
     return <p className="text-sm text-zinc-400">Check-in disponível depois que seu personal te atribuir.</p>;
   }

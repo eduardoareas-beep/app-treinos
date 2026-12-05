@@ -55,9 +55,11 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // Já logado: a raiz decide a área pelo papel (o middleware não lê o perfil)
   if (user && isAuthPage) {
     const url = request.nextUrl.clone();
-    url.pathname = "/painel";
+    url.pathname = "/";
+    url.search = "";
     return NextResponse.redirect(url);
   }
 

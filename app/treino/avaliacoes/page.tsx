@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { requireAluno } from "@/lib/auth";
+import { myStudent, requireAluno } from "@/lib/auth";
 import AssessmentCharts from "@/components/avaliacoes/AssessmentCharts";
 import AssessmentCard from "@/components/avaliacoes/AssessmentCard";
 import { ChevronLeft } from "@/components/Icons";
@@ -13,15 +13,15 @@ import { withoutJoin } from "@/lib/withoutJoin";
 export default async function MinhasAvaliacoesPage() {
   const { supabase, user } = await requireAluno();
 
-  const [{ data: students }, { data: rows }] = await Promise.all([
-    supabase.from("students").select("id").eq("user_id", user.id).limit(1),
+  const [student, { data: rows }] = await Promise.all([
+    myStudent(),
     supabase
       .from("assessments")
       .select("*, students!inner(user_id)")
       .eq("students.user_id", user.id)
       .order("date", { ascending: true }),
   ]);
-  if (!students?.[0]) redirect("/treino");
+  if (!student) redirect("/treino");
 
   const assessments = withoutJoin(rows, "students") as Assessment[];
   const latest = assessments[assessments.length - 1] ?? null;

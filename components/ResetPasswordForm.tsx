@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Logo } from "@/components/Icons";
 import PasswordFields, { passwordErrorMessage, passwordProblem } from "@/components/PasswordFields";
+import { homeFor } from "@/lib/routes";
 
 // Formulário de nova senha. Só é liberado (allowed) para sessões que vieram
 // do link de recuperação; quem só está logado troca em Configurações.
@@ -29,10 +30,10 @@ export default function ResetPasswordForm({ allowed }: { allowed: boolean }) {
       setLoading(false);
       return setError(passwordErrorMessage(updateError));
     }
-    const { data: profile } = await supabase.from("profiles").select("role").eq("id", data.user.id).single();
+    const { data: profile } = await supabase.from("profiles").select("role").eq("id", data.user.id).maybeSingle();
     setDone(true);
     setTimeout(() => {
-      router.replace(profile?.role === "aluno" ? "/treino" : "/painel");
+      router.replace(homeFor(profile?.role));
       router.refresh();
     }, 1500);
   }

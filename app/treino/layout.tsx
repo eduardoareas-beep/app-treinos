@@ -1,4 +1,4 @@
-import { requireAluno } from "@/lib/auth";
+import { myBillingStatus, requireAluno } from "@/lib/auth";
 import Link from "next/link";
 import { Chat, Logo, Settings } from "@/components/Icons";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -23,10 +23,7 @@ export default async function TreinoLayout({
       () => undefined,
     ),
     // Faixa de mensalidade em atraso; sem a função ou com erro, não mostra nada.
-    supabase.rpc("my_billing_status").then(
-      (r) => r.data as string | null,
-      () => null,
-    ),
+    myBillingStatus(),
   ]);
 
   return (

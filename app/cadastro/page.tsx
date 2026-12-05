@@ -8,6 +8,7 @@ import { Logo } from "@/components/Icons";
 import type { Role } from "@/lib/types";
 import PasswordInput from "@/components/PasswordInput";
 import { INVITE_ERRORS, isTokenShape } from "@/lib/invites";
+import { HOME } from "@/lib/routes";
 
 type InvitePreview = { status: string; personal_name?: string; student_name?: string; student_email?: string | null };
 
@@ -116,12 +117,12 @@ function Cadastro() {
         );
       }
 
-      router.replace("/treino");
+      router.replace(HOME.aluno);
       router.refresh();
       return;
     }
 
-    router.replace("/painel");
+    router.replace(HOME.personal);
     router.refresh();
   }
 

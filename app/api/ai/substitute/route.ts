@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/server";
+import { requireApiUser } from "@/lib/apiAuth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { aiConfigured, aiErrorMessage, generateStructured } from "@/lib/ai/client";
 import { SWAP_DAILY_LIMIT } from "@/lib/ai/limits";
@@ -30,11 +30,9 @@ export async function POST(request: NextRequest) {
   const admin = createAdminClient();
   if (!admin) return NextResponse.json({ error: "IA indisponível agora." }, { status: 503 });
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Faça login." }, { status: 401 });
+  const auth = await requireApiUser("aluno");
+  if ("error" in auth) return auth.error;
+  const { supabase, user } = auth;
 
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Dados inválidos." }, { status: 400 });

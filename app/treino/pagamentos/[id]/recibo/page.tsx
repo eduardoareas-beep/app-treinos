@@ -1,22 +1,22 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireAluno } from "@/lib/auth";
+import { myStudent, requireAluno } from "@/lib/auth";
 import PrintButton from "@/components/PrintButton";
 import { ChevronLeft } from "@/components/Icons";
 import { formatBRL, formatDateBR } from "@/lib/format";
-import type { Payment, Student } from "@/lib/types";
+import type { Payment } from "@/lib/types";
 
 // Recibo simples, imprimível/PDF. Não é nota fiscal.
 export default async function ReciboPage({ params }: { params: { id: string } }) {
-  const { supabase, user } = await requireAluno();
-  const [{ data: payment }, { data: student }, { data: info }] = await Promise.all([
+  const { supabase } = await requireAluno();
+  const [{ data: payment }, student, { data: info }] = await Promise.all([
     supabase.from("payments").select("*").eq("id", params.id).maybeSingle(),
-    supabase.from("students").select("id, full_name").eq("user_id", user.id).limit(1).maybeSingle(),
+    myStudent(),
     supabase.rpc("my_billing_info"),
   ]);
   const p = payment as Payment | null;
   // O RLS já filtra pelo aluno; a conferência reforça e só emite recibo de cobrança paga.
-  if (!p || !p.paid || !student || p.student_id !== (student as Pick<Student, "id">).id) notFound();
+  if (!p || !p.paid || !student || p.student_id !== student.id) notFound();
   const personal = (info as { personal_name?: string } | null)?.personal_name ?? "Personal";
   const forma = p.provider === "asaas" ? "Pix ou cartão (Asaas)" : "Registrado pelo personal";
 
@@ -39,7 +39,7 @@ export default async function ReciboPage({ params }: { params: { id: string } })
           </div>
           <div>
             <dt className="text-xs uppercase tracking-wide text-neutral-500">Pago por</dt>
-            <dd className="font-semibold">{(student as Pick<Student, "full_name">).full_name}</dd>
+            <dd className="font-semibold">{student.full_name}</dd>
           </div>
           <div>
             <dt className="text-xs uppercase tracking-wide text-neutral-500">Referente a</dt>

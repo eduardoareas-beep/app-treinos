@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Logo } from "@/components/Icons";
 import PasswordInput from "@/components/PasswordInput";
+import { homeFor, safeNext } from "@/lib/routes";
 
 function LoginForm() {
   const router = useRouter();
@@ -37,12 +38,9 @@ function LoginForm() {
       .from("profiles")
       .select("role")
       .eq("id", data.user.id)
-      .single();
+      .maybeSingle();
 
-    const next = searchParams.get("next");
-    const destination = next || (profile?.role === "aluno" ? "/treino" : "/painel");
-
-    router.replace(destination);
+    router.replace(safeNext(searchParams.get("next"), homeFor(profile?.role)));
     router.refresh();
   }
 
