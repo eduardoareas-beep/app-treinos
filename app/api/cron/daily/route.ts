@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { notify } from "@/lib/notify";
 import type { NotificationRow } from "@/lib/notifications";
 import { computeAdherence } from "@/lib/adherence";
-import { addDays, todayISO, toISODate, weekdayOf, startOfDay } from "@/lib/dates";
+import { addDays, todayISO, localDateOf, weekdayOf, startOfDay } from "@/lib/dates";
 import { runBilling } from "@/lib/billingCron";
 import { buildCheckinReminders, generateMonthlyReports } from "@/lib/checkinCron";
 import { dayTitle, currentWorkout, plannedDays, type LogLite } from "@/lib/schedule";
@@ -73,7 +73,7 @@ export async function GET(request: NextRequest) {
 
     // Lembrete do treino de hoje
     if (!w) continue;
-    const trainedRecently = (d: string) => myLogs.some((l) => toISODate(new Date(l.completed_at)) === d);
+    const trainedRecently = (d: string) => myLogs.some((l) => localDateOf(l.completed_at) === d);
     let dayId: string | null = null;
     if (w.schedule_mode === "weekly") {
       dayId = plannedDays(w, scheduleList, today, today)[0]?.day_id ?? null;
