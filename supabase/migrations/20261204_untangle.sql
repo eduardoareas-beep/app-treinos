@@ -129,6 +129,21 @@ drop policy if exists monthly_reports_update on public.monthly_reports;
 create policy monthly_reports_update on public.monthly_reports
   for update using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()) and public.is_my_student(student_id));
 
+-- Cota de IA só conta para alunos do próprio personal; séries só na sessão do mesmo aluno.
+drop policy if exists ai_usage_own_insert on public.ai_usage;
+create policy ai_usage_own_insert on public.ai_usage
+  for insert with check (
+    personal_id = (select auth.uid()) and (student_id is null or public.is_my_student(student_id))
+  );
+
+drop policy if exists sets_insert on public.session_sets;
+create policy sets_insert on public.session_sets
+  for insert with check (
+    student_id in (select public.my_student_ids())
+    and exists (select 1 from public.session_logs l
+                where l.id = session_id and l.student_id = session_sets.student_id)
+  );
+
 -- O personal desvincula um aluno (ex.: link usado pela pessoa errada). O
 -- aluno volta a ficar sem conta ligada, ganha novo código de convite e a
 -- conta antiga sai das conversas deste personal.
@@ -278,8 +293,8 @@ as $$
          (select e.id from public.exercises e where e.id = nullif(i ->> 'exercise_id', '')::uuid),
          (select c.id from public.exercise_catalog c where c.id = nullif(i ->> 'catalog_id', '')::uuid),
          i ->> 'name', i ->> 'muscle_group', i ->> 'image_url', i ->> 'image2_url', i ->> 'media_url',
-         i ->> 'sets', i ->> 'reps', i ->> 'load', nullif(i ->> 'rest_seconds', '')::int, i ->> 'notes',
-         coalesce((i ->> 'order_index')::int, (n - 1)::int),
+         i ->> 'sets', i ->> 'reps', i ->> 'load', round(nullif(i ->> 'rest_seconds', '')::numeric)::int, i ->> 'notes',
+         coalesce(round((i ->> 'order_index')::numeric)::int, (n - 1)::int),
          coalesce(i ->> 'kind', 'strength'),
          coalesce(i -> 'config', '{}'),
          coalesce(i -> 'progression', '{"type": "double"}')
@@ -316,17 +331,20 @@ begin
           nullif(p_workout ->> 'goal', ''),
           coalesce((p_workout ->> 'active')::boolean, true),
           nullif(p_workout ->> 'start_date', '')::date,
-          nullif(p_workout ->> 'weeks', '')::int,
+          round(nullif(p_workout ->> 'weeks', '')::numeric)::int,
           coalesce(p_workout ->> 'schedule_mode', 'none'))
   returning id into v_workout;
 
   for d, n in select value, ordinality from jsonb_array_elements(coalesce(p_workout -> 'days', '[]')) with ordinality loop
     insert into public.workout_days (workout_id, label, title, order_index)
-    values (v_workout, d ->> 'label', nullif(d ->> 'title', ''), coalesce((d ->> 'order_index')::int, (n - 1)::int))
+    values (v_workout,
+            coalesce(nullif(d ->> 'label', ''), case when n <= 26 then chr(64 + n::int) else n::text end),
+            nullif(d ->> 'title', ''),
+            coalesce(round((d ->> 'order_index')::numeric)::int, (n - 1)::int))
     returning id into v_day;
 
     insert into public.workout_schedule (workout_id, weekday, day_id)
-    select v_workout, wd::int, v_day from jsonb_array_elements_text(coalesce(d -> 'weekdays', '[]')) wd
+    select distinct v_workout, wd::int, v_day from jsonb_array_elements_text(coalesce(d -> 'weekdays', '[]')) wd
     on conflict (workout_id, weekday) do update set day_id = excluded.day_id;
 
     perform public.insert_items_json(v_day, d -> 'items');
@@ -385,7 +403,13 @@ begin
 
   insert into public.workout_days (workout_id, label, title, order_index)
   values (d.workout_id,
-          case when v_order < 26 then chr(65 + v_order) else (v_order + 1)::text end,
+          -- primeira letra (ou número) que a ficha ainda não usa
+          (select l from (
+             select case when k < 26 then chr(65 + k) else (k + 1)::text end as l, k
+               from generate_series(0, v_order + 26) k) c
+            where not exists (select 1 from public.workout_days x
+                               where x.workout_id = d.workout_id and x.label = c.l)
+            order by k limit 1),
           case when d.title is null then null else d.title || ' (cópia)' end,
           v_order)
   returning * into v_new;
@@ -419,7 +443,7 @@ begin
 
   for ph in select value from jsonb_array_elements(p_phases) loop
     insert into public.workouts (student_id, personal_id, name, goal, active, start_date, weeks, schedule_mode)
-    values (w.student_id, w.personal_id, ph ->> 'name', w.goal, true,
+    values (w.student_id, w.personal_id, coalesce(nullif(ph ->> 'name', ''), w.name), w.goal, true,
             (ph ->> 'start_date')::date, (ph ->> 'weeks')::int, w.schedule_mode)
     returning id into v_new;
 
@@ -534,10 +558,17 @@ revoke execute on function public.create_workout(uuid, jsonb, boolean) from publ
 revoke execute on function public.duplicate_workout(uuid) from public, anon;
 revoke execute on function public.duplicate_day(uuid) from public, anon;
 revoke execute on function public.apply_template(uuid, uuid[], date, boolean) from public, anon;
+revoke execute on function public.plan_cycle(uuid, jsonb) from public, anon;
+revoke execute on function public.save_workout_template(uuid, text) from public, anon;
 
 
 -- O peso respondido no check-in (campo "peso" do modelo) vira uma avaliação,
 -- para os gráficos. Só o banco grava: o aluno não escreve em assessments.
+-- Uma avaliação por resposta, mesmo que ela volte a rascunho e seja reenviada.
+alter table public.assessments add column if not exists checkin_response_id uuid
+  references public.checkin_responses (id) on delete set null;
+create unique index if not exists assessments_checkin_response_key
+  on public.assessments (checkin_response_id);
 create or replace function public.checkin_weight_to_assessment()
 returns trigger
 language plpgsql
@@ -554,8 +585,9 @@ begin
   end if;
   v_peso := (new.answers ->> 'peso')::numeric;
   if v_peso > 0 then
-    insert into public.assessments (student_id, personal_id, date, weight)
-    values (new.student_id, new.personal_id, public.local_today(), v_peso);
+    insert into public.assessments (student_id, personal_id, date, weight, checkin_response_id)
+    values (new.student_id, new.personal_id, public.local_today(), v_peso, new.id)
+    on conflict (checkin_response_id) do nothing;
   end if;
   return new;
 end;
