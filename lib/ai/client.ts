@@ -1,7 +1,5 @@
 import Groq from "groq-sdk";
 import { z } from "zod";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { DAILY_LIMIT } from "@/lib/ai/limits";
 
 // Camada de IA (só no servidor). A chave fica em GROQ_API_KEY.
 // Texto/JSON: gpt-oss-120b, o único modelo da Groq com saída estruturada estrita
@@ -13,6 +11,9 @@ const MAX_OUTPUT_TOKENS = 16000;
 
 let client: Groq | null = null;
 
+/** Resposta das rotas do personal quando falta a chave da IA no servidor. */
+export const AI_NOT_CONFIGURED = "IA não configurada (falta GROQ_API_KEY).";
+
 export function aiConfigured() {
   return Boolean(process.env.GROQ_API_KEY);
 }
@@ -23,7 +24,11 @@ export function getGroq() {
 }
 
 export class AiLimitError extends Error {}
-export class AiOutputError extends Error {}
+export class AiOutputError extends Error {
+  constructor(message: string, readonly usage: AiUsage) {
+    super(message);
+  }
+}
 
 export type AiUsage = { input_tokens: number; output_tokens: number };
 
@@ -85,15 +90,15 @@ export async function generateStructured<T extends z.ZodType>(
 
   const usage = toUsage(response.usage);
   const choice = response.choices[0];
-  if (choice?.finish_reason === "length") throw new AiOutputError("A resposta da IA veio incompleta.");
+  if (choice?.finish_reason === "length") throw new AiOutputError("A resposta da IA veio incompleta.", usage);
   let json: unknown;
   try {
     json = JSON.parse(choice?.message.content ?? "");
   } catch {
-    throw new AiOutputError("A resposta da IA veio em formato inválido.");
+    throw new AiOutputError("A resposta da IA veio em formato inválido.", usage);
   }
   const parsed = schema.safeParse(json);
-  if (!parsed.success) throw new AiOutputError("A resposta da IA veio em formato inválido.");
+  if (!parsed.success) throw new AiOutputError("A resposta da IA veio em formato inválido.", usage);
   return { data: parsed.data, usage };
 }
 
@@ -115,33 +120,6 @@ export async function transcribeImage(imageUrl: string, instructions: string): P
     max_completion_tokens: 8000,
   });
   return { text: response.choices[0]?.message.content?.trim() ?? "", usage: toUsage(response.usage) };
-}
-
-export async function checkDailyLimit(supabase: SupabaseClient, personalId: string) {
-  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  const { count } = await supabase
-    .from("ai_usage")
-    .select("id", { count: "exact", head: true })
-    .eq("personal_id", personalId)
-    .in("feature", ["generate_workout", "import_workout"]) // trocas do aluno têm cota própria
-    .gte("created_at", since);
-  if ((count ?? 0) >= DAILY_LIMIT) {
-    throw new AiLimitError(`Limite de ${DAILY_LIMIT} usos de IA nas últimas 24 h atingido.`);
-  }
-}
-
-export async function recordUsage(
-  supabase: SupabaseClient,
-  personalId: string,
-  feature: "generate_workout" | "import_workout",
-  usage: AiUsage | undefined,
-) {
-  await supabase.from("ai_usage").insert({
-    personal_id: personalId,
-    feature,
-    input_tokens: usage?.input_tokens ?? null,
-    output_tokens: usage?.output_tokens ?? null,
-  });
 }
 
 // Mensagem amigável para os erros da API.

@@ -5,25 +5,17 @@ import { createClient } from "@/lib/supabase/client";
 import type { Assessment, PostureGrade, PostureKey, Sex, SkinfoldProtocol, Student } from "@/lib/types";
 import { SKINFOLD_FIELDS } from "@/lib/types";
 import { PROTOCOLS, PROTOCOL_KEYS, ageFromBirthDate, cooperVo2, estimateBodyFat } from "@/lib/bodyfat";
-import { BIO_FIELDS, CIRCUMFERENCE_FIELDS, POSTURE_GRADES, POSTURE_ITEMS, bmi, fmtNum } from "@/lib/assessment";
+import { BIO_FIELDS, CIRCUMFERENCE_FIELDS, POSTURE_GRADES, POSTURE_ITEMS, bmi } from "@/lib/assessment";
+import { formatDecimal, parseDecimal } from "@/lib/format";
 import { uploadProgressPhoto } from "@/lib/supabase/storage";
 import AssessmentCharts from "@/components/avaliacoes/AssessmentCharts";
 import AssessmentCard from "@/components/avaliacoes/AssessmentCard";
 import { Plus } from "@/components/Icons";
 import { confirmDialog } from "@/lib/confirmDialog";
 import { toast } from "@/lib/toast";
+import { deleteWithUndo } from "@/lib/deleteWithUndo";
 import { friendlyError } from "@/lib/errorMessage";
-import { omitId } from "@/lib/omit";
-
-function todayISO() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function toNumberOrNull(v: string | undefined): number | null {
-  if (!v || v.trim() === "") return null;
-  const n = Number(v.replace(",", "."));
-  return Number.isFinite(n) ? n : null;
-}
+import { todayISO } from "@/lib/dates";
 
 // Campos numéricos do formulário, guardados como texto enquanto o personal digita.
 const NUMERIC_KEYS = [
@@ -91,7 +83,7 @@ export default function AvaliacoesTab({
   const latest = assessments.length > 0 ? assessments[assessments.length - 1] : null;
   const latestBmi = bmi(latest);
 
-  const num = (key: keyof Assessment) => toNumberOrNull(form.values[key]);
+  const num = (key: keyof Assessment) => parseDecimal(form.values[key] ?? "");
 
   // Dobras do protocolo escolhido; sem sexo cadastrado, mostra as dos dois sexos.
   const protocolFolds = useMemo(() => {
@@ -104,7 +96,7 @@ export default function AvaliacoesTab({
 
   const estimatedBodyFat = useMemo(() => {
     if (!localStudent.sex || !localStudent.birth_date) return null;
-    const folds = Object.fromEntries(SKINFOLD_FIELDS.map((f) => [f.key, toNumberOrNull(form.values[f.key])]));
+    const folds = Object.fromEntries(SKINFOLD_FIELDS.map((f) => [f.key, parseDecimal(form.values[f.key] ?? "")]));
     const age = ageFromBirthDate(localStudent.birth_date, form.date);
     return estimateBodyFat(form.protocol, folds, localStudent.sex, age);
   }, [form.values, form.protocol, form.date, localStudent.sex, localStudent.birth_date]);
@@ -213,22 +205,12 @@ export default function AvaliacoesTab({
     const ok = await confirmDialog({ title: "Excluir esta avaliação?", confirmLabel: "Excluir", danger: true });
     if (!ok) return;
 
-    const supabase = createClient();
-    const { error } = await supabase.from("assessments").delete().eq("id", id);
-
-    if (error) {
-      toast.error(friendlyError(error));
-      return;
-    }
-
-    setAssessments((prev) => prev.filter((a) => a.id !== id));
-    if (assessment) {
-      toast.undo("Avaliação excluída.", async () => {
-        const rest = omitId(assessment);
-        const { data } = await supabase.from("assessments").insert(rest).select().single();
-        if (data) setAssessments((prev) => [...prev, data as Assessment].sort((a, b) => a.date.localeCompare(b.date)));
-      });
-    }
+    if (!assessment) return;
+    await deleteWithUndo(createClient(), "assessments", assessment, {
+      message: "Avaliação excluída.",
+      onDeleted: () => setAssessments((prev) => prev.filter((a) => a.id !== id)),
+      onRestored: (row) => setAssessments((prev) => [...prev, row].sort((a, b) => a.date.localeCompare(b.date))),
+    });
   }
 
   const history = [...assessments].reverse();
@@ -280,15 +262,15 @@ export default function AvaliacoesTab({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="card p-4">
           <p className="label">Peso (última avaliação)</p>
-          <p className="text-2xl font-bold text-zinc-100">{latest?.weight ? `${fmtNum(latest.weight)} kg` : "—"}</p>
+          <p className="text-2xl font-bold text-zinc-100">{latest?.weight ? `${formatDecimal(latest.weight)} kg` : "—"}</p>
         </div>
         <div className="card p-4">
           <p className="label">% de gordura</p>
-          <p className="text-2xl font-bold text-zinc-100">{latest?.body_fat ? `${fmtNum(latest.body_fat)}%` : "—"}</p>
+          <p className="text-2xl font-bold text-zinc-100">{latest?.body_fat ? `${formatDecimal(latest.body_fat)}%` : "—"}</p>
         </div>
         <div className="card p-4">
           <p className="label">IMC</p>
-          <p className="text-2xl font-bold text-zinc-100">{latestBmi ? fmtNum(latestBmi) : "—"}</p>
+          <p className="text-2xl font-bold text-zinc-100">{latestBmi ? formatDecimal(latestBmi) : "—"}</p>
         </div>
       </div>
 
@@ -347,13 +329,13 @@ export default function AvaliacoesTab({
             {protocolFolds.map((f) => numberInput(f.key, f.label))}
           </div>
           <p className="mt-2 text-sm text-zinc-400">
-            Soma das dobras: <span className="font-semibold text-zinc-200">{fmtNum(skinfoldSum)} mm</span>
+            Soma das dobras: <span className="font-semibold text-zinc-200">{formatDecimal(skinfoldSum)} mm</span>
           </p>
           {estimatedBodyFat !== null && (
             <UseValue
               text={
                 <>
-                  % gordura estimada: <span className="font-bold text-brand-300">{fmtNum(estimatedBodyFat)}%</span>
+                  % gordura estimada: <span className="font-bold text-brand-300">{formatDecimal(estimatedBodyFat)}%</span>
                 </>
               }
               onUse={() => setValue("body_fat", String(estimatedBodyFat))}
@@ -400,7 +382,7 @@ export default function AvaliacoesTab({
             </div>
             {form.vo2Method === "cooper" && cooperResult != null && (
               <p className="mt-2 text-sm text-zinc-300">
-                VO2máx estimado: <span className="font-bold text-brand-300">{fmtNum(cooperResult)} ml/kg/min</span>
+                VO2máx estimado: <span className="font-bold text-brand-300">{formatDecimal(cooperResult)} ml/kg/min</span>
               </p>
             )}
           </details>

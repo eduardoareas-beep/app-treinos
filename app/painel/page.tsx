@@ -7,6 +7,7 @@ import { weeklyPortfolio } from "@/lib/charts";
 import WeeklyAdherenceChart from "@/components/charts/WeeklyAdherenceChart";
 import OnboardingChecklist from "@/components/OnboardingChecklist";
 import { computeChecklist } from "@/lib/onboarding";
+import { firstName as firstNameOf } from "@/lib/text";
 
 export default async function PainelPage() {
   const { supabase, profile, user } = await requirePersonal();
@@ -64,7 +65,7 @@ export default async function PainelPage() {
   const portfolio = weeklyPortfolio(students, workouts, schedule, logs);
   const eligibleNow = portfolio[portfolio.length - 1]?.total ?? 0;
 
-  const firstName = (profile?.full_name ?? "").trim().split(" ")[0] || "Personal";
+  const firstName = firstNameOf(profile?.full_name) || "Personal";
 
   const stats = [
     { label: "Alunos", value: studentsCount ?? 0, Icon: Users },
@@ -114,7 +115,7 @@ export default async function PainelPage() {
                 </Link>
                 <Link
                   href={`/painel/mensagens?aluno=${r.student_id}`}
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700 text-zinc-400 hover:bg-ink-800 hover:text-brand-300"
+                  className="btn-icon text-zinc-400 hover:text-brand-300"
                   aria-label="Mandar mensagem"
                 >
                   <Chat width={16} height={16} />
@@ -190,7 +191,7 @@ export default async function PainelPage() {
                 </Link>
                 <Link
                   href={`/painel/mensagens?aluno=${a.student_id}`}
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700 text-zinc-400 hover:bg-ink-800 hover:text-brand-300"
+                  className="btn-icon text-zinc-400 hover:text-brand-300"
                   aria-label="Mandar mensagem"
                 >
                   <Chat width={16} height={16} />

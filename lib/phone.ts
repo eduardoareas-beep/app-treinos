@@ -23,3 +23,8 @@ export function whatsappNumber(input: string | null | undefined): string | null 
   const p = parsePhone(input);
   return p.valid ? `55${p.digits}` : null;
 }
+
+/** Link de WhatsApp. Sem telefone válido, abre o WhatsApp para escolher o contato. */
+export function whatsappUrl(phone: string | null | undefined, text: string): string {
+  return `https://wa.me/${whatsappNumber(phone) ?? ""}?text=${encodeURIComponent(text)}`;
+}

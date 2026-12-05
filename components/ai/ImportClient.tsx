@@ -7,11 +7,14 @@ import { Check, Plus } from "@/components/Icons";
 import DraftEditor from "@/components/ai/DraftEditor";
 import { saveDraftAsWorkout } from "@/lib/saveDraft";
 import { dispatchPush } from "@/lib/dispatchPush";
-import { IMPORT_ACCEPT, MAX_IMPORT_BYTES, MAX_IMPORT_FILES } from "@/lib/ai/limits";
+import { WORKOUT_IMPORT, acceptAttr, rejectReason, sizeLabel } from "@/lib/importFiles";
 import type { ImportedWorkout } from "@/lib/ai/workoutSchema";
 import { workoutState } from "@/lib/schedule";
 import { confirmDialog } from "@/lib/confirmDialog";
 import type { Workout } from "@/lib/types";
+import { normalizeName } from "@/lib/text";
+import { friendlyError } from "@/lib/errorMessage";
+import { BUCKETS, storagePath, upload } from "@/lib/supabase/storage";
 
 type Status = "uploading" | "reading" | "ready" | "error";
 
@@ -41,10 +44,6 @@ const STATUS_LABEL: Record<Status, string> = {
   error: "Erro",
 };
 
-function safeName(name: string) {
-  return name.normalize("NFD").replace(/[^\w.-]+/g, "_").slice(-80);
-}
-
 /** Importar fichas: arquivos → IA → rascunhos para conferir → fichas. */
 export default function ImportClient({
   personalId,
@@ -61,6 +60,9 @@ export default function ImportClient({
   const [addNew, setAddNew] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  // Rascunhos já salvos ("chave#índice"): saveAll salva vários seguidos com o
+  // mesmo `entry` da renderização, que não vê os salvos no meio do caminho.
+  const savedRef = useRef(new Set<string>());
 
   const patch = (key: string, p: Partial<Entry>) =>
     setEntries((prev) => prev.map((e) => (e.key === key ? { ...e, ...p } : e)));
@@ -71,24 +73,28 @@ export default function ImportClient({
 
   function guessTarget(w: ImportedWorkout) {
     if (!w.student_name) return { target: "", newName: "" };
-    const n = w.student_name.toLowerCase().trim();
-    const match = studentList.find((s) => s.full_name.toLowerCase().includes(n) || n.includes(s.full_name.toLowerCase()));
+    const n = normalizeName(w.student_name);
+    const match = studentList.find((s) => {
+      const name = normalizeName(s.full_name);
+      return name.includes(n) || n.includes(name);
+    });
     return match ? { target: match.id, newName: "" } : { target: "new", newName: w.student_name };
   }
 
   async function processFile(entry: Entry, file: File) {
-    const path = `${personalId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safeName(file.name)}`;
-    const { error: upError } = await supabase.storage.from("imports").upload(path, file, {
-      contentType: file.type || undefined,
-    });
-    if (upError) return patch(entry.key, { status: "error", error: upError.message });
+    const path = storagePath.importFile(personalId, file);
+    try {
+      await upload(supabase, BUCKETS.imports, path, file);
+    } catch (e) {
+      return patch(entry.key, { status: "error", error: friendlyError(e) });
+    }
 
     const { data: job, error: jobError } = await supabase
       .from("import_jobs")
       .insert({ personal_id: personalId, file_path: path, file_name: file.name })
       .select()
       .single();
-    if (jobError || !job) return patch(entry.key, { status: "error", error: jobError?.message ?? "Erro" });
+    if (jobError || !job) return patch(entry.key, { status: "error", error: friendlyError(jobError) });
 
     patch(entry.key, { jobId: job.id, status: "reading" });
     const res = await fetch("/api/ai/import-workout", {
@@ -115,27 +121,27 @@ export default function ImportClient({
   async function addFiles(list: FileList | File[]) {
     setNotice(null);
     const files = Array.from(list);
-    const room = MAX_IMPORT_FILES - entries.filter((e) => e.status !== "error").length;
-    if (files.length > room) setNotice(`Máximo de ${MAX_IMPORT_FILES} arquivos por vez. Os excedentes foram ignorados.`);
+    const room = WORKOUT_IMPORT.maxFiles - entries.filter((e) => e.status !== "error").length;
+    if (files.length > room) setNotice(`Máximo de ${WORKOUT_IMPORT.maxFiles} arquivos por vez. Os excedentes foram ignorados.`);
 
     const accepted = files.slice(0, Math.max(0, room)).map((file) => {
-      const tooBig = file.size > MAX_IMPORT_BYTES;
+      const rejected = rejectReason(WORKOUT_IMPORT, file.name, file.size);
       const entry: Entry = {
         key: `${file.name}-${Math.random().toString(36).slice(2)}`,
         name: file.name,
         preview: file.type.startsWith("image/") ? URL.createObjectURL(file) : null,
         jobId: null,
-        status: tooBig ? "error" : "uploading",
-        error: tooBig ? "Arquivo acima de 10 MB." : null,
+        status: rejected ? "error" : "uploading",
+        error: rejected,
         drafts: [],
         open: false,
       };
-      return { entry, file, tooBig };
+      return { entry, file, rejected };
     });
     setEntries((prev) => [...prev, ...accepted.map((a) => a.entry)]);
 
     // Até 3 arquivos ao mesmo tempo
-    const queue = accepted.filter((a) => !a.tooBig);
+    const queue = accepted.filter((a) => !a.rejected);
     const worker = async () => {
       for (let next = queue.shift(); next; next = queue.shift()) {
         await processFile(next.entry, next.file).catch(() =>
@@ -194,14 +200,16 @@ export default function ImportClient({
         deactivateCurrent,
       });
       patchDraft(entry.key, i, { saving: false, saved: true, target: studentId });
-      const allSaved = entry.drafts.every((x, j) => x.saved || j === i);
+      savedRef.current.add(`${entry.key}#${i}`);
+      const allSaved = entry.drafts.every((x, j) => x.saved || savedRef.current.has(`${entry.key}#${j}`));
       if (allSaved && entry.jobId) {
-        await supabase.from("import_jobs").update({ status: "saved" }).eq("id", entry.jobId);
+        const { error } = await supabase.from("import_jobs").update({ status: "saved" }).eq("id", entry.jobId);
+        if (error) console.error("import_jobs: não marcou como salvo", error);
       }
       return true;
     } catch (e) {
       patchDraft(entry.key, i, { saving: false });
-      setNotice((e as Error).message ?? "Não foi possível salvar.");
+      setNotice(friendlyError(e, "Não foi possível salvar."));
       return false;
     }
   }
@@ -253,13 +261,13 @@ export default function ImportClient({
       >
         <p className="font-semibold">Arraste os arquivos aqui</p>
         <p className="text-xs text-zinc-500">
-          JPG, PNG, WEBP, PDF (com texto), XLSX ou CSV · até {MAX_IMPORT_FILES} arquivos de 10 MB · os arquivos são apagados em 7 dias
+          JPG, PNG, WEBP, PDF (com texto), XLSX ou CSV · até {WORKOUT_IMPORT.maxFiles} arquivos de {sizeLabel(WORKOUT_IMPORT.maxBytes)} · os arquivos são apagados em {WORKOUT_IMPORT.retentionDays} dias
         </p>
         <input
           ref={inputRef}
           type="file"
           multiple
-          accept={IMPORT_ACCEPT}
+          accept={acceptAttr(WORKOUT_IMPORT)}
           className="hidden"
           onChange={(e) => {
             if (e.target.files?.length) addFiles(e.target.files);

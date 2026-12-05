@@ -9,14 +9,13 @@ import DraftEditor from "@/components/ai/DraftEditor";
 import { saveDraftAsWorkout } from "@/lib/saveDraft";
 import { dispatchPush } from "@/lib/dispatchPush";
 import type { DraftWorkout } from "@/lib/ai/workoutSchema";
-import type { Student } from "@/lib/types";
+import type { Level, Student } from "@/lib/types";
+import { friendlyError } from "@/lib/errorMessage";
 
 // Ao salvar com uma ficha já ativa, pergunta o que fazer com ela em vez de
 // simplesmente empilhar as duas sem avisar (mesmo padrão de TreinosTab.tsx —
 // esse fluxo de IA é um caminho separado que também cria fichas).
 type PendingSave = "ask" | null;
-
-type Level = "iniciante" | "intermediario" | "avancado";
 
 async function callGenerate(body: Record<string, unknown>): Promise<DraftWorkout> {
   const res = await fetch("/api/ai/generate-workout", {
@@ -110,7 +109,7 @@ export default function WorkoutGenerator({
       dispatchPush();
       router.push(`/painel/alunos/${student.id}/ficha/${workoutId}`);
     } catch (e) {
-      setError((e as Error).message ?? "Não foi possível salvar.");
+      setError(friendlyError(e, "Não foi possível salvar."));
       setSaving(false);
     }
   }

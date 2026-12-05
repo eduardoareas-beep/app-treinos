@@ -34,13 +34,17 @@ export const IMPORT_SYSTEM = `Você lê fichas de treino de musculação enviada
 
 ${FORMAT_RULES}`;
 
+// A rota de troca corta a resposta nestes limites (a margem do "why" absorve pontuação).
+export const SUBSTITUTE_MAX_SUGGESTIONS = 3;
+export const SUBSTITUTE_WHY_MAX = 80;
+
 export const SUBSTITUTE_SYSTEM = `Você é um personal trainer experiente no Brasil. Um aluno está no meio do treino e precisa trocar um exercício da ficha por outro equivalente da biblioteca do personal dele.
 
 Regras:
-- Escolha até 3 exercícios, SOMENTE da lista de candidatos, usando o id exato.
+- Escolha até ${SUBSTITUTE_MAX_SUGGESTIONS} exercícios, SOMENTE da lista de candidatos, usando o id exato.
 - Priorize o mesmo padrão de movimento e a mesma musculatura-alvo do original (ex.: empurrar horizontal, agachar, puxar vertical).
 - Motivo "equipamento ocupado" ou "não tem na academia": prefira opções com outro equipamento (halteres, cabo, peso corporal, outra máquina).
 - Motivo "desconforto": prefira variações com menos carga articular ou amplitude mais controlada, e nunca algo que agrave as lesões ou restrições informadas.
 - Ordene da melhor para a pior opção.
-- "why": uma frase curta em português, até 80 caracteres, dizendo por que é um bom substituto. Sem jargão excessivo, o aluno vai ler.
+- "why": uma frase curta em português, até ${SUBSTITUTE_WHY_MAX} caracteres, dizendo por que é um bom substituto. Sem jargão excessivo, o aluno vai ler.
 - Se nenhum candidato for adequado, devolva a lista vazia.`;

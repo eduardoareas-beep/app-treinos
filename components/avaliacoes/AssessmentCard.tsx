@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { Trash } from "@/components/Icons";
-import { BIO_FIELDS, CIRCUMFERENCE_FIELDS, POSTURE_ITEMS, fmtNum, foldSum, formatDateBR, protocolLabel } from "@/lib/assessment";
+import { BIO_FIELDS, CIRCUMFERENCE_FIELDS, POSTURE_ITEMS, foldSum, protocolLabel } from "@/lib/assessment";
+import { formatDateBR, formatDecimal } from "@/lib/format";
 import type { Assessment } from "@/lib/types";
 import { SKINFOLD_FIELDS } from "@/lib/types";
 
@@ -41,12 +42,12 @@ export default function AssessmentCard({
       </div>
 
       <div className="mt-2 flex flex-wrap gap-2">
-        {a.weight != null && <span className="chip">Peso: {fmtNum(a.weight)} kg</span>}
-        {a.body_fat != null && <span className="chip">% gordura: {fmtNum(a.body_fat)}%</span>}
-        {a.waist != null && <span className="chip">Cintura: {fmtNum(a.waist)} cm</span>}
-        {a.bio_muscle_kg != null && <span className="chip">Massa muscular: {fmtNum(a.bio_muscle_kg)} kg</span>}
-        {a.vo2max != null && <span className="chip">VO2máx: {fmtNum(a.vo2max)}</span>}
-        {sum != null && <span className="chip">Dobras: {fmtNum(sum)} mm</span>}
+        {a.weight != null && <span className="chip">Peso: {formatDecimal(a.weight)} kg</span>}
+        {a.body_fat != null && <span className="chip">% gordura: {formatDecimal(a.body_fat)}%</span>}
+        {a.waist != null && <span className="chip">Cintura: {formatDecimal(a.waist)} cm</span>}
+        {a.bio_muscle_kg != null && <span className="chip">Massa muscular: {formatDecimal(a.bio_muscle_kg)} kg</span>}
+        {a.vo2max != null && <span className="chip">VO2máx: {formatDecimal(a.vo2max)}</span>}
+        {sum != null && <span className="chip">Dobras: {formatDecimal(sum)} mm</span>}
         {posture.length > 0 && <span className="chip">Postura: {posture.length} desvio(s)</span>}
       </div>
 
@@ -55,21 +56,21 @@ export default function AssessmentCard({
           {circumferences.length > 0 && (
             <Section title="Circunferências (cm)">
               {circumferences.map((f) => (
-                <Row key={f.key} label={f.label} value={fmtNum(a[f.key] as number)} />
+                <Row key={f.key} label={f.label} value={formatDecimal(a[f.key] as number)} />
               ))}
             </Section>
           )}
           {folds.length > 0 && (
             <Section title={`Dobras cutâneas (mm)${protocolLabel(a) ? ` · ${protocolLabel(a)}` : ""}`}>
               {folds.map((f) => (
-                <Row key={f.key} label={f.label} value={fmtNum(a[f.key] as number)} />
+                <Row key={f.key} label={f.label} value={formatDecimal(a[f.key] as number)} />
               ))}
             </Section>
           )}
           {bio.length > 0 && (
             <Section title="Bioimpedância">
               {bio.map((f) => (
-                <Row key={f.key} label={f.label} value={`${fmtNum(a[f.key] as number)} ${f.unit}`} />
+                <Row key={f.key} label={f.label} value={`${formatDecimal(a[f.key] as number)} ${f.unit}`} />
               ))}
             </Section>
           )}
@@ -77,9 +78,9 @@ export default function AssessmentCard({
             <Section title="Condicionamento">
               <Row
                 label="VO2máx"
-                value={`${fmtNum(a.vo2max)} ml/kg/min${
+                value={`${formatDecimal(a.vo2max)} ml/kg/min${
                   a.vo2_method === "cooper" && a.cooper_distance_m
-                    ? ` (Cooper: ${fmtNum(a.cooper_distance_m)} m)`
+                    ? ` (Cooper: ${formatDecimal(a.cooper_distance_m)} m)`
                     : ""
                 }`}
               />

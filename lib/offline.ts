@@ -1,7 +1,7 @@
 "use client";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Swap } from "@/lib/swap";
+import { currentRegistration, SW_MESSAGE, SYNC_SEND_SESSIONS } from "@/lib/sw";
 
 // Treino sem internet (docs/specs-progressao-offline-saude.md, item 5):
 // fila de treinos concluídos no IndexedDB e rascunho do treino em andamento.
@@ -25,9 +25,6 @@ export type QueuedSession = {
   error: string | null; // preenchido depois de 5 falhas do servidor
   rpe?: number; // nota de esforço dada na tela final, enviada junto com o treino
 };
-
-// Endereço do service worker: sem cache em desenvolvimento (ver public/sw.js)
-export const SW_URL = process.env.NODE_ENV === "production" ? "/sw.js" : "/sw.js?cache=0";
 
 const DB = "treino-offline";
 const STORE = "sessions";
@@ -70,14 +67,14 @@ export async function enqueueSession(args: FinishArgs) {
   try {
     const reg = await navigator.serviceWorker?.ready;
     await (reg as ServiceWorkerRegistration & { sync?: { register: (t: string) => Promise<void> } })?.sync?.register(
-      "send-sessions",
+      SYNC_SEND_SESSIONS,
     );
   } catch {
     // Sem Background Sync (iPhone): o reenvio acontece ao abrir o app e a cada 30 s
   }
 }
 
-export async function clearQueue() {
+async function clearQueue() {
   if (typeof indexedDB === "undefined") return;
   await tx("readwrite", (s) => s.clear());
   notify();
@@ -194,19 +191,12 @@ export async function rateSession(
 const DRAFT_TTL_MS = 12 * 60 * 60 * 1000;
 const draftKey = (dayId: string) => `treino-draft:${dayId}`;
 
-export type WorkoutDraft<Rows> = {
-  startedAt: string;
-  rows: Rows;
-  blockResults: Record<string, string>;
-  swaps?: Record<string, Swap>; // trocas de exercício feitas neste treino
-  savedAt: number;
-};
-
-export function loadDraft<Rows>(dayId: string): WorkoutDraft<Rows> | null {
+// O conteúdo do rascunho é da tela de treino; aqui só guarda, expira e apaga.
+export function loadDraft<Draft extends object>(dayId: string): Draft | null {
   try {
     const raw = localStorage.getItem(draftKey(dayId));
     if (!raw) return null;
-    const draft = JSON.parse(raw) as WorkoutDraft<Rows>;
+    const draft = JSON.parse(raw) as Draft & { savedAt: number };
     if (Date.now() - draft.savedAt > DRAFT_TTL_MS) {
       localStorage.removeItem(draftKey(dayId));
       return null;
@@ -217,7 +207,7 @@ export function loadDraft<Rows>(dayId: string): WorkoutDraft<Rows> | null {
   }
 }
 
-export function saveDraft<Rows>(dayId: string, draft: Omit<WorkoutDraft<Rows>, "savedAt">) {
+export function saveDraft<Draft extends object>(dayId: string, draft: Draft) {
   try {
     localStorage.setItem(draftKey(dayId), JSON.stringify({ ...draft, savedAt: Date.now() }));
   } catch {
@@ -233,7 +223,7 @@ export function clearDraft(dayId: string) {
   }
 }
 
-export function clearAllDrafts() {
+function clearAllDrafts() {
   try {
     Object.keys(localStorage)
       .filter((k) => k.startsWith("treino-draft:"))
@@ -247,20 +237,17 @@ export function clearAllDrafts() {
 export async function precachePages(urls: string[]) {
   try {
     const reg = await navigator.serviceWorker?.ready;
-    reg?.active?.postMessage({ type: "precache", urls });
+    reg?.active?.postMessage({ type: SW_MESSAGE.precache, urls });
   } catch {
     // Sem service worker: só não fica offline
   }
 }
 
-// Logout: apaga páginas guardadas, fila e rascunhos deste aparelho.
+// Logout: apaga tudo que este módulo guarda no aparelho (fila, notas de esforço
+// pendentes, rascunhos) e as páginas que o service worker guardou.
 export async function clearOfflineData() {
   await clearQueue();
+  writePendingRatings({});
   clearAllDrafts();
-  try {
-    const reg = await navigator.serviceWorker?.getRegistration("/sw.js");
-    reg?.active?.postMessage({ type: "clear-pages" });
-  } catch {
-    // ignora
-  }
+  (await currentRegistration())?.active?.postMessage({ type: SW_MESSAGE.clearPages });
 }

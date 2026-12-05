@@ -9,6 +9,7 @@ import { addDays, formatShort, todayISO, weekdayOf } from "@/lib/dates";
 import { endDate } from "@/lib/schedule";
 import { Plus, Trash } from "@/components/Icons";
 import type { Workout } from "@/lib/types";
+import { friendlyError } from "@/lib/errorMessage";
 
 const DEFAULT_PHASES: PresetId[] = ["adaptacao", "hipertrofia", "deload"];
 
@@ -60,7 +61,7 @@ export default function CyclePlanner({
     });
     setSaving(false);
     if (rpcError) {
-      setError(rpcError.message);
+      setError(friendlyError(rpcError));
       return;
     }
     dispatchPush();

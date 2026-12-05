@@ -1,20 +1,23 @@
+import { BILLING_TYPES, CYCLES, LIMITS } from "@/lib/types";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { asaasFetch, AsaasError, onlyDigits, validCpfCnpj } from "@/lib/asaas";
-import { loadAsaasAccount, paymentsConfigured, requirePersonalApi } from "@/lib/paymentsServer";
+import { loadAsaasAccount, requirePersonalApi } from "@/lib/paymentsServer";
 import { mirrorPayment } from "@/lib/asaasSync";
-import { nextDueDate } from "@/lib/billing";
+import { nextDueDate, DEFAULT_SUBSCRIPTION_DESCRIPTION } from "@/lib/billing";
+import { secretUsable } from "@/lib/crypto";
 import { todayISO } from "@/lib/dates";
+import { must } from "@/lib/supabase/query";
 
 export const dynamic = "force-dynamic";
 
 const Body = z.object({
   studentId: z.string().uuid(),
   amount: z.number().positive().max(100000),
-  dueDay: z.number().int().min(1).max(28),
-  cycle: z.enum(["MONTHLY", "QUARTERLY", "SEMIANNUALLY"]).default("MONTHLY"),
+  dueDay: z.number().int().min(LIMITS.dueDay.min).max(LIMITS.dueDay.max),
+  cycle: z.enum(CYCLES).default("MONTHLY"),
   description: z.string().trim().max(120).optional(),
-  billingType: z.enum(["UNDEFINED", "PIX", "CREDIT_CARD"]).default("UNDEFINED"),
+  billingType: z.enum(BILLING_TYPES).default("UNDEFINED"),
   cpf: z.string().optional(),
 });
 
@@ -22,7 +25,7 @@ const Body = z.object({
 export async function POST(request: NextRequest) {
   const ctx = await requirePersonalApi();
   if ("error" in ctx) return ctx.error;
-  if (!paymentsConfigured()) return NextResponse.json({ error: "Cobrança não configurada no servidor." }, { status: 503 });
+  if (!secretUsable()) return NextResponse.json({ error: "Cobrança não configurada no servidor." }, { status: 503 });
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Dados inválidos." }, { status: 400 });
   const b = parsed.data;
@@ -36,7 +39,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Aluno não encontrado." }, { status: 404 });
   }
 
-  const account = await loadAsaasAccount(ctx.admin, ctx.user.id).catch(() => null);
+  const account = await loadAsaasAccount(ctx.admin, ctx.user.id);
   if (!account) return NextResponse.json({ error: "Conecte sua conta do Asaas primeiro." }, { status: 409 });
 
   // CPF obrigatório só para cobrança (o Asaas exige cpfCnpj para criar o cliente).
@@ -44,12 +47,13 @@ export async function POST(request: NextRequest) {
   if (!cpf && b.cpf) {
     if (!validCpfCnpj(b.cpf)) return NextResponse.json({ error: "CPF/CNPJ inválido.", code: "cpf_invalid" }, { status: 400 });
     cpf = onlyDigits(b.cpf);
-    await ctx.admin.from("students").update({ cpf }).eq("id", student.id);
+    const { error } = await ctx.admin.from("students").update({ cpf }).eq("id", student.id);
+    if (error) return NextResponse.json({ error: "Não foi possível salvar o CPF." }, { status: 500 });
   }
   if (!cpf) return NextResponse.json({ error: "Informe o CPF do aluno para gerar a cobrança.", code: "cpf_required" }, { status: 422 });
 
   // 1) registra a assinatura no app (o id vira externalReference)
-  const description = b.description || "Mensalidade";
+  const description = b.description || DEFAULT_SUBSCRIPTION_DESCRIPTION;
   const { data: sub, error: subError } = await ctx.admin
     .from("subscriptions")
     .insert({
@@ -83,7 +87,7 @@ export async function POST(request: NextRequest) {
         },
       });
       customerId = customer.id;
-      await ctx.admin.from("students").update({ asaas_customer_id: customerId }).eq("id", student.id);
+      await must(ctx.admin.from("students").update({ asaas_customer_id: customerId }).eq("id", student.id));
     }
     // 3) assinatura
     const created = await asaasFetch<{ id: string }>(account.env, account.apiKey, "/subscriptions", {
@@ -98,7 +102,24 @@ export async function POST(request: NextRequest) {
         externalReference: sub.id,
       },
     });
-    await ctx.admin.from("subscriptions").update({ provider_subscription_id: created.id }).eq("id", sub.id);
+    // O webhook só acha a assinatura por este id: sem gravá-lo, o aluno seria cobrado sem o app saber
+    const { error: linkError } = await ctx.admin
+      .from("subscriptions")
+      .update({ provider_subscription_id: created.id })
+      .eq("id", sub.id);
+    if (linkError) {
+      try {
+        await asaasFetch(account.env, account.apiKey, `/subscriptions/${created.id}`, { method: "DELETE" });
+      } catch {
+        // Continua cobrando no Asaas: a linha local fica, e o log liga as duas
+        console.error("assinatura sem vínculo no Asaas", { subscription: sub.id, asaas: created.id });
+        return NextResponse.json(
+          { error: "A assinatura foi criada no Asaas, mas não ficou ligada ao app. Confira no painel do Asaas." },
+          { status: 500 },
+        );
+      }
+      throw new Error(linkError.message);
+    }
 
     // 4) espelha a primeira cobrança já (o webhook PAYMENT_CREATED também cobre isso)
     try {

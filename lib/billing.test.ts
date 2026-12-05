@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { whatsappNumber, whatsappUrl } from "@/lib/phone";
 import {
   billingStatus,
   buildReminders,
@@ -9,7 +10,6 @@ import {
   paymentsCsv,
   revenueByMonth,
   summarizeMonth,
-  whatsappLink,
   type BillingPayment,
   type ReminderStudent,
 } from "@/lib/billing";
@@ -20,7 +20,6 @@ const pay = (extra: Partial<BillingPayment> = {}): BillingPayment => ({
   student_id: "s1",
   amount: 250,
   due_date: TODAY,
-  paid: false,
   status: "pending",
   ...extra,
 });
@@ -29,7 +28,7 @@ test("billingStatus: sem atraso é ok; vence hoje não é atraso", () => {
   const base = { policy: "bloquear" as const, blockAfterDays: 7, waivedUntil: null, today: TODAY };
   assert.equal(billingStatus({ ...base, payments: [] }), "ok");
   assert.equal(billingStatus({ ...base, payments: [pay()] }), "ok");
-  assert.equal(billingStatus({ ...base, payments: [pay({ due_date: "2026-10-01", paid: true })] }), "ok");
+  assert.equal(billingStatus({ ...base, payments: [pay({ due_date: "2026-10-01", status: "received" })] }), "ok");
 });
 
 test("billingStatus: política avisar nunca bloqueia", () => {
@@ -68,11 +67,11 @@ test("billingStatus: cobrança cancelada não conta", () => {
 });
 
 const sample: BillingPayment[] = [
-  pay({ id: "a", amount: 200, due_date: "2026-10-05", paid: true }),
-  pay({ id: "b", amount: 150.5, due_date: "2026-10-10", paid: false }), // vencida
-  pay({ id: "c", amount: 100, due_date: "2026-10-25", paid: false }), // a vencer
+  pay({ id: "a", amount: 200, due_date: "2026-10-05", status: "received" }),
+  pay({ id: "b", amount: 150.5, due_date: "2026-10-10", status: "pending" }), // vencida
+  pay({ id: "c", amount: 100, due_date: "2026-10-25", status: "pending" }), // a vencer
   pay({ id: "d", amount: 999, due_date: "2026-10-12", status: "canceled" }),
-  pay({ id: "e", amount: 80, due_date: "2026-09-30", paid: true }),
+  pay({ id: "e", amount: 80, due_date: "2026-09-30", status: "received" }),
 ];
 
 test("summarizeMonth: bate com a soma das cobranças", () => {
@@ -184,7 +183,7 @@ test("buildReminders: aviso ao personal no D+1 e texto editado com variáveis", 
   assert.match(personal.title, /^Ana está em atraso \(R\$\s250,00\)$/);
   const aluno = rows.find((r) => r.type === "billing")!;
   assert.equal(aluno.title, "Oi Ana, atrasou");
-  assert.match(aluno.body, /250,00 \/ 15\/10\/2026/);
+  assert.match(aluno.body ?? "", /250,00 \/ 15\/10\/2026/);
 });
 
 test("buildReminders: lembrete desligado, pago ou cancelado não envia", () => {
@@ -195,7 +194,7 @@ test("buildReminders: lembrete desligado, pago ou cancelado não envia", () => {
     today: TODAY,
   });
   assert.equal(off.filter((r) => r.type === "billing").length, 0);
-  for (const extra of [{ paid: true }, { status: "canceled" }]) {
+  for (const extra of [{ status: "received" as const }, { status: "canceled" as const }]) {
     assert.equal(
       buildReminders({
         payments: [pay({ due_date: "2026-10-15", ...extra })],
@@ -208,22 +207,11 @@ test("buildReminders: lembrete desligado, pago ou cancelado não envia", () => {
   }
 });
 
-test("buildReminders: preferência do aluno desligada", () => {
-  const rows = buildReminders({
-    payments: [pay({ due_date: TODAY })],
-    students,
-    settingsByPersonal: new Map(),
-    today: TODAY,
-    studentWants: () => false,
-  });
-  assert.equal(rows.length, 0);
-});
-
-test("whatsappLink e mensagem de cobrança", () => {
-  assert.equal(whatsappLink(null, "x"), null);
-  assert.equal(whatsappLink("123", "x"), null);
-  assert.match(whatsappLink("(11) 98888-7777", "oi")!, /^https:\/\/wa\.me\/5511988887777\?text=oi$/);
-  assert.match(whatsappLink("5511988887777", "oi")!, /wa\.me\/5511988887777/);
+test("whatsapp e mensagem de cobrança", () => {
+  assert.equal(whatsappNumber(null), null);
+  assert.equal(whatsappNumber("123"), null);
+  assert.match(whatsappUrl("(11) 98888-7777", "oi"), /^https:\/\/wa\.me\/5511988887777\?text=oi$/);
+  assert.match(whatsappUrl("5511988887777", "oi"), /wa\.me\/5511988887777/);
   const msg = chargeMessage({ name: "Ana Souza", total: 250, oldestDue: "2026-10-10", payUrl: "https://pay/x" });
   assert.match(msg, /Oi, Ana!/);
   assert.match(msg, /10\/10\/2026/);

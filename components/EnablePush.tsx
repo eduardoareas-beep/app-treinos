@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { SW_URL } from "@/lib/offline";
+import { currentRegistration, registerServiceWorker } from "@/lib/sw";
 import { createClient } from "@/lib/supabase/client";
 import { Bell } from "@/components/Icons";
 
@@ -51,7 +51,7 @@ export default function EnablePush({
         return setState("unsupported");
       }
       if (Notification.permission === "denied") return setState("denied");
-      const reg = await navigator.serviceWorker.getRegistration("/sw.js");
+      const reg = await currentRegistration();
       const sub = await reg?.pushManager.getSubscription();
       setState(sub ? "on" : "off");
     })().catch(() => setState("unsupported"));
@@ -66,8 +66,8 @@ export default function EnablePush({
         setState(permission === "denied" ? "denied" : "off");
         return;
       }
-      const reg = await navigator.serviceWorker.register(SW_URL);
-      await navigator.serviceWorker.ready;
+      if (!(await registerServiceWorker())) throw new Error("Este navegador não aceitou o service worker.");
+      const reg = await navigator.serviceWorker.ready;
       const sub =
         (await reg.pushManager.getSubscription()) ??
         (await reg.pushManager.subscribe({
@@ -100,10 +100,13 @@ export default function EnablePush({
 
   async function disable() {
     setBusy(true);
-    const reg = await navigator.serviceWorker.getRegistration("/sw.js");
+    const reg = await currentRegistration();
     const sub = await reg?.pushManager.getSubscription();
     if (sub) {
-      await createClient().from("push_subscriptions").delete().eq("endpoint", sub.endpoint);
+      // Cancela no navegador mesmo se apagar a linha falhar: o envio que
+      // falhar depois com 410 remove a inscrição antiga.
+      const { error } = await createClient().from("push_subscriptions").delete().eq("endpoint", sub.endpoint);
+      if (error) console.error("push: inscrição não apagada", error.message);
       await sub.unsubscribe();
     }
     setBusy(false);

@@ -1,4 +1,7 @@
+import { formatKg } from "@/lib/format";
 import type { WorkoutItem } from "@/lib/types";
+import { setsTotal, type PrevSets } from "@/lib/progress";
+import { LOWER_BODY_GROUPS } from "@/lib/types";
 
 // Sugestão automática de carga (docs/specs-progressao-offline-saude.md, 2a).
 
@@ -11,8 +14,6 @@ export const PROGRESSION_LABEL: Record<ProgressionType, string> = {
   none: "Sem progressão",
 };
 
-export type PrevSet = { reps: number | null; load_kg: number | null };
-
 export type Suggestion = {
   kind: "up" | "same" | "down" | "none";
   load: number | null;
@@ -20,10 +21,9 @@ export type Suggestion = {
   reason: string | null;
 };
 
-const LOWER_BODY = ["Pernas", "Glúteos"];
 
 export function defaultStep(muscleGroup: string | null) {
-  return muscleGroup && LOWER_BODY.includes(muscleGroup) ? 5 : 2.5;
+  return muscleGroup && (LOWER_BODY_GROUPS as readonly string[]).includes(muscleGroup) ? 5 : 2.5;
 }
 
 // "8-12" → 8..12 · "10" → 10..10 · "30s", "até a falha" → null
@@ -34,21 +34,12 @@ export function parseRepRange(reps: string | null): { min: number; max: number }
   return { min: Math.min(...nums), max: Math.max(...nums) };
 }
 
-function setsTotal(sets: string | null) {
-  const nums = (sets?.match(/\d+/g) ?? []).map(Number);
-  return nums.length ? Math.max(...nums) : 1;
-}
-
-function fmt(n: number) {
-  return String(Math.round(n * 100) / 100).replace(".", ",");
-}
-
 const roundTo = (value: number, step: number) => Math.round(value / step) * step;
 
 // sessions: últimas sessões do exercício, mais recente primeiro (séries feitas).
 export function suggestLoad(
   item: Pick<WorkoutItem, "sets" | "reps" | "muscle_group"> & { progression?: Progression | null },
-  sessions: PrevSet[][],
+  sessions: PrevSets[],
 ): Suggestion {
   const progression = item.progression ?? { type: "double" };
   const last = sessions[0] ?? [];
@@ -74,13 +65,13 @@ export function suggestLoad(
       kind: "up",
       load: lastLoad + step,
       reps: isDouble ? range!.min : target,
-      reason: `você fez ${total}×${target} com ${fmt(lastLoad)} kg`,
+      reason: `você fez ${total}×${target} com ${formatKg(lastLoad)} kg`,
     };
   }
 
   // Falha em 2 sessões seguidas com a mesma carga: abaixo do mínimo da faixa
   const floor = range!.min;
-  const failed = (session: PrevSet[] | undefined) =>
+  const failed = (session: PrevSets | undefined) =>
     !!session &&
     session.some((s) => s.load_kg === lastLoad) &&
     session.filter((s) => s.load_kg === lastLoad).some((s) => (s.reps ?? 0) < floor);

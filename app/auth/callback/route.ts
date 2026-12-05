@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { safeNext } from "@/lib/routes";
 
 // Volta dos links enviados por e-mail pelo Supabase (recuperação de senha).
 // Aceita os dois formatos:
@@ -11,8 +12,7 @@ export async function GET(request: NextRequest) {
   const code = searchParams.get("code");
   const tokenHash = searchParams.get("token_hash");
   const type = searchParams.get("type") as EmailOtpType | null;
-  let next = searchParams.get("next") ?? "/redefinir-senha";
-  if (!next.startsWith("/") || next.startsWith("//")) next = "/redefinir-senha";
+  const next = safeNext(searchParams.get("next"), "/redefinir-senha");
 
   const supabase = await createClient();
   let ok = false;

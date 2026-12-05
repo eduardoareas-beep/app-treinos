@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { dispatchPush } from "@/lib/dispatchPush";
-import { QUEUE_EVENT, SW_URL, flushQueue, listQueue, precachePages, retryFailed, type QueuedSession } from "@/lib/offline";
+import { offlinePageUrls, registerServiceWorker, SW_MESSAGE } from "@/lib/sw";
+import { QUEUE_EVENT, flushQueue, listQueue, precachePages, retryFailed, type QueuedSession } from "@/lib/offline";
 
 const RETRY_MS = 30_000;
 
@@ -28,7 +29,7 @@ export default function OfflineManager() {
 
   useEffect(() => {
     setOnline(navigator.onLine);
-    navigator.serviceWorker?.register(SW_URL).catch(() => {});
+    registerServiceWorker();
     refresh();
     flush();
 
@@ -38,7 +39,7 @@ export default function OfflineManager() {
     };
     const goOffline = () => setOnline(false);
     const onVisible = () => document.visibilityState === "visible" && flush();
-    const onSwMessage = (e: MessageEvent) => e.data?.type === "flush" && flush();
+    const onSwMessage = (e: MessageEvent) => e.data?.type === SW_MESSAGE.flush && flush();
 
     window.addEventListener("online", goOnline);
     window.addEventListener("offline", goOffline);
@@ -98,10 +99,10 @@ export default function OfflineManager() {
 }
 
 // Na tela inicial: guarda as páginas dos dias da ficha atual para uso offline.
-export function PrecacheDays({ urls }: { urls: string[] }) {
-  const key = urls.join("|");
+export function PrecacheDays({ dayIds }: { dayIds: string[] }) {
+  const key = dayIds.join("|");
   useEffect(() => {
-    if (urls.length && navigator.onLine) precachePages(["/treino", ...urls]);
+    if (dayIds.length && navigator.onLine) precachePages(offlinePageUrls(dayIds));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   return null;

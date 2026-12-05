@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { HOME } from "@/lib/routes";
 
 // Renova a sessão do Supabase a cada request e protege rotas.
 export async function updateSession(request: NextRequest) {
@@ -45,7 +46,7 @@ export async function updateSession(request: NextRequest) {
   const user = data?.claims;
 
   const path = request.nextUrl.pathname;
-  const isProtected = path.startsWith("/painel") || path.startsWith("/treino");
+  const isProtected = Object.values(HOME).some((home) => path.startsWith(home));
   const isAuthPage = path === "/login" || path === "/cadastro";
 
   if (!user && isProtected) {
@@ -55,9 +56,11 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // Já logado: a raiz decide a área pelo papel (o middleware não lê o perfil)
   if (user && isAuthPage) {
     const url = request.nextUrl.clone();
-    url.pathname = "/painel";
+    url.pathname = "/";
+    url.search = "";
     return NextResponse.redirect(url);
   }
 

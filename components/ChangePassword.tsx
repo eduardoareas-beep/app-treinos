@@ -3,7 +3,8 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
-import PasswordFields, { passwordErrorMessage, passwordProblem } from "@/components/PasswordFields";
+import PasswordFields from "@/components/PasswordFields";
+import { passwordErrorMessage, passwordProblem } from "@/lib/password";
 import PasswordInput from "@/components/PasswordInput";
 
 /** Alterar senha estando logado: confirma a senha atual antes de trocar. */

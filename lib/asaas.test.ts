@@ -58,19 +58,18 @@ test("parseEvent: aceita campos novos e rejeita payload sem id/event", () => {
   assert.equal(parseEvent({ id: "evt_2", event: "SUBSCRIPTION_CREATED", subscription: { id: "sub_1" } })?.payment, undefined);
 });
 
-test("paymentRow: pago preenche paid, data e valor líquido", () => {
+test("paymentRow: pago preenche status, data e valor líquido", () => {
   const row = paymentRow(
     { id: "pay_1", status: "RECEIVED", value: 250, netValue: 247.51, dueDate: "2026-11-10", invoiceUrl: "https://www.asaas.com/i/1", paymentDate: "2026-11-09" },
     "PAYMENT_RECEIVED",
     "pending",
   );
-  assert.equal(row.paid, true);
   assert.equal(row.status, "received");
   assert.equal(row.paid_date, "2026-11-09T12:00:00Z");
   assert.equal(row.net_amount, 247.51);
   assert.equal(row.amount, 250);
   const open = paymentRow({ id: "pay_2", status: "PENDING", value: 100 }, "PAYMENT_CREATED", null);
-  assert.equal(open.paid, false);
+  assert.equal(open.status, "pending");
   assert.equal(open.paid_date, null);
 });
 

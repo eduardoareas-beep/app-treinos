@@ -2,16 +2,15 @@
 
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import type { BillingSettings } from "@/lib/types";
+import { LIMITS, type BillingSettings } from "@/lib/types";
 import {
-  BLOCK_DAYS_MAX,
-  BLOCK_DAYS_MIN,
   clampBlockDays,
   DEFAULT_REMINDERS,
   DEFAULT_TEXTS,
   REMINDER_LABEL,
   type ReminderKey,
 } from "@/lib/billing";
+import { friendlyError } from "@/lib/errorMessage";
 
 const KEYS = Object.keys(REMINDER_LABEL) as ReminderKey[];
 
@@ -55,7 +54,7 @@ export default function BillingSettingsCard({
       });
     if (e) {
       setState("error");
-      setError(e.message);
+      setError(friendlyError(e));
       return;
     }
     setDays(String(clampBlockDays(parseInt(days, 10))));
@@ -78,7 +77,7 @@ export default function BillingSettingsCard({
               type="button"
               aria-pressed={policy === value}
               onClick={() => setPolicy(value)}
-              className={`btn-ghost ${policy === value ? "border-brand-300 text-brand-300" : ""}`}
+              className="btn-ghost"
             >
               {label}
             </button>
@@ -87,7 +86,7 @@ export default function BillingSettingsCard({
         {policy === "bloquear" ? (
           <div className="mt-3">
             <label className="label" htmlFor="bs-days">
-              Bloquear depois de quantos dias de atraso ({BLOCK_DAYS_MIN} a {BLOCK_DAYS_MAX})
+              Bloquear depois de quantos dias de atraso ({LIMITS.blockAfterDays.min} a {LIMITS.blockAfterDays.max})
             </label>
             <input id="bs-days" className="input" inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} />
             <p className="mt-2 text-xs text-zinc-500">

@@ -9,6 +9,9 @@ import { Users, Plus } from "@/components/Icons";
 import { sortByAttention, STATUS_INFO, type Adherence, type AdherenceStatus } from "@/lib/adherence";
 import ApplyTemplateDialog from "@/components/ApplyTemplateDialog";
 import { CHURN_INFO, sortByRisk, type ChurnLevel, type ChurnRisk } from "@/lib/churn";
+import { normalizeEmail, normalizeName } from "@/lib/text";
+import { parsePhone } from "@/lib/phone";
+import { friendlyError } from "@/lib/errorMessage";
 
 type SortKey = "recentes" | "status" | "adesao" | "ultimo" | "risco";
 
@@ -30,16 +33,16 @@ export default function AlunosClient({
   initialNew?: boolean;
 }) {
   const router = useRouter();
-  const [students] = useState<Student[]>(initialStudents);
+  const students = initialStudents;
   const [statusFilter, setStatusFilter] = useState<AdherenceStatus | null>(initialStatus);
   const [riskFilter, setRiskFilter] = useState<ChurnLevel | null>(initialRisk);
   const [sortKey, setSortKey] = useState<SortKey>(initialRisk ? "risco" : initialStatus ? "status" : "recentes");
 
   const [query, setQuery] = useState("");
-  const needle = normalize(query.trim());
+  const needle = normalizeName(query.trim());
 
   const visible = students
-    .filter((s) => !needle || normalize(`${s.full_name} ${s.email ?? ""} ${s.phone ?? ""}`).includes(needle))
+    .filter((s) => !needle || normalizeName(`${s.full_name} ${s.email ?? ""} ${s.phone ?? ""}`).includes(needle))
     .filter((s) => !statusFilter || adherence[s.id]?.status === statusFilter)
     .filter((s) => !riskFilter || risk[s.id]?.level === riskFilter)
     .sort((a, b) => {
@@ -100,8 +103,8 @@ export default function AlunosClient({
       .insert({
         personal_id: personalId,
         full_name: fullName.trim(),
-        email: email.trim() || null,
-        phone: phone.trim() || null,
+        email: normalizeEmail(email).value,
+        phone: parsePhone(phone).display || null,
         goal: goal.trim() || null,
       })
       .select()
@@ -110,7 +113,7 @@ export default function AlunosClient({
     setSaving(false);
 
     if (insertError || !data) {
-      setError(insertError?.message ?? "Não foi possível salvar o aluno.");
+      setError(friendlyError(insertError, "Não foi possível salvar o aluno."));
       return;
     }
 
@@ -296,7 +299,8 @@ export default function AlunosClient({
               setStatusFilter(null);
               setRiskFilter(null);
             }}
-            className={`chip ${statusFilter == null && riskFilter == null ? "border-brand-300 text-brand-300" : ""}`}
+            aria-pressed={statusFilter == null && riskFilter == null}
+            className="chip"
           >
             Todos
           </button>
@@ -305,7 +309,8 @@ export default function AlunosClient({
               key={st}
               type="button"
               onClick={() => setStatusFilter(statusFilter === st ? null : st)}
-              className={`chip gap-1.5 ${statusFilter === st ? "border-brand-300 text-brand-300" : ""}`}
+              aria-pressed={statusFilter === st}
+              className="chip gap-1.5"
             >
               <span className={`h-2 w-2 rounded-full ${STATUS_INFO[st].color}`} />
               {STATUS_INFO[st].label}
@@ -317,7 +322,8 @@ export default function AlunosClient({
               setRiskFilter(riskFilter === "alto" ? null : "alto");
               if (riskFilter !== "alto") setSortKey("risco");
             }}
-            className={`chip gap-1.5 ${riskFilter === "alto" ? "border-brand-300 text-brand-300" : ""}`}
+            aria-pressed={riskFilter === "alto"}
+            className="chip gap-1.5"
           >
             <span className={`h-2 w-2 rounded-full ${CHURN_INFO.alto.color}`} />
             {CHURN_INFO.alto.label}
@@ -427,9 +433,4 @@ export default function AlunosClient({
       )}
     </div>
   );
-}
-
-// Busca sem diferenciar maiúsculas nem acentos ("jose" encontra "José")
-function normalize(text: string) {
-  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }

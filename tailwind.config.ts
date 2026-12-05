@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import { THEME_DARK } from "./lib/themeShared";
 
 const config: Config = {
   content: [
@@ -28,7 +29,7 @@ const config: Config = {
           600: "rgb(var(--ink-600) / <alpha-value>)",
         },
         // Texto sobre superfícies de cor viva (botão verde etc.): sempre escuro, nos dois temas.
-        "on-brand": "#0a0b0d",
+        "on-brand": THEME_DARK,
         // A escala zinc troca com o tema (ver globals.css).
         zinc: Object.fromEntries(
           [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((n) => [

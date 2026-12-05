@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { useCopy } from "@/lib/useCopy";
 import { Check, Copy } from "@/components/Icons";
 import QrCode from "@/components/QrCode";
-import { inviteMessage, whatsappUrl } from "@/lib/invites";
+import { inviteMessage } from "@/lib/invites";
+import { whatsappUrl } from "@/lib/phone";
 
 /** Link recém-gerado: copiar, WhatsApp (texto editável) e QR code. */
 export default function InviteLinks({
@@ -19,23 +21,14 @@ export default function InviteLinks({
 }) {
   const [text, setText] = useState(() => inviteMessage(personalName, studentName, url));
   const [showQr, setShowQr] = useState(false);
-  const [copied, setCopied] = useState(false);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // sem acesso à área de transferência: o link está visível para copiar à mão
-    }
-  }
+  // Sem acesso à área de transferência, o link continua visível para copiar à mão
+  const { copied, copy } = useCopy();
 
   return (
     <div className="space-y-3 text-left">
       <div className="flex items-center gap-2">
         <input readOnly aria-label="Link do convite" className="input min-w-0 flex-1 text-xs" value={url} onFocus={(e) => e.target.select()} />
-        <button type="button" onClick={copy} className="btn-ghost shrink-0">
+        <button type="button" onClick={() => copy(url)} className="btn-ghost shrink-0">
           {copied ? <Check width={16} height={16} /> : <Copy width={16} height={16} />}
           {copied ? "Copiado" : "Copiar"}
         </button>

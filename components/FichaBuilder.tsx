@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import type { BlockConfig, Exercise, ItemKind, ScheduleEntry, Workout, WorkoutDay, WorkoutItem } from "@/lib/types";
@@ -15,8 +15,12 @@ import { itemFromCatalog, itemFromExercise, type PickerOption } from "@/lib/exer
 import { ChevronLeft, ChevronRight, Copy, GripVertical, More, Plus, Print, Trash } from "@/components/Icons";
 import { confirmDialog } from "@/lib/confirmDialog";
 import { toast } from "@/lib/toast";
+import { deleteWithUndo } from "@/lib/deleteWithUndo";
 import { friendlyError } from "@/lib/errorMessage";
-import { omitId } from "@/lib/omit";
+import { duplicateDay } from "@/lib/workouts";
+import { saveRow, inList } from "@/lib/saveRow";
+import { useClickOutside } from "@/lib/useClickOutside";
+import { newItemRow, nextOrder } from "@/lib/workouts";
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
@@ -67,24 +71,13 @@ export default function FichaBuilder({
 
   async function handleWorkoutBlur(field: "name" | "goal", value: string) {
     const parsed = field === "goal" && value.trim() === "" ? null : value;
-    setWorkout((prev) => ({ ...prev, [field]: parsed }));
-
-    const { error } = await supabase
-      .from("workouts")
-      .update({ [field]: parsed })
-      .eq("id", workoutId);
-    if (error) toast.error(friendlyError(error));
+    await saveRow(supabase, "workouts", workout, { [field]: parsed }, setWorkout);
   }
 
   async function handleDayTitleBlur(dayId: string, value: string) {
-    const parsed = value.trim() === "" ? null : value;
-    setDays((prev) => prev.map((d) => (d.id === dayId ? { ...d, title: parsed } : d)));
-
-    const { error } = await supabase
-      .from("workout_days")
-      .update({ title: parsed })
-      .eq("id", dayId);
-    if (error) toast.error(friendlyError(error));
+    const day = days.find((d) => d.id === dayId);
+    if (!day) return;
+    await saveRow(supabase, "workout_days", day, { title: value.trim() === "" ? null : value }, inList(setDays, dayId));
   }
 
   async function handleDeleteDay(dayId: string) {
@@ -108,11 +101,12 @@ export default function FichaBuilder({
 
   async function handleAddDay() {
     setAddingDay(true);
-    const label = ALPHABET[days.length] ?? String(days.length + 1);
+    const order = nextOrder(days);
+    const label = ALPHABET[order] ?? String(order + 1);
 
     const { data, error } = await supabase
       .from("workout_days")
-      .insert({ workout_id: workoutId, label, order_index: days.length })
+      .insert({ workout_id: workoutId, label, order_index: order })
       .select()
       .single();
 
@@ -131,120 +125,47 @@ export default function FichaBuilder({
     if (!sourceDay || duplicatingDayId) return;
 
     setDuplicatingDayId(dayId);
-    const nextOrder = days.reduce((max, day) => Math.max(max, day.order_index), -1) + 1;
-    const label = ALPHABET[nextOrder] ?? String(nextOrder + 1);
-    const copiedTitle = sourceDay.title ? `${sourceDay.title} (cópia)` : null;
-
-    const { data: newDay, error: dayError } = await supabase
-      .from("workout_days")
-      .insert({ workout_id: workoutId, label, title: copiedTitle, order_index: nextOrder })
-      .select()
-      .single();
-
-    if (dayError || !newDay) {
+    try {
+      const { day, items: copied } = await duplicateDay(supabase, dayId);
+      setDays((prev) => [...prev, day]);
+      setItems((prev) => [...prev, ...copied]);
+      toast.success(`Dia ${sourceDay.label} duplicado como ${day.label}.`);
+    } catch (e) {
+      toast.error(friendlyError(e, "Não foi possível duplicar o dia."));
+    } finally {
       setDuplicatingDayId(null);
-      toast.error(dayError ? friendlyError(dayError) : "Não foi possível duplicar o dia.");
-      return;
     }
-
-    const sourceItems = items
-      .filter((item) => item.day_id === dayId)
-      .sort((a, b) => a.order_index - b.order_index);
-
-    if (sourceItems.length > 0) {
-      const copies = sourceItems.map((item, index) => ({
-        day_id: newDay.id,
-        exercise_id: item.exercise_id,
-        catalog_id: item.catalog_id ?? null,
-        name: item.name,
-        muscle_group: item.muscle_group,
-        image_url: item.image_url,
-        image2_url: item.image2_url,
-        media_url: item.media_url,
-        sets: item.sets,
-        reps: item.reps,
-        load: item.load,
-        rest_seconds: item.rest_seconds,
-        notes: item.notes,
-        order_index: index,
-        kind: item.kind,
-        config: item.config,
-        progression: item.progression,
-      }));
-
-      const { data: copiedItems, error: itemsError } = await supabase
-        .from("workout_items")
-        .insert(copies)
-        .select();
-
-      if (itemsError || !copiedItems) {
-        // Remove o dia recém-criado para não deixar uma cópia incompleta.
-        await supabase.from("workout_days").delete().eq("id", newDay.id);
-        setDuplicatingDayId(null);
-        toast.error(itemsError ? friendlyError(itemsError) : "Não foi possível copiar os exercícios.");
-        return;
-      }
-
-      setItems((prev) => [...prev, ...(copiedItems as WorkoutItem[])]);
-    }
-
-    setDays((prev) => [...prev, newDay as WorkoutDay]);
-    setDuplicatingDayId(null);
-    toast.success(`Dia ${sourceDay.label} duplicado como ${label}.`);
   }
 
-  async function handleItemFieldBlur(itemId: string, field: ItemTextField, value: string) {
-    const parsed = value.trim() === "" ? null : value;
-    setItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, [field]: parsed } : i)));
-
-    const { error } = await supabase
-      .from("workout_items")
-      .update({ [field]: parsed })
-      .eq("id", itemId);
-    if (error) toast.error(friendlyError(error));
+  function saveItem(itemId: string, patch: Partial<WorkoutItem>) {
+    const item = items.find((i) => i.id === itemId);
+    if (item) void saveRow(supabase, "workout_items", item, patch, inList(setItems, itemId));
   }
 
-  async function handleItemRestBlur(itemId: string, value: string) {
-    const parsed = value.trim() === "" ? null : parseInt(value, 10);
-    setItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, rest_seconds: parsed } : i)));
-
-    const { error } = await supabase
-      .from("workout_items")
-      .update({ rest_seconds: parsed })
-      .eq("id", itemId);
-    if (error) toast.error(friendlyError(error));
+  function handleItemFieldBlur(itemId: string, field: ItemTextField, value: string) {
+    saveItem(itemId, { [field]: value.trim() === "" ? null : value });
   }
 
-  async function handleItemProgressionChange(itemId: string, progression: Progression) {
-    setItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, progression } : i)));
-
-    const { error } = await supabase.from("workout_items").update({ progression }).eq("id", itemId);
-    if (error) toast.error(friendlyError(error));
+  function handleItemRestBlur(itemId: string, value: string) {
+    saveItem(itemId, { rest_seconds: value.trim() === "" ? null : parseInt(value, 10) });
   }
 
-  async function handleItemConfigChange(itemId: string, config: BlockConfig) {
-    setItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, config } : i)));
+  function handleItemProgressionChange(itemId: string, progression: Progression) {
+    saveItem(itemId, { progression });
+  }
 
-    const { error } = await supabase.from("workout_items").update({ config }).eq("id", itemId);
-    if (error) toast.error(friendlyError(error));
+  function handleItemConfigChange(itemId: string, config: BlockConfig) {
+    saveItem(itemId, { config });
   }
 
   async function handleDeleteItem(itemId: string) {
     const item = items.find((i) => i.id === itemId);
-    const { error } = await supabase.from("workout_items").delete().eq("id", itemId);
-    if (error) {
-      toast.error(friendlyError(error));
-      return;
-    }
-
-    setItems((prev) => prev.filter((i) => i.id !== itemId));
-    if (item) {
-      toast.undo("Exercício removido da ficha.", async () => {
-        const rest = omitId(item);
-        const { data } = await supabase.from("workout_items").insert(rest).select().single();
-        if (data) setItems((prev) => [...prev, data as WorkoutItem]);
-      });
-    }
+    if (!item) return;
+    await deleteWithUndo(supabase, "workout_items", item, {
+      message: "Exercício removido da ficha.",
+      onDeleted: () => setItems((prev) => prev.filter((i) => i.id !== itemId)),
+      onRestored: (row) => setItems((prev) => [...prev, row]),
+    });
   }
 
   function handleItemAdded(item: WorkoutItem) {
@@ -281,12 +202,22 @@ export default function FichaBuilder({
       .map((i, idx) => ({ ...i, order_index: idx }))
       .filter((i) => items.find((o) => o.id === i.id)!.order_index !== i.order_index);
     if (changed.length === 0) return;
+    const before = items;
     setItems((prev) => prev.map((i) => changed.find((c) => c.id === i.id) ?? i));
     const results = await Promise.all(
       changed.map((c) => supabase.from("workout_items").update({ order_index: c.order_index }).eq("id", c.id)),
     );
     const failed = results.find((r) => r.error);
-    if (failed?.error) toast.error(friendlyError(failed.error));
+    if (failed?.error) {
+      toast.error(friendlyError(failed.error));
+      // Recarrega a ordem do banco: parte das linhas pode ter sido gravada
+      const { data } = await supabase
+        .from("workout_items")
+        .select("id, order_index")
+        .in("id", changed.map((c) => c.id));
+      const saved = new Map((data ?? []).map((r) => [r.id as string, r.order_index as number]));
+      setItems(before.map((i) => (saved.has(i.id) ? { ...i, order_index: saved.get(i.id)! } : i)));
+    }
   }
 
   return (
@@ -458,21 +389,22 @@ function DayCard({
     setAddingItem(true);
     const { data, error } = await supabase
       .from("workout_items")
-      .insert({
-        day_id: day.id,
-        exercise_id: chosen?.exercise_id ?? null,
-        catalog_id: chosen?.catalog_id ?? null,
-        name,
-        muscle_group: chosen?.muscle_group ?? null,
-        image_url: chosen?.image_url ?? null,
-        image2_url: chosen?.image2_url ?? null,
-        media_url: chosen?.media_url ?? null,
-        sets: block ? null : "3",
-        reps: block ? null : "12",
-        kind: newKind,
-        config: DEFAULT_CONFIG[newKind],
-        order_index: items.length,
-      })
+      .insert(
+        newItemRow(
+          day.id,
+          {
+            exercise_id: chosen?.exercise_id ?? null,
+            catalog_id: chosen?.catalog_id ?? null,
+            name,
+            muscle_group: chosen?.muscle_group ?? null,
+            image_url: chosen?.image_url ?? null,
+            image2_url: chosen?.image2_url ?? null,
+            media_url: chosen?.media_url ?? null,
+          },
+          newKind,
+          nextOrder(items),
+        ),
+      )
       .select()
       .single();
     setAddingItem(false);
@@ -508,8 +440,8 @@ function DayCard({
           disabled={duplicating}
           aria-label={`Duplicar dia ${day.label}`}
           title="Duplicar dia de treino"
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700
-                     text-zinc-400 hover:bg-ink-800 hover:text-brand-300 disabled:opacity-50"
+          className="btn-icon
+                     text-zinc-400 hover:text-brand-300 disabled:opacity-50"
         >
           <Copy width={16} height={16} />
         </button>
@@ -517,8 +449,8 @@ function DayCard({
           type="button"
           onClick={() => onDeleteDay(day.id)}
           aria-label="Excluir dia"
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700
-                     text-zinc-400 hover:bg-ink-800 hover:text-red-400"
+          className="btn-icon
+                     text-zinc-400 hover:text-red-400"
         >
           <Trash width={16} height={16} />
         </button>
@@ -909,12 +841,7 @@ function ActionsMenu({
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [open]);
+  useClickOutside(ref, open, () => setOpen(false));
   const itemClass = "flex w-full items-center gap-2 px-4 py-3 text-left text-sm text-zinc-200 hover:bg-ink-800";
   return (
     <div ref={ref} className="relative">

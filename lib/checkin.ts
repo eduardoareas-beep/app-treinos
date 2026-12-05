@@ -1,4 +1,4 @@
-import type { CheckinQuestion } from "@/lib/types";
+import type { CheckinQuestion, CheckinResponseStatus } from "@/lib/types";
 import { addDays, weekdayOf } from "@/lib/dates";
 
 // Domingo da semana que contém `iso` (YYYY-MM-DD).
@@ -19,4 +19,9 @@ export const DEFAULT_CHECKIN_QUESTIONS: CheckinQuestion[] = [
 
 export function questionLabel(questions: CheckinQuestion[], id: string): string {
   return questions.find((q) => q.id === id)?.label ?? id;
+}
+
+/** O aluno respondeu o check-in da semana (enviado ou já respondido pelo personal). */
+export function isCheckinAnswered(status: CheckinResponseStatus): boolean {
+  return status === "enviado" || status === "respondido";
 }

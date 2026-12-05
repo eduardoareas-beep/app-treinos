@@ -1,4 +1,17 @@
-import { addDays, diffDays } from "@/lib/dates";
+import { toCsv } from "@/lib/csv";
+import { formatBRL, formatDateBR, roundMoney } from "@/lib/format";
+import { firstName } from "@/lib/text";
+import { addDays, diffDays, shiftMonth } from "@/lib/dates";
+import { LIMITS, PAYMENT_STATUSES, type BillingPolicy, type Cycle, type PaymentStatus, type SubscriptionStatus } from "@/lib/types";
+import type { NotificationRow } from "@/lib/notifications";
+
+/** Tipo, tela e chave de dedupe de um aviso sobre uma cobrança: quem recebe decide a tela; o evento, a chave. */
+export function paymentNotice(paymentId: string, event: string, to: "personal" | "aluno") {
+  const dedupe_key = `pagamento:${paymentId}:${event}`;
+  return to === "personal"
+    ? ({ type: "billing_personal", url: "/painel/financeiro", dedupe_key } as const)
+    : ({ type: "billing", url: "/treino/pagamentos", dedupe_key } as const);
+}
 
 // Cobrança: lógica pura (sem banco), usada pelo cron, pelo Financeiro e pelos testes.
 // O SQL `my_billing_status()` espelha billingStatus(); mantenha os dois iguais.
@@ -8,13 +21,10 @@ export type BillingPayment = {
   student_id: string;
   amount: number;
   due_date: string; // YYYY-MM-DD
-  paid: boolean;
-  status?: string | null;
+  status: PaymentStatus;
 };
 
-export type BillingPolicy = "avisar" | "bloquear";
 export type BillingStatus = "ok" | "atrasado" | "bloqueado";
-export type Cycle = "MONTHLY" | "QUARTERLY" | "SEMIANNUALLY";
 
 export const CYCLE_MONTHS: Record<Cycle, number> = { MONTHLY: 1, QUARTERLY: 3, SEMIANNUALLY: 6 };
 export const CYCLE_LABEL: Record<Cycle, string> = {
@@ -53,25 +63,47 @@ export const DEFAULT_TEXTS: Record<ReminderKey, { title: string; body: string }>
   d_plus_7: { title: "Mensalidade em atraso", body: "{valor} venceu em {vencimento}. Toque para pagar." },
 };
 
-export const BLOCK_DAYS_MIN = 3;
-export const BLOCK_DAYS_MAX = 30;
 
-export function formatBRL(value: number): string {
-  return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-}
+// A situação de uma cobrança vem só de `status`; a coluna `paid` do banco é
+// gerada a partir dele (supabase/schema.sql), então nunca diverge.
+type WithStatus = { status: PaymentStatus | string };
 
-export function formatDateBR(iso: string): string {
-  const [y, m, d] = iso.split("-");
-  return `${d}/${m}/${y}`;
+export function isPaid(p: WithStatus): boolean {
+  return p.status === "confirmed" || p.status === "received";
 }
 
 /** Cobrança que conta no financeiro (cancelada/estornada fica de fora). */
-export function isActive(p: Pick<BillingPayment, "status">): boolean {
+export function isActive(p: WithStatus): boolean {
   return p.status !== "canceled" && p.status !== "refunded";
 }
 
-export function isOpen(p: BillingPayment): boolean {
-  return !p.paid && isActive(p);
+export function isOpen(p: WithStatus): boolean {
+  return isActive(p) && !isPaid(p);
+}
+
+/** Status em aberto, para filtrar no banco: `.in("status", OPEN_STATUSES)`. */
+export const OPEN_STATUSES = PAYMENT_STATUSES.filter((status) => isOpen({ status }));
+
+/** Baixa manual: o personal marca (ou desmarca) uma cobrança como paga. */
+export function manualPaidPatch(paid: boolean, now = new Date().toISOString()) {
+  return { status: (paid ? "received" : "pending") as PaymentStatus, paid_date: paid ? now : null };
+}
+
+/** Cobrança de uma mensalidade manual num vencimento (cron e primeira cobrança no Financeiro). */
+export function manualCharge(
+  sub: { id: string; personal_id: string; student_id: string; description: string; amount: number },
+  dueDate: string,
+) {
+  return {
+    personal_id: sub.personal_id,
+    student_id: sub.student_id,
+    subscription_id: sub.id,
+    description: sub.description,
+    amount: sub.amount,
+    due_date: dueDate,
+    provider: "manual" as const,
+    status: "pending" as const,
+  };
 }
 
 /** Dias de atraso (0 no vencimento; negativo antes dele). */
@@ -79,13 +111,13 @@ export function daysLate(dueDate: string, today: string): number {
   return diffDays(today, dueDate);
 }
 
-export function isOverdue(p: BillingPayment, today: string): boolean {
+export function isOverdue(p: WithStatus & { due_date: string }, today: string): boolean {
   return isOpen(p) && p.due_date < today;
 }
 
 export function clampBlockDays(n: number): number {
   if (!Number.isFinite(n)) return 7;
-  return Math.min(BLOCK_DAYS_MAX, Math.max(BLOCK_DAYS_MIN, Math.round(n)));
+  return Math.min(LIMITS.blockAfterDays.max, Math.max(LIMITS.blockAfterDays.min, Math.round(n)));
 }
 
 /**
@@ -132,39 +164,29 @@ export function summarizeMonth(payments: BillingPayment[], month: string, today:
     if (!isActive(p) || monthOf(p.due_date) !== month) continue;
     const amount = Number(p.amount);
     cobrado += amount;
-    if (p.paid) recebido += amount;
+    if (isPaid(p)) recebido += amount;
     else {
       aReceber += amount;
       if (p.due_date < today) atrasado += amount;
     }
   }
-  const round = (n: number) => Math.round(n * 100) / 100;
   return {
-    cobrado: round(cobrado),
-    recebido: round(recebido),
-    aReceber: round(aReceber),
-    atrasado: round(atrasado),
+    cobrado: roundMoney(cobrado),
+    recebido: roundMoney(recebido),
+    aReceber: roundMoney(aReceber),
+    atrasado: roundMoney(atrasado),
     inadimplencia: cobrado > 0 ? Math.round((atrasado / cobrado) * 1000) / 10 : 0,
   };
 }
 
 /** Faturamento (recebido) dos últimos `count` meses, do mais antigo ao mais novo. */
 export function revenueByMonth(payments: BillingPayment[], endMonth: string, count: number) {
-  const months: string[] = [];
-  let [y, m] = endMonth.split("-").map(Number);
-  for (let i = 0; i < count; i++) {
-    months.unshift(`${y}-${String(m).padStart(2, "0")}`);
-    m -= 1;
-    if (m === 0) {
-      m = 12;
-      y -= 1;
-    }
-  }
+  const months = Array.from({ length: count }, (_, i) => shiftMonth(endMonth, i + 1 - count));
   return months.map((month) => ({
     month,
     recebido: Math.round(
       payments
-        .filter((p) => p.paid && isActive(p) && monthOf(p.due_date) === month)
+        .filter((p) => isPaid(p) && monthOf(p.due_date) === month)
         .reduce((s, p) => s + Number(p.amount), 0) * 100,
     ) / 100,
   }));
@@ -195,7 +217,7 @@ export function debtors(payments: BillingPayment[], today: string): Debtor[] {
         paymentIds: [p.id],
       });
     } else {
-      cur.total = Math.round((cur.total + Number(p.amount)) * 100) / 100;
+      cur.total = roundMoney(cur.total + Number(p.amount));
       cur.count += 1;
       cur.paymentIds.push(p.id);
       if (p.due_date < cur.oldestDue) {
@@ -214,16 +236,18 @@ export type SubscriptionLite = {
   due_day: number; // 1..28
   cycle: Cycle;
   start_date: string; // primeira competência
-  status: "active" | "canceled";
+  status: SubscriptionStatus;
 };
+
+/** Descrição da mensalidade quando o personal não escreve outra. */
+export const DEFAULT_SUBSCRIPTION_DESCRIPTION = "Mensalidade";
+
+const clampDueDay = (d: number) => Math.min(LIMITS.dueDay.max, Math.max(LIMITS.dueDay.min, d));
+const isoDate = (y: number, m: number, d: number) =>
+  `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 
 /** Antecedência com que a cobrança do ciclo é criada. */
 export const CHARGE_LEAD_DAYS = 5;
-
-function addMonths(year: number, month: number, n: number): [number, number] {
-  const idx = year * 12 + (month - 1) + n;
-  return [Math.floor(idx / 12), (idx % 12) + 1];
-}
 
 /**
  * Vencimentos da assinatura que devem virar cobrança hoje: os que vencem entre
@@ -232,14 +256,14 @@ function addMonths(year: number, month: number, n: number): [number, number] {
  */
 export function dueDatesToCreate(sub: SubscriptionLite, today: string): string[] {
   if (sub.status !== "active") return [];
-  const day = Math.min(28, Math.max(1, sub.due_day));
+  const day = clampDueDay(sub.due_day);
   const step = CYCLE_MONTHS[sub.cycle];
   const horizon = addDays(today, CHARGE_LEAD_DAYS);
-  const [sy, sm] = sub.start_date.split("-").map(Number);
+  const firstMonth = sub.start_date.slice(0, 7);
   const out: string[] = [];
   for (let i = 0; i < 120; i++) {
-    const [y, m] = addMonths(sy, sm, i * step);
-    const due = `${y}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    const [y, m] = shiftMonth(firstMonth, i * step).split("-").map(Number);
+    const due = isoDate(y, m, day);
     if (due > horizon) break;
     if (due >= today && due >= sub.start_date) out.push(due);
   }
@@ -248,12 +272,13 @@ export function dueDatesToCreate(sub: SubscriptionLite, today: string): string[]
 
 /** Próximo vencimento a partir de hoje (hoje conta) para o dia escolhido; usado ao criar no Asaas. */
 export function nextDueDate(dueDay: number, today: string): string {
-  const day = Math.min(28, Math.max(1, dueDay));
-  const [y, m] = today.split("-").map(Number);
-  const thisMonth = `${y}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-  if (thisMonth >= today) return thisMonth;
-  const [ny, nm] = addMonths(y, m, 1);
-  return `${ny}-${String(nm).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  const day = clampDueDay(dueDay);
+  const dueIn = (month: string) => {
+    const [y, m] = month.split("-").map(Number);
+    return isoDate(y, m, day);
+  };
+  const thisMonth = dueIn(today.slice(0, 7));
+  return thisMonth >= today ? thisMonth : dueIn(shiftMonth(today.slice(0, 7), 1));
 }
 
 // ---------- Régua de lembretes ----------
@@ -261,15 +286,6 @@ export function nextDueDate(dueDay: number, today: string): string {
 export type ReminderSettings = {
   reminders: Partial<Record<ReminderKey, boolean>>;
   texts?: Partial<Record<ReminderKey, { title?: string; body?: string }>>;
-};
-
-export type ReminderRow = {
-  user_id: string;
-  type: "billing" | "billing_personal";
-  title: string;
-  body: string;
-  url: string;
-  dedupe_key: string;
 };
 
 export function reminderKeyFor(late: number): ReminderKey | null {
@@ -295,17 +311,15 @@ export type ReminderStudent = {
  * - aluno: no máximo 1 por dia (vence a cobrança mais atrasada);
  * - personal: 1 aviso no D+1 de cada cobrança, não conta no limite do aluno;
  * - `dedupe_key` por cobrança e tipo, então rodar o cron de novo não reenvia.
- * `studentWants` / `personalWants` aplicam as preferências de notificação.
+ * As preferências de notificação são aplicadas por notify() (lib/notifications).
  */
 export function buildReminders(input: {
   payments: BillingPayment[];
   students: ReminderStudent[];
   settingsByPersonal: Map<string, ReminderSettings>;
   today: string;
-  studentWants?: (userId: string) => boolean;
-  personalWants?: (userId: string) => boolean;
-}): ReminderRow[] {
-  const rows: ReminderRow[] = [];
+}): NotificationRow[] {
+  const rows: NotificationRow[] = [];
   const studentById = new Map(input.students.map((s) => [s.id, s]));
   const chosen = new Map<string, { p: BillingPayment; key: ReminderKey }>();
 
@@ -318,18 +332,16 @@ export function buildReminders(input: {
     const cfg = input.settingsByPersonal.get(s.personal_id);
     const enabled = { ...DEFAULT_REMINDERS, ...(cfg?.reminders ?? {}) };
 
-    if (key === "d_plus_1" && (input.personalWants?.(s.personal_id) ?? true)) {
+    if (key === "d_plus_1") {
       rows.push({
         user_id: s.personal_id,
-        type: "billing_personal",
-        title: `${s.full_name.split(" ")[0]} está em atraso (${formatBRL(Number(p.amount))})`,
+        ...paymentNotice(p.id, "personal_d1", "personal"),
+        title: `${firstName(s.full_name)} está em atraso (${formatBRL(Number(p.amount))})`,
         body: `Venceu em ${formatDateBR(p.due_date)}.`,
-        url: "/painel/financeiro",
-        dedupe_key: `pagamento:${p.id}:personal_d1`,
       });
     }
 
-    if (!enabled[key] || !s.user_id || !(input.studentWants?.(s.user_id) ?? true)) continue;
+    if (!enabled[key] || !s.user_id) continue;
     const cur = chosen.get(s.id);
     if (!cur || p.due_date < cur.p.due_date) chosen.set(s.id, { p, key });
   }
@@ -339,30 +351,21 @@ export function buildReminders(input: {
     const cfg = input.settingsByPersonal.get(s.personal_id);
     const text = { ...DEFAULT_TEXTS[key], ...(cfg?.texts?.[key] ?? {}) };
     const vars = {
-      nome: s.full_name.split(" ")[0],
+      nome: firstName(s.full_name),
       valor: formatBRL(Number(p.amount)),
       vencimento: formatDateBR(p.due_date),
     };
     rows.push({
       user_id: s.user_id!,
-      type: "billing",
+      ...paymentNotice(p.id, key, "aluno"),
       title: fillTemplate(text.title || DEFAULT_TEXTS[key].title, vars),
       body: fillTemplate(text.body || DEFAULT_TEXTS[key].body, vars),
-      url: "/treino/pagamentos",
-      dedupe_key: `pagamento:${p.id}:${key}`,
     });
   }
   return rows;
 }
 
-// ---------- WhatsApp e CSV ----------
-
-export function whatsappLink(phone: string | null | undefined, text: string): string | null {
-  const digits = (phone ?? "").replace(/\D/g, "");
-  if (digits.length < 10) return null;
-  const full = digits.startsWith("55") && digits.length >= 12 ? digits : `55${digits}`;
-  return `https://wa.me/${full}?text=${encodeURIComponent(text)}`;
-}
+// ---------- Mensagem e CSV ----------
 
 export function chargeMessage(input: {
   name: string;
@@ -372,7 +375,7 @@ export function chargeMessage(input: {
   pixKey?: string | null;
 }): string {
   const lines = [
-    `Oi, ${input.name.split(" ")[0]}! Tudo bem? Sua mensalidade de ${formatBRL(input.total)} venceu em ${formatDateBR(input.oldestDue)}.`,
+    `Oi, ${firstName(input.name)}! Tudo bem? Sua mensalidade de ${formatBRL(input.total)} venceu em ${formatDateBR(input.oldestDue)}.`,
   ];
   if (input.payUrl) lines.push(`Você paga por Pix ou cartão aqui: ${input.payUrl}`);
   else if (input.pixKey) lines.push(`Chave Pix: ${input.pixKey}`);
@@ -380,27 +383,19 @@ export function chargeMessage(input: {
   return lines.join("\n");
 }
 
-function csvCell(v: string | number): string {
-  const s = String(v);
-  return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
 /** CSV com `;` e vírgula decimal, para abrir direto no Excel brasileiro. */
 export function paymentsCsv(
   rows: { student: string; description: string; amount: number; due_date: string; paid: boolean; paid_date: string | null }[],
 ): string {
-  const head = ["Aluno", "Descrição", "Valor", "Vencimento", "Situação", "Pago em"];
-  const body = rows.map((r) =>
-    [
+  return toCsv([
+    ["Aluno", "Descrição", "Valor", "Vencimento", "Situação", "Pago em"],
+    ...rows.map((r) => [
       r.student,
       r.description,
       Number(r.amount).toFixed(2).replace(".", ","),
       formatDateBR(r.due_date),
       r.paid ? "Pago" : "Em aberto",
-      r.paid_date ? formatDateBR(r.paid_date.slice(0, 10)) : "",
-    ]
-      .map(csvCell)
-      .join(";"),
-  );
-  return "﻿" + [head.join(";"), ...body].join("\r\n");
+      r.paid_date ? formatDateBR(r.paid_date) : "",
+    ]),
+  ]);
 }

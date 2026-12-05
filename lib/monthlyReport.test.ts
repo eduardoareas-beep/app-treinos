@@ -31,7 +31,6 @@ function base(over: Partial<MonthlyReportInput> = {}): MonthlyReportInput {
     checkinWeeks: [],
     photos: [],
     workoutsPlanned: 0,
-    bestStreakWeeks: 0,
     ...over,
   };
 }

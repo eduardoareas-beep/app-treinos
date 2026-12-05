@@ -4,7 +4,7 @@ import "./globals.css";
 import ThemeSync from "@/components/ThemeSync";
 import Toaster from "@/components/Toaster";
 import ConfirmDialogHost from "@/components/ConfirmDialogHost";
-import { THEME_SCRIPT } from "@/lib/theme";
+import { THEME_DARK, THEME_LIGHT, THEME_SCRIPT } from "@/lib/themeShared";
 
 const geistSans = localFont({
   src: "./fonts/GeistVF.woff",
@@ -21,8 +21,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#0a0b0d" },
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: THEME_DARK },
+    { media: "(prefers-color-scheme: light)", color: THEME_LIGHT },
   ],
   // Preenche a tela até a borda (notch/barra de gestos do iPhone) e expõe
   // env(safe-area-inset-*), usado pelas barras fixas para não ficar sob o sistema.

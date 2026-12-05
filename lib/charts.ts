@@ -1,18 +1,13 @@
-import { addDays, toISODate, todayISO, weekdayOf } from "@/lib/dates";
+import { addDays, localDateOf, mondayOf, todayISO } from "@/lib/dates";
 import { computeAdherence, type AdherenceStatus } from "@/lib/adherence";
-import { normalizeName } from "@/lib/progress";
+import { normalizeName } from "@/lib/text";
 import { currentWorkout, plannedDays, type LogLite } from "@/lib/schedule";
 import type { ScheduleEntry, SessionSet, Student, Workout } from "@/lib/types";
+import { LOWER_BODY_GROUPS, UPPER_BODY_GROUPS } from "@/lib/types";
 
 // Cálculos dos gráficos (docs/specs-graficos.md). Funções puras: recebem os
 // dados já carregados e "hoje", para serem testáveis.
 
-const localDate = (ts: string) => toISODate(new Date(ts));
-
-// Segunda-feira da semana de uma data.
-export function mondayOf(iso: string) {
-  return addDays(iso, -((weekdayOf(iso) + 6) % 7));
-}
 
 // ---------------------------------------------------------------------------
 // 1. Adesão da carteira por semana
@@ -51,10 +46,10 @@ export function weeklyPortfolio(
     const counts: Record<PortfolioStatus, number> = { em_dia: 0, atencao: 0, em_risco: 0, sumido: 0 };
 
     for (const s of students) {
-      if (!s.user_id || localDate(s.created_at) > asOf) continue;
+      if (!s.user_id || localDateOf(s.created_at) > asOf) continue;
       const ws = workouts.filter((w) => w.student_id === s.id);
       if (!currentWorkout(ws, asOf)) continue;
-      const ls = logs.filter((l) => l.student_id === s.id && localDate(l.completed_at) <= asOf);
+      const ls = logs.filter((l) => l.student_id === s.id && localDateOf(l.completed_at) <= asOf);
       const status = computeAdherence(s, ws, schedule, ls, asOf).status as AdherenceStatus;
       if ((PORTFOLIO_STATUSES as readonly string[]).includes(status)) counts[status as PortfolioStatus]++;
     }
@@ -77,8 +72,6 @@ export function weeklyPortfolio(
 // ---------------------------------------------------------------------------
 
 export const OTHER_GROUP = "Outros";
-const UPPER = ["Peito", "Costas", "Ombros", "Bíceps", "Tríceps"];
-const LOWER = ["Pernas", "Glúteos"];
 export const PAIR_MIN_SETS = 8;
 export const BALANCE_MIN_SETS = 10;
 
@@ -126,7 +119,7 @@ export function groupCountsByDay(
   const counts = new Map<string, number>();
   for (const s of sets) {
     if (!s.done) continue;
-    const key = `${localDate(s.performed_at)}|${groupOf(s)}`;
+    const key = `${localDateOf(s.performed_at)}|${groupOf(s)}`;
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   return Array.from(counts.entries()).map(([key, n]) => {
@@ -153,7 +146,7 @@ export function muscleBalance(counts: GroupDayCount[], today = todayISO(), days 
     .sort((a, b) => b.sets - a.sets || b.prev - a.prev);
   const total = groups.reduce((n, g) => n + g.sets, 0);
   const n = (g: string) => cur.get(g) ?? 0;
-  const sum = (gs: string[]) => gs.reduce((acc, g) => acc + n(g), 0);
+  const sum = (gs: readonly string[]) => gs.reduce((acc, g) => acc + n(g), 0);
 
   const pair = (left: string, right: string, l: number, r: number): BalancePair => {
     const big = Math.max(l, r);
@@ -173,7 +166,7 @@ export function muscleBalance(counts: GroupDayCount[], today = todayISO(), days 
     pairs: [
       pair("Peito", "Costas", n("Peito"), n("Costas")),
       pair("Bíceps", "Tríceps", n("Bíceps"), n("Tríceps")),
-      pair("Superiores", "Inferiores", sum(UPPER), sum(LOWER)),
+      pair("Superiores", "Inferiores", sum(UPPER_BODY_GROUPS), sum(LOWER_BODY_GROUPS)),
     ],
   };
 }
@@ -206,7 +199,7 @@ export function weeklyStreak(
   const thisMonday = mondayOf(today);
   const daysByWeek = new Map<string, Set<string>>();
   for (const l of logs) {
-    const d = localDate(l.completed_at);
+    const d = localDateOf(l.completed_at);
     const wk = mondayOf(d);
     if (!daysByWeek.has(wk)) daysByWeek.set(wk, new Set());
     daysByWeek.get(wk)!.add(d);

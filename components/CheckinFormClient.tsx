@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { CheckinAnswerValue, CheckinForm, CheckinResponse } from "@/lib/types";
-import { todayISO } from "@/lib/dates";
+import { friendlyError } from "@/lib/errorMessage";
+import { BUCKETS, storagePath, upload } from "@/lib/supabase/storage";
 
 export default function CheckinFormClient({
   studentId,
@@ -30,11 +31,11 @@ export default function CheckinFormClient({
   }
 
   async function uploadPhoto(file: File) {
-    const ext = file.name.split(".").pop() || "jpg";
-    const path = `${studentId}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-    const { error: upError } = await supabase.storage.from("checkin-photos").upload(path, file, { contentType: file.type });
-    if (upError) {
-      setError(upError.message);
+    const path = storagePath.checkinPhoto(studentId, file);
+    try {
+      await upload(supabase, BUCKETS.checkinPhotos, path, file);
+    } catch (e) {
+      setError(friendlyError(e, "Não foi possível enviar a foto."));
       return;
     }
     setPhotos((prev) => [...prev, path]);
@@ -56,19 +57,10 @@ export default function CheckinFormClient({
     const { error: err } = await supabase.from("checkin_responses").upsert(payload, { onConflict: "student_id,week_start" });
     setSaving(false);
     if (err) {
-      setError(err.message);
+      setError(friendlyError(err));
       return;
     }
-    // Peso respondido alimenta os gráficos de avaliação (campo "peso" do modelo padrão).
-    const peso = answers["peso"];
-    if (status === "enviado" && typeof peso === "number" && peso > 0) {
-      await supabase.from("assessments").insert({
-        student_id: studentId,
-        personal_id: personalId,
-        date: todayISO(),
-        weight: peso,
-      });
-    }
+    // O peso respondido vira avaliação no banco (trigger checkin_weight_to_assessment).
     if (status === "enviado") setDone(true);
   }
 

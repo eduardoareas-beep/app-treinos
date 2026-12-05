@@ -6,6 +6,8 @@ import { createClient } from "@/lib/supabase/client";
 import { dispatchPush } from "@/lib/dispatchPush";
 import { STATUS_INFO, type Adherence, type AdherenceStatus } from "@/lib/adherence";
 import type { Student } from "@/lib/types";
+import { normalizeName } from "@/lib/text";
+import { friendlyError } from "@/lib/errorMessage";
 
 const MAX_STUDENTS = 50;
 
@@ -48,10 +50,10 @@ export default function ApplyTemplateDialog({
   }, []);
 
   const visible = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = normalizeName(search);
     return students.filter(
       (s) =>
-        (!q || s.full_name.toLowerCase().includes(q)) && (!status || adherence[s.id]?.status === status),
+        (!q || normalizeName(s.full_name).includes(q)) && (!status || adherence[s.id]?.status === status),
     );
   }, [students, adherence, search, status]);
 
@@ -85,12 +87,13 @@ export default function ApplyTemplateDialog({
     });
     setSaving(false);
     if (error) {
-      setMessage({ ok: false, text: error.message });
+      setMessage({ ok: false, text: friendlyError(error) });
       return;
     }
+    const count = ((data ?? []) as string[]).length;
     dispatchPush();
     router.refresh();
-    setMessage({ ok: true, text: `Ficha criada para ${data} aluno${data === 1 ? "" : "s"}.` });
+    setMessage({ ok: true, text: `Ficha criada para ${count} aluno${count === 1 ? "" : "s"}.` });
     setSelected(new Set());
   }
 

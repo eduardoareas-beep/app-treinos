@@ -1,12 +1,11 @@
-import { normalizeName } from "@/lib/progress";
-import type { Exercise, WorkoutItem } from "@/lib/types";
+import { normalizeName, searchTerms as terms } from "@/lib/text";
+import type { Exercise, SwapReason, WorkoutItem } from "@/lib/types";
+import { LOWER_BODY_GROUPS } from "@/lib/types";
 
 // Troca de exercício pelo aluno durante o treino (docs/specs-troca-exercicio.md).
 // Arquivo sem dependências de servidor: usado pela tela do aluno e pela rota de IA.
 
-export type SwapReason = "ocupado" | "sem_equipamento" | "desconforto";
-
-export const SWAP_REASONS: Record<SwapReason, string> = {
+export const SWAP_REASON_LABEL: Record<SwapReason, string> = {
   ocupado: "Equipamento ocupado",
   sem_equipamento: "Não tem na academia",
   desconforto: "Desconforto",
@@ -24,14 +23,12 @@ export type Swap = {
   source: "ia" | "lista";
 };
 
-const RELATED: Record<string, string[]> = {
-  Pernas: ["Glúteos"],
-  Glúteos: ["Pernas"],
-};
+// Grupos que se completam numa troca: os da parte inferior entre si
+const RELATED: Record<string, readonly string[]> = Object.fromEntries(
+  LOWER_BODY_GROUPS.map((g) => [g, LOWER_BODY_GROUPS.filter((o) => o !== g)]),
+);
 const MIN_SAME_GROUP = 3;
 
-const STOP = new Set(["com", "de", "da", "do", "na", "no", "em", "e", "a", "o", "para", "maquina"]);
-const terms = (s: string) => normalizeName(s).split(/[^a-z0-9]+/).filter((t) => t.length > 1 && !STOP.has(t));
 
 // Grupo do item: o da ficha ou, se vazio, o do exercício da biblioteca ligado a ele.
 export function groupOf(item: Pick<WorkoutItem, "muscle_group" | "exercise_id">, library: LibraryExercise[]) {

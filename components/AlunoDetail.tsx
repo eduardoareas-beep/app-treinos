@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useCopy } from "@/lib/useCopy";
 import Link from "next/link";
 import type {
   Anamnese,
@@ -22,19 +23,11 @@ import TreinosTab from "@/components/aluno/TreinosTab";
 import AvaliacoesTab from "@/components/aluno/AvaliacoesTab";
 import AnamneseTab from "@/components/aluno/AnamneseTab";
 import InviteCard, { type InviteInfo } from "@/components/InviteCard";
-import { reengageMessage, whatsappUrl } from "@/lib/invites";
-import { CHURN_INFO, type ChurnRisk } from "@/lib/churn";
+import { whatsappUrl } from "@/lib/phone";
+import { CHURN_INFO, type ChurnRisk, reengageMessage } from "@/lib/churn";
+import { firstName } from "@/lib/text";
 
 type Tab = "treinos" | "frequencia" | "evolucao" | "avaliacoes" | "anamnese";
-
-// Ação sugerida por categoria de motivo de risco — não é 1 ação por motivo (ficaria repetitivo
-// quando há vários motivos da mesma categoria), é 1 ação por categoria presente nos motivos.
-function riskCategories(reasons: string[]) {
-  return {
-    inactivity: reasons.some((r) => /sem treinar|nunca treinou|não abre o app|frequência caiu/.test(r)),
-    billing: reasons.some((r) => /mensalidade/.test(r)),
-  };
-}
 
 export default function AlunoDetail({
   personalId,
@@ -68,7 +61,14 @@ export default function AlunoDetail({
   initialAnamnese: Anamnese | null;
 }) {
   const [tab, setTab] = useState<Tab>("treinos");
-  const [copied, setCopied] = useState(false);
+  // Abas já abertas continuam montadas (escondidas): o que foi salvo nelas não
+  // volta ao estado do carregamento da página ao trocar de aba.
+  const [visited, setVisited] = useState<Set<Tab>>(() => new Set<Tab>(["treinos"]));
+  const openTab = (t: Tab) => {
+    setTab(t);
+    setVisited((prev) => (prev.has(t) ? prev : new Set(prev).add(t)));
+  };
+  const { copied, copy } = useCopy();
 
   // Contato: chat interno quando a conta está vinculada; WhatsApp como alternativa quando não —
   // hoje o aluno mais sumido (sem conta vinculada) era o único sem nenhuma ação de contato.
@@ -78,17 +78,7 @@ export default function AlunoDetail({
       ? { kind: "whatsapp" as const, href: whatsappUrl(student.phone, reengageMessage(personalName, student.full_name)) }
       : null;
 
-  const categories = risk ? riskCategories(risk.reasons) : null;
-
-  async function copyCode() {
-    try {
-      await navigator.clipboard.writeText(student.invite_code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // clipboard pode não estar disponível — ignora silenciosamente
-    }
-  }
+  const categories = new Set(risk?.categories);
 
   return (
     <div>
@@ -140,7 +130,7 @@ export default function AlunoDetail({
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-brand-300">Próximos passos</p>
               <h2 id="student-setup-title" className="mt-1 font-semibold text-zinc-100">
-                Vamos preparar a experiência de {student.full_name.split(" ")[0]}?
+                Vamos preparar a experiência de {firstName(student.full_name)}?
               </h2>
               <p className="mt-1 text-sm text-zinc-400">
                 Complete estas etapas para deixar o aluno pronto para começar.
@@ -191,9 +181,9 @@ export default function AlunoDetail({
               <li key={reason}>· {reason}</li>
             ))}
           </ul>
-          {(categories?.inactivity || categories?.billing) && (
+          {(categories.has("inatividade") || categories.has("cobranca")) && (
             <div className="mt-3 flex flex-wrap gap-2">
-              {categories.inactivity && contact && (
+              {categories.has("inatividade") && contact && (
                 <a
                   href={contact.href}
                   target={contact.kind === "whatsapp" ? "_blank" : undefined}
@@ -203,7 +193,7 @@ export default function AlunoDetail({
                   {contact.kind === "whatsapp" ? "Chamar no WhatsApp" : "Mandar mensagem"}
                 </a>
               )}
-              {categories.billing && (
+              {categories.has("cobranca") && (
                 <Link href="/painel/financeiro" className="btn-ghost">
                   Ver financeiro
                 </Link>
@@ -223,7 +213,7 @@ export default function AlunoDetail({
         <p className="text-3xl font-extrabold tracking-widest text-brand-300">
           {student.invite_code}
         </p>
-        <button type="button" onClick={copyCode} className="btn-ghost mt-2">
+        <button type="button" onClick={() => copy(student.invite_code)} className="btn-ghost mt-2">
           {copied ? (
             <>
               <Check width={16} height={16} />
@@ -256,7 +246,7 @@ export default function AlunoDetail({
           <button
             key={t.id}
             type="button"
-            onClick={() => setTab(t.id)}
+            onClick={() => openTab(t.id)}
             className={`flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
               tab === t.id
                 ? "bg-brand-300 text-on-brand"
@@ -269,44 +259,53 @@ export default function AlunoDetail({
       </div>
 
       <div id="student-workouts" className="mt-4 scroll-mt-6">
-        {tab === "treinos" && (
-          <TreinosTab
-            studentId={student.id}
-            personalId={personalId}
-            student={student}
-            initialWorkouts={initialWorkouts}
-          />
-        )}
-        {tab === "frequencia" && (
-          <FrequenciaTab
-            student={student}
-            adherence={adherence}
-            heatmap={heatmap}
-            logs={logs}
-            days={days}
-          />
-        )}
-        {tab === "evolucao" && (
-          <div className="space-y-4">
-            <MuscleBalanceChart counts={groupCounts} forPersonal />
-            <SuggestionStats logs={logs} />
-            <ProgressoView series={series} />
+        {visited.has("treinos") && (
+          <div hidden={tab !== "treinos"}>
+            <TreinosTab
+              studentId={student.id}
+              student={student}
+              initialWorkouts={initialWorkouts}
+            />
           </div>
         )}
-        {tab === "avaliacoes" && (
-          <AvaliacoesTab
-            studentId={student.id}
-            personalId={personalId}
-            student={student}
-            initialAssessments={initialAssessments}
-          />
+        {visited.has("frequencia") && (
+          <div hidden={tab !== "frequencia"}>
+            <FrequenciaTab
+              student={student}
+              adherence={adherence}
+              heatmap={heatmap}
+              logs={logs}
+              days={days}
+            />
+          </div>
         )}
-        {tab === "anamnese" && (
-          <AnamneseTab
-            studentId={student.id}
-            personalId={personalId}
-            initialAnamnese={initialAnamnese}
-          />
+        {visited.has("evolucao") && (
+          <div hidden={tab !== "evolucao"}>
+            <div className="space-y-4">
+              <MuscleBalanceChart counts={groupCounts} forPersonal />
+              <SuggestionStats logs={logs} />
+              <ProgressoView series={series} />
+            </div>
+          </div>
+        )}
+        {visited.has("avaliacoes") && (
+          <div hidden={tab !== "avaliacoes"}>
+            <AvaliacoesTab
+              studentId={student.id}
+              personalId={personalId}
+              student={student}
+              initialAssessments={initialAssessments}
+            />
+          </div>
+        )}
+        {visited.has("anamnese") && (
+          <div hidden={tab !== "anamnese"}>
+            <AnamneseTab
+              studentId={student.id}
+              personalId={personalId}
+              initialAnamnese={initialAnamnese}
+            />
+          </div>
         )}
       </div>
     </div>

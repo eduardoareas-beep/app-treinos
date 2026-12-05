@@ -1,27 +1,27 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import ExcelJS from "exceljs";
 import { extractText, getDocumentProxy } from "unpdf";
-import { createClient } from "@/lib/supabase/server";
+import { requireApiUser } from "@/lib/apiAuth";
 import {
+  AI_NOT_CONFIGURED,
   aiConfigured,
   aiErrorMessage,
   addUsage,
-  checkDailyLimit,
   generateStructured,
-  recordUsage,
   transcribeImage,
   type AiUsage,
 } from "@/lib/ai/client";
-import { MAX_IMPORT_BYTES } from "@/lib/ai/limits";
+import { IMAGE_EXTS, WORKOUT_IMPORT, fileExt, rejectReason } from "@/lib/importFiles";
+import { readSheets } from "@/lib/xlsx";
 import { IMPORT_SYSTEM } from "@/lib/ai/prompts";
 import { libraryForPrompt, linkToLibrary } from "@/lib/ai/library";
 import { ImportOutputSchema } from "@/lib/ai/workoutSchema";
 import type { Exercise } from "@/lib/types";
+import { BUCKETS } from "@/lib/supabase/storage";
+import { checkPersonalLimit, recordFailedUsage, recordUsage } from "@/lib/ai/usage";
 
 export const maxDuration = 300;
 
-const IMAGE_EXTS = ["jpg", "jpeg", "png", "webp"];
 
 // O que vai para a IA: texto pronto (planilha, CSV, PDF com texto) ou uma foto
 // que o modelo de visão transcreve antes.
@@ -33,19 +33,10 @@ Marque com [?] o que estiver ilegível. Se a imagem não tiver uma ficha de trei
 
 // Planilhas: o modelo não lê Excel, então cada aba vira uma tabela de texto.
 async function spreadsheetToText(buffer: ArrayBuffer): Promise<string> {
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(buffer);
-  const parts: string[] = [];
-  wb.eachSheet((sheet) => {
-    const rows: string[] = [];
-    sheet.eachRow({ includeEmpty: false }, (row) => {
-      const cells: string[] = [];
-      row.eachCell({ includeEmpty: true }, (cell) => cells.push((cell.text ?? "").replace(/\s+/g, " ").trim()));
-      if (cells.some(Boolean)) rows.push(cells.join(" | "));
-    });
-    if (rows.length) parts.push(`### Aba "${sheet.name}"\n${rows.join("\n")}`);
-  });
-  return parts.join("\n\n");
+  return (await readSheets(buffer))
+    .filter((sheet) => sheet.rows.length)
+    .map((sheet) => `### Aba "${sheet.name}"\n${sheet.rows.map((r) => r.join(" | ")).join("\n")}`)
+    .join("\n\n");
 }
 
 async function pdfToText(buffer: ArrayBuffer): Promise<string> {
@@ -58,9 +49,11 @@ async function pdfToText(buffer: ArrayBuffer): Promise<string> {
 }
 
 async function fileToSource(name: string, buffer: ArrayBuffer): Promise<Source | string> {
-  const ext = name.split(".").pop()?.toLowerCase() ?? "";
+  const rejected = rejectReason(WORKOUT_IMPORT, name, buffer.byteLength);
+  if (rejected) return rejected;
+  const ext = fileExt(name);
 
-  if (IMAGE_EXTS.includes(ext)) return { kind: "image" };
+  if ((IMAGE_EXTS as readonly string[]).includes(ext)) return { kind: "image" };
   if (ext === "pdf") {
     const text = await pdfToText(buffer);
     // PDF escaneado não tem texto extraível
@@ -73,27 +66,23 @@ async function fileToSource(name: string, buffer: ArrayBuffer): Promise<Source |
     const text = await spreadsheetToText(buffer);
     return text ? { kind: "text", text: `Planilha "${name}":\n\n${text}` } : "A planilha está vazia.";
   }
-  if (ext === "csv" || ext === "txt") {
+  if (ext === "csv") {
     const text = new TextDecoder("utf-8").decode(buffer).trim();
     return text ? { kind: "text", text: `Arquivo "${name}":\n\n${text}` } : "O arquivo está vazio.";
   }
-  if (ext === "heic" || ext === "heif") return "Foto HEIC não suportada. Envie como JPG (no iPhone: Ajustes → Câmera → Formatos → Mais compatível).";
-  if (ext === "xls") return "Planilha .xls antiga não suportada. Salve como .xlsx e envie de novo.";
-  return "Formato não suportado. Envie JPG, PNG, WEBP, PDF, XLSX ou CSV.";
+  return rejectReason(WORKOUT_IMPORT, name, Infinity) ?? "Formato não suportado.";
 }
 
 const BodySchema = z.object({ jobId: z.string().uuid() });
 
 export async function POST(request: NextRequest) {
   if (!aiConfigured()) {
-    return NextResponse.json({ error: "IA não configurada (falta GROQ_API_KEY)." }, { status: 503 });
+    return NextResponse.json({ error: AI_NOT_CONFIGURED }, { status: 503 });
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Faça login." }, { status: 401 });
+  const auth = await requireApiUser("personal");
+  if ("error" in auth) return auth.error;
+  const { supabase, user } = auth;
 
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Dados inválidos." }, { status: 400 });
@@ -113,9 +102,8 @@ export async function POST(request: NextRequest) {
 
   await supabase.from("import_jobs").update({ status: "processing", error: null }).eq("id", job.id);
 
-  const { data: file, error: dlError } = await supabase.storage.from("imports").download(job.file_path);
+  const { data: file, error: dlError } = await supabase.storage.from(BUCKETS.imports).download(job.file_path);
   if (dlError || !file) return fail("Não foi possível ler o arquivo enviado.", 500);
-  if (file.size > MAX_IMPORT_BYTES) return fail("Arquivo acima de 10 MB.");
 
   let source: Source | string;
   try {
@@ -131,19 +119,21 @@ export async function POST(request: NextRequest) {
     .eq("personal_id", user.id);
   const lib = (library ?? []) as Pick<Exercise, "id" | "name" | "muscle_group">[];
 
+  // Tokens gastos que ainda não foram para a cota
+  let usage: AiUsage = { input_tokens: 0, output_tokens: 0 };
   try {
-    await checkDailyLimit(supabase, user.id);
+    await checkPersonalLimit(supabase, user.id);
 
-    let usage: AiUsage = { input_tokens: 0, output_tokens: 0 };
     let content: string;
     if (source.kind === "image") {
       // Link temporário: a foto vai direto do Storage para a IA, sem base64
-      const { data: signed } = await supabase.storage.from("imports").createSignedUrl(job.file_path, 600);
+      const { data: signed } = await supabase.storage.from(BUCKETS.imports).createSignedUrl(job.file_path, 600);
       if (!signed) return fail("Não foi possível ler o arquivo enviado.", 500);
       const transcript = await transcribeImage(signed.signedUrl, VISION_PROMPT);
       usage = transcript.usage;
       if (!transcript.text) {
-        await recordUsage(supabase, user.id, "import_workout", usage);
+        await recordUsage(supabase, { personalId: user.id, feature: "import_workout", usage });
+        usage = { input_tokens: 0, output_tokens: 0 };
         return fail("A IA não conseguiu ler esta foto. Tente uma foto mais nítida.");
       }
       content = `Transcrição da foto "${job.file_name}":\n\n${transcript.text}`;
@@ -157,7 +147,8 @@ export async function POST(request: NextRequest) {
       `${IMPORT_SYSTEM}\n\nBiblioteca de exercícios do personal (id | nome | grupo):\n${libraryForPrompt(lib)}`,
       `${content}\n\nTranscreva a(s) ficha(s) do arquivo "${job.file_name}".`,
     );
-    await recordUsage(supabase, user.id, "import_workout", addUsage(usage, result.usage));
+    await recordUsage(supabase, { personalId: user.id, feature: "import_workout", usage: addUsage(usage, result.usage) });
+    usage = { input_tokens: 0, output_tokens: 0 };
 
     const out = result.data;
     if (!out.found || out.workouts.length === 0) {
@@ -169,6 +160,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ workouts });
   } catch (error) {
     console.error("import-workout", error);
+    await recordFailedUsage(supabase, { personalId: user.id, feature: "import_workout" }, error, usage);
     return fail(aiErrorMessage(error), 502);
   }
 }

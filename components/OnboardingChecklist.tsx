@@ -8,6 +8,7 @@ import { Check } from "@/components/Icons";
 import { saveDraftAsWorkout } from "@/lib/saveDraft";
 import { SAMPLE_STUDENT, SAMPLE_WORKOUT } from "@/lib/sampleWorkout";
 import type { Checklist } from "@/lib/onboarding";
+import { friendlyError } from "@/lib/errorMessage";
 
 /** Checklist do início do painel. Os passos vêm calculados do servidor; aqui só dispensar e criar o exemplo. */
 export default function OnboardingChecklist({
@@ -25,7 +26,12 @@ export default function OnboardingChecklist({
 
   async function dismiss() {
     setBusy(true);
-    await createClient().from("profiles").update({ onboarding_dismissed_at: new Date().toISOString() }).eq("id", personalId);
+    const { error: err } = await createClient()
+      .from("profiles")
+      .update({ onboarding_dismissed_at: new Date().toISOString() })
+      .eq("id", personalId);
+    setBusy(false);
+    if (err) return setError(friendlyError(err));
     router.refresh();
   }
 
@@ -33,6 +39,7 @@ export default function OnboardingChecklist({
     setBusy(true);
     setError(null);
     const supabase = createClient();
+    let sampleId: string | null = null;
     try {
       const { data: student, error: sErr } = await supabase
         .from("students")
@@ -40,6 +47,7 @@ export default function OnboardingChecklist({
         .select("id")
         .single();
       if (sErr || !student) throw sErr ?? new Error("Não foi possível criar o aluno de exemplo.");
+      sampleId = student.id as string;
       await saveDraftAsWorkout(supabase, {
         personalId,
         studentId: student.id,
@@ -50,7 +58,9 @@ export default function OnboardingChecklist({
       router.push(`/painel/alunos/${student.id}`);
       router.refresh();
     } catch (e) {
-      setError((e as { message?: string }).message ?? "Não foi possível criar o exemplo.");
+      // Sem a ficha o exemplo não serve, e tentar de novo criaria um segundo aluno
+      if (sampleId) await supabase.from("students").delete().eq("id", sampleId);
+      setError(friendlyError(e, "Não foi possível criar o exemplo."));
       setBusy(false);
     }
   }

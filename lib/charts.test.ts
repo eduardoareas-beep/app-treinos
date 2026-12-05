@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { groupCountsByDay, makeGroupResolver, mondayOf, muscleBalance, weeklyPortfolio, weeklyStreak } from "@/lib/charts";
+import { groupCountsByDay, makeGroupResolver, muscleBalance, weeklyPortfolio, weeklyStreak } from "@/lib/charts";
 import { computeAdherence } from "@/lib/adherence";
-import { addDays } from "@/lib/dates";
+import { addDays, mondayOf } from "@/lib/dates";
 import type { ScheduleEntry, Student, Workout } from "@/lib/types";
 
 // Sexta-feira; a semana começa na segunda 12/10.

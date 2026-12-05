@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { addDays, diffDays, toISODate, todayISO, weekdayOf } from "@/lib/dates";
+import { addDays, diffDays, localDateOf, startOfDay, todayISO, weekdayOf } from "@/lib/dates";
 import { currentWorkout, plannedDays, type LogLite } from "@/lib/schedule";
 import type { ScheduleEntry, Student, Workout } from "@/lib/types";
+import { fetchAll } from "@/lib/supabase/query";
 
 export const DEFAULT_WEEKLY_TARGET = 3;
 export const SUMIDO_DAYS = 10;
@@ -42,7 +43,6 @@ export type DayState = "done" | "missed" | "extra" | "planned" | "rest";
 
 export type LogRow = LogLite & { student_id: string };
 
-const localDate = (ts: string) => toISODate(new Date(ts));
 
 function plannedDates(workouts: Workout[], schedule: ScheduleEntry[], from: string, to: string) {
   const map = new Map<string, string>();
@@ -60,19 +60,19 @@ export function computeAdherence(
   today = todayISO(),
 ): Adherence {
   const target = student.weekly_target ?? DEFAULT_WEEKLY_TARGET;
-  const logDates = logs.map((l) => localDate(l.completed_at)).sort();
+  const logDates = logs.map((l) => localDateOf(l.completed_at)).sort();
   const lastDate = logDates[logDates.length - 1] ?? null;
   const daysSince = lastDate ? diffDays(today, lastDate) : null;
   const done7 = logDates.filter((d) => d > addDays(today, -7)).length;
   const done30 = logDates.filter((d) => d > addDays(today, -WINDOW)).length;
 
-  const created = localDate(student.created_at);
+  const created = localDateOf(student.created_at);
   const from = created > addDays(today, -(WINDOW - 1)) ? created : addDays(today, -(WINDOW - 1));
   const planned = plannedDates(workouts, schedule, from, today);
   const fulfilled = new Set<string>();
   logs.forEach((l) => {
     if (l.scheduled_date) fulfilled.add(l.scheduled_date);
-    else if (planned.has(localDate(l.completed_at))) fulfilled.add(localDate(l.completed_at));
+    else if (planned.has(localDateOf(l.completed_at))) fulfilled.add(localDateOf(l.completed_at));
   });
 
   let rate: number | null;
@@ -132,7 +132,7 @@ export function buildHeatmap(
   const start = addDays(end, -(weeks * 7 - 1));
   const planned = plannedDates(workouts, schedule, start, end);
   const fulfilled = new Set(logs.map((l) => l.scheduled_date).filter(Boolean) as string[]);
-  const logged = new Set(logs.map((l) => localDate(l.completed_at)));
+  const logged = new Set(logs.map((l) => localDateOf(l.completed_at)));
   logged.forEach((d) => planned.has(d) && fulfilled.add(d));
 
   const out: { date: string; state: DayState; future: boolean }[] = [];
@@ -148,33 +148,46 @@ export function buildHeatmap(
   return out;
 }
 
-// Carrega tudo de um personal numa leva só (sem N+1).
-// Logs de 120 dias: cobrem o gráfico de 12 semanas + a janela de 30 dias.
-export async function loadAdherence(supabase: SupabaseClient, personalId: string) {
-  const today = todayISO();
-  const since = `${addDays(today, -120)}T00:00:00Z`;
+/** Quantos dias de treinos alimentam adesão, risco e gráficos (lista, página do aluno e cron iguais). */
+export const LOG_WINDOW_DAYS = 120;
+
+/** Alunos, fichas, agenda e treinos recentes: de um personal, ou de todos (cron, com o cliente admin). */
+export async function loadTraining(supabase: SupabaseClient, today: string, personalId?: string) {
+  const since = startOfDay(addDays(today, -LOG_WINDOW_DAYS));
+  const own = (column: string): Record<string, string> => (personalId ? { [column]: personalId } : {});
 
   // Uma rodada só: agenda e treinos feitos filtram pelo personal via join,
   // sem esperar as listas de alunos e fichas.
-  const [{ data: students }, { data: workouts }, { data: schedule }, { data: logs }] = await Promise.all([
-    supabase.from("students").select("*").eq("personal_id", personalId),
-    supabase.from("workouts").select("*").eq("personal_id", personalId),
-    supabase
-      .from("workout_schedule")
-      .select("*, workouts!inner(personal_id)")
-      .eq("workouts.personal_id", personalId),
-    supabase
-      .from("session_logs")
-      .select("student_id, day_id, completed_at, scheduled_date, students!inner(personal_id)")
-      .eq("students.personal_id", personalId)
-      .gte("completed_at", since)
-      .limit(20000),
+  const [students, workouts, schedule, logs] = await Promise.all([
+    fetchAll<Student>((from, to) => supabase.from("students").select("*").match(own("personal_id")).order("id").range(from, to)),
+    fetchAll<Workout>((from, to) => supabase.from("workouts").select("*").match(own("personal_id")).order("id").range(from, to)),
+    fetchAll<ScheduleEntry>((from, to) =>
+      supabase
+        .from("workout_schedule")
+        .select("*, workouts!inner(personal_id)")
+        .match(own("workouts.personal_id"))
+        .order("workout_id")
+        .order("weekday")
+        .range(from, to),
+    ),
+    fetchAll<LogRow>((from, to) =>
+      supabase
+        .from("session_logs")
+        .select("student_id, day_id, completed_at, scheduled_date, students!inner(personal_id)")
+        .match(own("students.personal_id"))
+        .gte("completed_at", since)
+        .order("id")
+        .range(from, to),
+    ),
   ]);
-  const studentList = (students ?? []) as Student[];
-  const workoutList = (workouts ?? []) as Workout[];
+  return { students, workouts, schedule, logs };
+}
 
-  const scheduleList = (schedule ?? []) as ScheduleEntry[];
-  const logList = (logs ?? []) as LogRow[];
+// Carrega tudo de um personal numa leva só (sem N+1).
+export async function loadAdherence(supabase: SupabaseClient, personalId: string) {
+  const today = todayISO();
+  const { students: studentList, workouts: workoutList, schedule: scheduleList, logs: logList } =
+    await loadTraining(supabase, today, personalId);
 
   const byStudent = new Map<string, Adherence>();
   for (const s of studentList) {

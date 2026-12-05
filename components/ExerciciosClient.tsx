@@ -1,14 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { uploadExerciseVideo } from "@/lib/supabase/storage";
 import { confirmDialog } from "@/lib/confirmDialog";
 import { toast } from "@/lib/toast";
+import { deleteWithUndo } from "@/lib/deleteWithUndo";
 import { friendlyError } from "@/lib/errorMessage";
-import { omitId } from "@/lib/omit";
 import type { Exercise } from "@/lib/types";
-import { MUSCLE_GROUPS } from "@/lib/types";
+import { LIMITS, MUSCLE_GROUPS } from "@/lib/types";
 import {
   matchesQuery,
   personalizeFromCatalog,
@@ -56,7 +56,7 @@ export default function ExerciciosClient({
       .select()
       .single();
     if (error || !data) {
-      setNotice(error?.message ?? "Não foi possível personalizar.");
+      setNotice(friendlyError(error, "Não foi possível personalizar."));
       return;
     }
     setExercises((prev) => [data as Exercise, ...prev]);
@@ -67,7 +67,7 @@ export default function ExerciciosClient({
   async function report(c: CatalogExercise) {
     const reason = prompt(`O que está errado em “${c.name}”?`);
     if (reason == null) return;
-    if (reason.trim().length < 3) {
+    if (reason.trim().length < LIMITS.reportReason.min) {
       toast.error("Descreva o problema em poucas palavras.");
       return;
     }
@@ -102,7 +102,7 @@ export default function ExerciciosClient({
             role="tab"
             aria-selected={tab === id}
             onClick={() => setTab(id)}
-            className={`btn-ghost ${tab === id ? "border-brand-300 text-brand-300" : ""}`}
+            className="btn-ghost"
           >
             {label}
           </button>
@@ -177,26 +177,28 @@ function CatalogTab({
   }, [supabase]);
 
   // Nova busca a cada mudança de texto/filtro, com pausa na digitação
+  // Cada mudança de filtro abre uma nova "geração"; respostas de uma geração
+  // antiga (busca ou "carregar mais") são descartadas.
+  const generation = useRef(0);
   useEffect(() => {
-    let alive = true;
+    const mine = ++generation.current;
     setLoading(true);
     const t = setTimeout(async () => {
       const res = await searchCatalog(supabase, { q, group, equipment, level });
-      if (!alive) return;
+      if (generation.current !== mine) return;
       setItems(res.items);
       setHasMore(res.items.length === CATALOG_PAGE);
       setError(res.error);
       setLoading(false);
     }, 250);
-    return () => {
-      alive = false;
-      clearTimeout(t);
-    };
+    return () => clearTimeout(t);
   }, [supabase, q, group, equipment, level]);
 
   const loadMore = useCallback(async () => {
+    const mine = generation.current;
     setLoading(true);
     const res = await searchCatalog(supabase, { q, group, equipment, level }, items.length);
+    if (generation.current !== mine) return;
     setItems((prev) => [...prev, ...res.items.filter((n) => !prev.some((p) => p.id === n.id))]);
     setHasMore(res.items.length === CATALOG_PAGE);
     setError(res.error);
@@ -217,7 +219,8 @@ function CatalogTab({
         <button
           type="button"
           onClick={() => setGroup(null)}
-          className={`chip shrink-0 ${!group ? "border-brand-300 text-brand-300" : ""}`}
+          aria-pressed={!group}
+          className="chip shrink-0"
         >
           Todos
         </button>
@@ -226,7 +229,8 @@ function CatalogTab({
             key={g}
             type="button"
             onClick={() => setGroup(group === g ? null : g)}
-            className={`chip shrink-0 ${group === g ? "border-brand-300 text-brand-300" : ""}`}
+            aria-pressed={group === g}
+            className="chip shrink-0"
           >
             {g}
           </button>
@@ -390,7 +394,7 @@ function MineTab({
       .single();
     setSaving(false);
     if (insertError || !data) {
-      setError(insertError?.message ?? "Não foi possível salvar o exercício.");
+      setError(friendlyError(insertError, "Não foi possível salvar o exercício."));
       return;
     }
     setExercises((prev) => [data as Exercise, ...prev]);
@@ -401,16 +405,10 @@ function MineTab({
   async function handleDelete(exercise: Exercise) {
     const ok = await confirmDialog({ title: "Excluir este exercício?", confirmLabel: "Excluir", danger: true });
     if (!ok) return;
-    const { error: deleteError } = await supabase.from("exercises").delete().eq("id", exercise.id);
-    if (deleteError) {
-      toast.error(friendlyError(deleteError));
-      return;
-    }
-    setExercises((prev) => prev.filter((e) => e.id !== exercise.id));
-    toast.undo("Exercício excluído.", async () => {
-      const rest = omitId(exercise);
-      const { data } = await supabase.from("exercises").insert(rest).select().single();
-      if (data) setExercises((prev) => [data as Exercise, ...prev]);
+    await deleteWithUndo(supabase, "exercises", exercise, {
+      message: "Exercício excluído.",
+      onDeleted: () => setExercises((prev) => prev.filter((e) => e.id !== exercise.id)),
+      onRestored: (row) => setExercises((prev) => [row, ...prev]),
     });
   }
 
@@ -525,7 +523,8 @@ function MineTab({
           <button
             type="button"
             onClick={() => setActiveGroup(null)}
-            className={`chip shrink-0 ${!activeGroup ? "border-brand-300 text-brand-300" : ""}`}
+            aria-pressed={!activeGroup}
+            className="chip shrink-0"
           >
             Todos
           </button>
@@ -534,7 +533,8 @@ function MineTab({
               key={g}
               type="button"
               onClick={() => setActiveGroup(g)}
-              className={`chip shrink-0 ${activeGroup === g ? "border-brand-300 text-brand-300" : ""}`}
+              aria-pressed={activeGroup === g}
+              className="chip shrink-0"
             >
               {g}
             </button>
@@ -576,7 +576,7 @@ function MineTab({
                 <button
                   type="button"
                   onClick={() => handleDelete(exercise)}
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700 text-zinc-400 hover:bg-ink-800 hover:text-red-400"
+                  className="btn-icon text-zinc-400 hover:text-red-400"
                   aria-label="Excluir exercício"
                 >
                   <Trash width={16} height={16} />

@@ -1,14 +1,15 @@
 import Link from "next/link";
-import { requireAluno } from "@/lib/auth";
+import { myPlan, myStudent, requireAluno } from "@/lib/auth";
 import ClaimForm from "@/components/ClaimForm";
 import { PrecacheDays } from "@/components/OfflineManager";
 import { Chat, ChevronRight, Flame, TrendUp } from "@/components/Icons";
-import { addDays, formatShort, todayISO, toISODate, WEEKDAYS_LONG, WEEKDAYS_SHORT, weekdayOf } from "@/lib/dates";
-import { currentWorkout, getToday, plannedDays, weekNumber, type LogLite } from "@/lib/schedule";
+import { addDays, formatShort, todayISO, localDateOf, WEEKDAYS_LONG, WEEKDAYS_SHORT, weekdayOf, startOfDay } from "@/lib/dates";
+import { dayTitle, currentWorkout, getToday, plannedDays, weekNumber, type LogLite } from "@/lib/schedule";
 import { DEFAULT_WEEKLY_TARGET } from "@/lib/adherence";
 import { weeklyStreak } from "@/lib/charts";
 import { weekStartOf } from "@/lib/checkin";
-import type { ScheduleEntry, Student, Workout, WorkoutDay } from "@/lib/types";
+import type { WorkoutDay } from "@/lib/types";
+import { firstName as firstNameOf } from "@/lib/text";
 
 export default async function TreinoPage() {
   const { supabase, user } = await requireAluno();
@@ -16,39 +17,33 @@ export default async function TreinoPage() {
   const today = todayISO();
   // Cadastro, fichas, agenda e treinos dos últimos 6 meses (sequência de
   // semanas na meta) juntos: tudo filtra pelo aluno logado via join.
-  const [{ data: students }, { data: workouts }, { data: logsData }, { data: allSchedule }] = await Promise.all([
-    supabase.from("students").select("*").eq("user_id", user.id).limit(1),
-    supabase.from("workouts").select("*, students!inner(user_id)").eq("students.user_id", user.id).eq("active", true),
+  const [student, { workouts, schedule: scheduleAll }, { data: logsData }] = await Promise.all([
+    myStudent(),
+    myPlan(),
     supabase
       .from("session_logs")
       .select("day_id, completed_at, scheduled_date, students!inner(user_id)")
       .eq("students.user_id", user.id)
-      .gte("completed_at", `${addDays(today, -182)}T00:00:00Z`),
-    supabase
-      .from("workout_schedule")
-      .select("*, workouts!inner(students!inner(user_id))")
-      .eq("workouts.students.user_id", user.id),
+      .gte("completed_at", startOfDay(addDays(today, -182))),
   ]);
 
-  const student = (students?.[0] as Student | undefined) ?? null;
 
   if (!student) {
     return <ClaimForm />;
   }
 
   const logs = (logsData ?? []) as LogLite[];
-  const streakCount = logs.filter((l) => toISODate(new Date(l.completed_at)) > addDays(today, -7)).length;
-  const scheduleAll = (allSchedule ?? []) as ScheduleEntry[];
+  const streakCount = logs.filter((l) => localDateOf(l.completed_at) > addDays(today, -7)).length;
   const weeksOnTarget = weeklyStreak(
     logs,
-    (workouts ?? []) as Workout[],
+    workouts,
     scheduleAll,
     student.weekly_target ?? DEFAULT_WEEKLY_TARGET,
     today,
   ).current;
 
   // Fichas agendadas para o futuro só aparecem a partir da data de início.
-  const workout = currentWorkout((workouts ?? []) as Workout[], today);
+  const workout = currentWorkout(workouts, today);
 
   // Check-in semanal pendente: tem atribuição ativa e ainda não respondeu esta semana.
   const weekStart = weekStartOf(today);
@@ -101,18 +96,18 @@ export default async function TreinoPage() {
           const date = addDays(monday, i);
           const planned = plannedDays(workout, schedule, date, date)[0];
           const done = logs.some(
-            (l) => l.scheduled_date === date || toISODate(new Date(l.completed_at)) === date,
+            (l) => l.scheduled_date === date || localDateOf(l.completed_at) === date,
           );
           const state = done ? "done" : planned ? (date < today ? "missed" : "planned") : "rest";
           return { date, state, label: planned ? days.find((d) => d.id === planned.day_id)?.label : null };
         })
       : null;
 
-  const firstName = student.full_name.split(" ")[0];
+  const firstName = firstNameOf(student.full_name);
 
   return (
     <div className="space-y-6">
-      <PrecacheDays urls={days.map((d) => `/treino/${d.id}`)} />
+      <PrecacheDays dayIds={days.map((d) => d.id)} />
       <div>
         <h1 className="text-xl font-bold">Bora treinar, {firstName}</h1>
         {workout ? (
@@ -144,7 +139,7 @@ export default async function TreinoPage() {
             </span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-lg font-bold">
-                {todayInfo.day.title || `Treino ${todayInfo.day.label}`}
+                {dayTitle(todayInfo.day)}
               </p>
               <p className="text-sm text-zinc-400">
                 {(itemCounts[todayInfo.day.id] ?? 0)} exercício
@@ -165,7 +160,7 @@ export default async function TreinoPage() {
           {todayInfo.next && (
             <p className="mt-1 text-sm text-zinc-400">
               Próximo treino: {WEEKDAYS_LONG[weekdayOf(todayInfo.next.date)]} (
-              {formatShort(todayInfo.next.date)}) — {todayInfo.next.day.title || `Treino ${todayInfo.next.day.label}`}
+              {formatShort(todayInfo.next.date)}) — {dayTitle(todayInfo.next.day)}
             </p>
           )}
         </div>
@@ -264,7 +259,7 @@ export default async function TreinoPage() {
                   {day.label}
                 </span>
                 <div className="flex-1">
-                  <p className="text-sm font-semibold">{day.title || `Treino ${day.label}`}</p>
+                  <p className="text-sm font-semibold">{dayTitle(day)}</p>
                   <p className="text-xs text-zinc-400">
                     {itemCounts[day.id] ?? 0} exercício
                     {(itemCounts[day.id] ?? 0) === 1 ? "" : "s"}

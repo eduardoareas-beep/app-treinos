@@ -7,6 +7,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 import LogoutButton from "@/components/LogoutButton";
 import NotificationBell from "@/components/NotificationBell";
 import UnreadBadge from "@/components/UnreadBadge";
+import { isActiveRoute } from "@/lib/routes";
 
 const ITEMS = [
   { href: "/painel", label: "Início", Icon: Dumbbell },
@@ -21,10 +22,6 @@ const ITEMS = [
 // com os 6 itens acima.
 const DESKTOP_ONLY_ITEMS = [{ href: "/painel/checkins", label: "Check-ins", Icon: Check }];
 
-function isActive(pathname: string, href: string) {
-  if (href === "/painel") return pathname === "/painel";
-  return pathname.startsWith(href);
-}
 
 export default function SideNav() {
   const pathname = usePathname();
@@ -40,16 +37,16 @@ export default function SideNav() {
           <Link
             href="/painel/configuracoes"
             aria-label="Configurações"
-            className={`grid h-9 w-9 place-items-center rounded-xl border border-ink-700 hover:bg-ink-800 ${
+            className={`btn-icon ${
               pathname.startsWith("/painel/configuracoes") ? "bg-brand-300 text-on-brand" : "bg-ink-850 text-zinc-300"
             }`}
           >
             <Settings width={18} height={18} />
           </Link>
-          <ThemeToggle className="grid h-9 w-9 place-items-center rounded-xl border border-ink-700 bg-ink-850 text-zinc-300 hover:bg-ink-800" />
+          <ThemeToggle className="btn-icon bg-ink-850 text-zinc-300" />
           <LogoutButton
             withLabel={false}
-            className="grid h-9 w-9 place-items-center rounded-xl border border-ink-700 bg-ink-850 text-zinc-300 hover:bg-ink-800"
+            className="btn-icon bg-ink-850 text-zinc-300"
           />
         </div>
       </header>
@@ -58,7 +55,7 @@ export default function SideNav() {
           gestos/home indicator do iPhone, por cima da qual nada deve ficar. */}
       <nav className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-ink-700 bg-ink-950/95 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur md:hidden">
         {ITEMS.map(({ href, label, Icon }) => {
-          const active = isActive(pathname, href);
+          const active = isActiveRoute(pathname, href);
           return (
             <Link
               key={href}
@@ -84,7 +81,7 @@ export default function SideNav() {
 
         <nav className="mt-6 flex flex-1 flex-col gap-1">
           {[...ITEMS, ...DESKTOP_ONLY_ITEMS].map(({ href, label, Icon }) => {
-            const active = isActive(pathname, href);
+            const active = isActiveRoute(pathname, href);
             return (
               <Link
                 key={href}

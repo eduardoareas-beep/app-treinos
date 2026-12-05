@@ -2,14 +2,18 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { formatShort, WEEKDAYS_SHORT } from "@/lib/dates";
+import { formatShort, WEEKDAYS_SHORT, startOfDay } from "@/lib/dates";
 import { buildSeries, formatSets } from "@/lib/progress";
 import { STATUS_INFO, type Adherence, type DayState } from "@/lib/adherence";
 import { addDays, todayISO } from "@/lib/dates";
-import { SWAP_REASONS, summarizeSwaps } from "@/lib/swap";
+import { SWAP_REASON_LABEL, summarizeSwaps } from "@/lib/swap";
+import type { SwapReason } from "@/lib/types";
 import type { SessionLog, SessionSet, Student, WorkoutDay } from "@/lib/types";
 import { toast } from "@/lib/toast";
 import { friendlyError } from "@/lib/errorMessage";
+import { dayTitle } from "@/lib/schedule";
+import { formatDateBR } from "@/lib/format";
+import { useRouter } from "next/navigation";
 
 const STATE_STYLE: Record<DayState, string> = {
   done: "bg-brand-300",
@@ -51,17 +55,28 @@ export default function FrequenciaTab({
       .from("session_sets")
       .select("*")
       .eq("session_id", open)
-      .then(({ data }) => setSessionSets((prev) => ({ ...prev, [open]: (data ?? []) as SessionSet[] })));
+      .then(({ data, error }) => {
+        // Falha não vira "sem séries" no cache: abrir de novo tenta outra vez
+        if (error) return toast.error(friendlyError(error));
+        setSessionSets((prev) => ({ ...prev, [open]: (data ?? []) as SessionSet[] }));
+      });
   }, [open, sessionSets]);
+  const router = useRouter();
   const dayById = new Map(days.map((d) => [d.id, d]));
 
   async function saveTarget(value: number | null) {
+    const previous = target;
     setTarget(value);
     const { error } = await createClient()
       .from("students")
       .update({ weekly_target: value })
       .eq("id", student.id);
-    if (error) toast.error(friendlyError(error));
+    if (error) {
+      toast.error(friendlyError(error));
+      setTarget(previous);
+      return;
+    }
+    router.refresh(); // status e adesão são calculados no servidor a partir da meta
   }
 
   // Colunas = semanas, linhas = dias da semana
@@ -71,7 +86,7 @@ export default function FrequenciaTab({
   const recent = [...logs].sort((a, b) => b.completed_at.localeCompare(a.completed_at)).slice(0, 20);
 
   // Trocas de exercício feitas pelo aluno (docs/specs-troca-exercicio.md, item 5)
-  const since30 = `${addDays(todayISO(), -30)}T00:00:00Z`;
+  const since30 = startOfDay(addDays(todayISO(), -30));
   const swaps30 = summarizeSwaps(logs.filter((l) => l.completed_at >= since30).flatMap((l) => l.detail ?? []));
 
   return (
@@ -183,10 +198,10 @@ export default function FrequenciaTab({
                   <span className="text-zinc-400">trocado {s.count}×</span>
                 </p>
                 <p className="text-xs text-zinc-400">
-                  {(Object.entries(s.reasons) as [keyof typeof SWAP_REASONS, number][])
+                  {(Object.entries(s.reasons) as [SwapReason, number][])
                     .map(([r, n]) => (
                       <span key={r} className={r === "desconforto" ? "text-red-300" : ""}>
-                        {SWAP_REASONS[r].toLowerCase()} {n}×
+                        {SWAP_REASON_LABEL[r].toLowerCase()} {n}×
                       </span>
                     ))
                     .reduce<React.ReactNode[]>((acc, el, i) => (i ? [...acc, " · ", el] : [el]), [])}
@@ -230,10 +245,10 @@ export default function FrequenciaTab({
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold">
-                        {day ? day.title || `Treino ${day.label}` : "Treino"}
+                        {day ? dayTitle(day) : "Treino"}
                       </p>
                       <p className="text-xs text-zinc-400">
-                        {new Date(log.completed_at).toLocaleDateString("pt-BR")} · {done}/{total} {(log.detail ?? []).some((d) => d.kind && d.kind !== "strength") ? "etapas" : "séries"}
+                        {formatDateBR(log.completed_at)} · {done}/{total} {(log.detail ?? []).some((d) => d.kind && d.kind !== "strength") ? "etapas" : "séries"}
                         {minutes != null && minutes > 0 ? ` · ${minutes} min` : ""}
                         {log.scheduled_date == null && adherence.usesCalendar ? " · extra" : ""}
                         {log.rpe != null && (
@@ -256,7 +271,7 @@ export default function FrequenciaTab({
                       {swapped.map((d) => (
                         <p key={`swap-${d.item_id}`} className={d.swap_reason === "desconforto" ? "text-red-300" : ""}>
                           ⇄ {d.swapped_from} → <span className="text-zinc-200">{d.name}</span>
-                          {d.swap_reason ? ` (${SWAP_REASONS[d.swap_reason].toLowerCase()})` : ""}
+                          {d.swap_reason ? ` (${SWAP_REASON_LABEL[d.swap_reason].toLowerCase()})` : ""}
                         </p>
                       ))}
                       {blocks.map((b) => (

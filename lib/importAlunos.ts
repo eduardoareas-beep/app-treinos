@@ -1,5 +1,6 @@
 import { parsePhone } from "@/lib/phone";
 import { toCsv } from "@/lib/csv";
+import { normalizeEmail } from "@/lib/text";
 
 // Importar alunos de planilha: mapeamento de colunas, validação, duplicados e
 // plano de gravação. Tudo puro; a tela só chama e mostra.
@@ -54,14 +55,6 @@ export function suggestMapping(headers: string[]): Mapping {
   for (const f of FIELDS) take(f.key, (h, a) => h === a, f.aliases);
   for (const f of FIELDS) take(f.key, (h, a) => a.length >= 3 && h.includes(a), f.aliases);
   return mapping;
-}
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-
-export function normalizeEmail(s: string): { value: string | null; valid: boolean } {
-  const v = s.trim().toLowerCase();
-  if (!v) return { value: null, valid: true };
-  return { value: v, valid: EMAIL_RE.test(v) };
 }
 
 export type ParsedRow = {
@@ -179,7 +172,7 @@ export function classifyRows(rows: ParsedRow[], existing: ExistingStudent[]): Cl
   for (const e of existing) {
     const p = e.phone ? parsePhone(e.phone) : null;
     known.add(
-      { email: e.email ? e.email.trim().toLowerCase() : null, phoneKey: p?.valid ? p.digits : null, full_name: e.full_name },
+      { email: e.email ? normalizeEmail(e.email).value : null, phoneKey: p?.valid ? p.digits : null, full_name: e.full_name },
       e.id,
     );
   }

@@ -1,26 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { dispatchPush } from "@/lib/dispatchPush";
 import { ChevronLeft, Close, ImageIcon, Plus, Send, Trash, Users } from "@/components/Icons";
 import { confirmDialog } from "@/lib/confirmDialog";
 import { toast } from "@/lib/toast";
 import { friendlyError } from "@/lib/errorMessage";
-import type { Message, Role, ThreadSummary } from "@/lib/types";
+import { LIMITS, type Message, type Role, type ThreadSummary } from "@/lib/types";
+import { BUCKETS, storagePath, uploadAndSign } from "@/lib/supabase/storage";
+import { formatDateBR, formatTime } from "@/lib/format";
+import { localDateOf, todayISO } from "@/lib/dates";
+import { CHAT_READ_EVENT } from "@/components/UnreadBadge";
 
 export type LinkedStudent = { id: string; full_name: string; user_id: string | null };
 
 const MAX_IMAGE = 5 * 1024 * 1024;
-const TEN_YEARS = 60 * 60 * 24 * 365 * 10;
 
 function timeLabel(iso: string) {
-  const d = new Date(iso);
-  const now = new Date();
-  const sameDay = d.toDateString() === now.toDateString();
-  return sameDay
-    ? d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
-    : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+  return localDateOf(iso) === todayISO() ? formatTime(iso) : formatDateBR(iso).slice(0, 5);
 }
 
 /** Chat personal ↔ aluno + grupos. Mesma tela nas duas áreas. */
@@ -51,6 +49,8 @@ export default function ChatApp({
   const activeRef = useRef(activeId);
   activeRef.current = activeId;
 
+  // Estável entre renders: o modal de grupo recarrega os membros quando a lista muda
+  const linked = useMemo(() => students.filter((s) => s.user_id), [students]);
   const isPersonal = me.role === "personal";
   const active = threads.find((t) => t.id === activeId) ?? null;
   const canPost = active ? !active.announce_only || isPersonal : false;
@@ -64,7 +64,7 @@ export default function ChatApp({
     async (threadId: string) => {
       await supabase.rpc("mark_thread_read", { p_thread_id: threadId });
       setThreads((prev) => prev.map((t) => (t.id === threadId ? { ...t, unread: 0 } : t)));
-      window.dispatchEvent(new Event("chat:read"));
+      window.dispatchEvent(new Event(CHAT_READ_EVENT));
     },
     [supabase],
   );
@@ -141,7 +141,7 @@ export default function ChatApp({
       .single();
     setSending(false);
     if (insertError || !data) {
-      setError(insertError?.message ?? "Não foi possível enviar.");
+      setError(friendlyError(insertError, "Não foi possível enviar."));
       return false;
     }
     setMessages((prev) => (prev.some((m) => m.id === data.id) ? prev : [...prev, data as Message]));
@@ -168,19 +168,15 @@ export default function ChatApp({
       return;
     }
     setSending(true);
-    const ext = file.name.split(".").pop() || "jpg";
-    const path = `${activeId}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-    const { error: upError } = await supabase.storage.from("chat").upload(path, file, {
-      contentType: file.type,
-    });
-    if (upError) {
+    let url: string;
+    try {
+      url = await uploadAndSign(supabase, BUCKETS.chat, storagePath.chatImage(activeId, file), file);
+    } catch (e) {
       setSending(false);
-      setError(upError.message);
+      setError(friendlyError(e));
       return;
     }
-    const { data: signed } = await supabase.storage.from("chat").createSignedUrl(path, TEN_YEARS);
-    await send(text.trim() || null, signed?.signedUrl ?? null);
-    setText("");
+    if (await send(text.trim() || null, url)) setText("");
   }
 
   async function handleDelete(id: string) {
@@ -210,7 +206,6 @@ export default function ChatApp({
     setActiveId(data as string);
   }
 
-  const linked = students.filter((s) => s.user_id);
   const withoutThread = linked.filter(
     (s) => !threads.some((t) => t.kind === "direct" && t.student_id === s.id),
   );
@@ -429,7 +424,7 @@ export default function ChatApp({
                 </button>
                 <textarea
                   rows={1}
-                  maxLength={4000}
+                  maxLength={LIMITS.messageMaxChars}
                   className="input max-h-32 min-h-10 resize-none"
                   placeholder="Escreva uma mensagem"
                   value={text}

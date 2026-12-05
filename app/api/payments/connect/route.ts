@@ -1,14 +1,15 @@
+import { ASAAS_ENVIRONMENTS } from "@/lib/types";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { asaasFetch, AsaasError } from "@/lib/asaas";
-import { encryptSecret, newWebhookToken } from "@/lib/crypto";
-import { paymentsConfigured, requirePersonalApi, webhookUrl } from "@/lib/paymentsServer";
+import { encryptSecret, newWebhookToken, secretUsable } from "@/lib/crypto";
+import { requirePersonalApi, webhookUrl } from "@/lib/paymentsServer";
 
 export const dynamic = "force-dynamic";
 
 const Body = z.object({
   apiKey: z.string().trim().min(20).max(300).regex(/^\S+$/, "Chave inválida."),
-  environment: z.enum(["sandbox", "production"]),
+  environment: z.enum(ASAAS_ENVIRONMENTS),
 });
 
 // Estado da conexão + dados para cadastrar o webhook. Nunca devolve a chave de API.
@@ -20,7 +21,7 @@ export async function GET(request: NextRequest) {
     .select("environment, api_key_last4, webhook_token")
     .eq("personal_id", ctx.user.id)
     .maybeSingle();
-  if (!data) return NextResponse.json({ connected: false, configured: paymentsConfigured() });
+  if (!data) return NextResponse.json({ connected: false, configured: secretUsable() });
   return NextResponse.json({
     connected: true,
     configured: true,
@@ -35,7 +36,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const ctx = await requirePersonalApi();
   if ("error" in ctx) return ctx.error;
-  if (!paymentsConfigured()) {
+  if (!secretUsable()) {
     return NextResponse.json({ error: "Cobrança não configurada no servidor (falta PAYMENT_KEY_SECRET)." }, { status: 503 });
   }
   const parsed = Body.safeParse(await request.json().catch(() => null));
@@ -51,10 +52,18 @@ export async function POST(request: NextRequest) {
 
   const { data: previous } = await ctx.admin
     .from("payment_accounts")
-    .select("environment")
+    .select("environment, webhook_token")
     .eq("personal_id", ctx.user.id)
     .maybeSingle();
-  const webhookToken = newWebhookToken();
+  // Trocar só a chave mantém o token: o webhook já cadastrado no Asaas continua valendo
+  const webhookToken = (previous?.webhook_token as string | null) ?? newWebhookToken();
+  // Outro ambiente/conta = outros clientes: os ids antigos deixam de valer. Antes
+  // de salvar a conta, para uma falha aqui ser refeita na próxima tentativa.
+  if (!previous || previous.environment !== environment) {
+    const { error: clearError } = await ctx.admin.from("students").update({ asaas_customer_id: null }).eq("personal_id", ctx.user.id);
+    if (clearError) return NextResponse.json({ error: "Não foi possível salvar a conexão." }, { status: 500 });
+  }
+
   const { error } = await ctx.admin.from("payment_accounts").upsert({
     personal_id: ctx.user.id,
     provider: "asaas",
@@ -65,11 +74,6 @@ export async function POST(request: NextRequest) {
     connected_at: new Date().toISOString(),
   });
   if (error) return NextResponse.json({ error: "Não foi possível salvar a conexão." }, { status: 500 });
-
-  // Outro ambiente/conta = outros clientes: os ids antigos deixam de valer.
-  if (!previous || previous.environment !== environment) {
-    await ctx.admin.from("students").update({ asaas_customer_id: null }).eq("personal_id", ctx.user.id);
-  }
 
   return NextResponse.json({
     connected: true,
@@ -84,6 +88,7 @@ export async function POST(request: NextRequest) {
 export async function DELETE() {
   const ctx = await requirePersonalApi();
   if ("error" in ctx) return ctx.error;
-  await ctx.admin.from("payment_accounts").delete().eq("personal_id", ctx.user.id);
+  const { error } = await ctx.admin.from("payment_accounts").delete().eq("personal_id", ctx.user.id);
+  if (error) return NextResponse.json({ error: "Não foi possível desconectar." }, { status: 500 });
   return NextResponse.json({ connected: false });
 }

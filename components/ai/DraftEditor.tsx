@@ -140,14 +140,13 @@ export default function DraftEditor<T extends DraftWorkout>({
                     />
                   </label>
                 </div>
-                {it.notes != null && (
-                  <input
-                    aria-label="Observação"
-                    className="input mt-2 py-1.5 text-base text-zinc-300"
-                    value={it.notes}
-                    onChange={(e) => updateItem(di, ii, { notes: e.target.value || null })}
-                  />
-                )}
+                <input
+                  aria-label="Observação"
+                  placeholder="Observação"
+                  className="input mt-2 py-1.5 text-base text-zinc-300"
+                  value={it.notes ?? ""}
+                  onChange={(e) => updateItem(di, ii, { notes: e.target.value || null })}
+                />
               </div>
             ))}
           </div>

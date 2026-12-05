@@ -1,3 +1,5 @@
+import { isPaid } from "@/lib/billing";
+import type { AsaasEnvironment, PaymentStatus } from "@/lib/types";
 // Cliente e regras do Asaas (conta própria do personal). Conferido na documentação oficial:
 // - base: sandbox https://api-sandbox.asaas.com/v3 · produção https://api.asaas.com/v3
 // - autenticação: header `access_token`; User-Agent obrigatório
@@ -6,7 +8,7 @@
 //   dueDate, invoiceUrl, billingType, paymentDate.
 // A chave de API nunca é logada nem devolvida.
 
-export type AsaasEnv = "sandbox" | "production";
+export type AsaasEnv = AsaasEnvironment;
 
 export const ASAAS_BASE: Record<AsaasEnv, string> = {
   sandbox: "https://api-sandbox.asaas.com/v3",
@@ -61,10 +63,8 @@ export async function asaasFetch<T = unknown>(
 
 // ---------- Status ----------
 
-export type AppPaymentStatus = "pending" | "confirmed" | "received" | "overdue" | "refunded" | "canceled";
-
 /** Status do Asaas → status do app. */
-export function mapStatus(asaasStatus: string | undefined, event?: string): AppPaymentStatus {
+export function mapStatus(asaasStatus: string | undefined, event?: string): PaymentStatus {
   if (event === "PAYMENT_DELETED") return "canceled";
   switch (asaasStatus) {
     case "CONFIRMED":
@@ -86,9 +86,8 @@ export function mapStatus(asaasStatus: string | undefined, event?: string): AppP
   }
 }
 
-export const isPaidStatus = (s: AppPaymentStatus) => s === "confirmed" || s === "received";
 
-const RANK: Record<AppPaymentStatus, number> = {
+const RANK: Record<PaymentStatus, number> = {
   pending: 0,
   overdue: 1,
   confirmed: 2,
@@ -101,7 +100,7 @@ const RANK: Record<AppPaymentStatus, number> = {
  * Eventos podem chegar fora de ordem. Um status mais "avançado" não é desfeito por um
  * evento atrasado (ex.: PAYMENT_CREATED depois de PAYMENT_RECEIVED), salvo restauração.
  */
-export function resolveStatus(current: AppPaymentStatus | null, incoming: AppPaymentStatus, event?: string): AppPaymentStatus {
+export function resolveStatus(current: PaymentStatus | null, incoming: PaymentStatus, event?: string): PaymentStatus {
   if (!current) return incoming;
   if (event === "PAYMENT_RESTORED") return incoming;
   if (RANK[current] <= RANK.overdue) return incoming; // em aberto aceita qualquer mudança
@@ -139,13 +138,12 @@ export function parseEvent(body: unknown): AsaasEvent | null {
   return { id: b.id, event: b.event };
 }
 
-export function paymentRow(p: AsaasPayment, event: string, current: AppPaymentStatus | null) {
+export function paymentRow(p: AsaasPayment, event: string, current: PaymentStatus | null) {
   const status = resolveStatus(current, mapStatus(p.status, event), event);
-  const paid = isPaidStatus(status);
+  const paid = isPaid({ status });
   const paidDay = p.clientPaymentDate ?? p.paymentDate ?? p.confirmedDate ?? null;
   return {
     status,
-    paid,
     paid_date: paid ? (paidDay ? `${paidDay}T12:00:00Z` : new Date().toISOString()) : null,
     ...(p.value != null ? { amount: p.value } : {}),
     ...(p.netValue != null ? { net_amount: p.netValue } : {}),

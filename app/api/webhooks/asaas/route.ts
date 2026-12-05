@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { parseEvent } from "@/lib/asaas";
 import { mirrorPayment } from "@/lib/asaasSync";
 import { safeEqual } from "@/lib/crypto";
+import { DEFAULT_SUBSCRIPTION_DESCRIPTION } from "@/lib/billing";
 
 export const dynamic = "force-dynamic";
 
@@ -55,7 +56,7 @@ export async function POST(request: NextRequest) {
           personalId,
           subscriptionRowId: sub.id as string,
           studentId: sub.student_id as string,
-          description: (sub.description as string) || "Mensalidade",
+          description: (sub.description as string) || DEFAULT_SUBSCRIPTION_DESCRIPTION,
         });
       }
     }

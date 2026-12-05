@@ -84,3 +84,13 @@ export function toCsv(rows: string[][], delimiter = ";"): string {
     c.includes(delimiter) || /["\n\r]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c;
   return "﻿" + rows.map((r) => r.map(esc).join(delimiter)).join("\r\n") + "\r\n";
 }
+
+/** Baixa um CSV no navegador. */
+export function downloadCsv(filename: string, csv: string) {
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MUSCLE_GROUPS } from "@/lib/types";
+import { MUSCLE_GROUPS, SCHEDULE_MODES } from "@/lib/types";
 
 // Formato de ficha que a IA devolve (gerar ficha e importar fichas).
 // É só um rascunho: nada vai para o banco antes do personal confirmar.
@@ -34,7 +34,7 @@ export const DraftWorkoutSchema = z.object({
     .string()
     .nullable()
     .describe("Avisos ao personal (ex.: liberação médica recomendada); null se não houver"),
-  schedule_mode: z.enum(["none", "weekly", "rotation"]),
+  schedule_mode: z.enum(SCHEDULE_MODES),
   weekdays: z
     .array(z.number().int())
     .nullable()
@@ -54,6 +54,5 @@ export const ImportOutputSchema = z.object({
 });
 
 export type DraftItem = z.infer<typeof DraftItemSchema>;
-export type DraftDay = z.infer<typeof DraftDaySchema>;
 export type DraftWorkout = z.infer<typeof DraftWorkoutSchema>;
 export type ImportedWorkout = z.infer<typeof ImportOutputSchema>["workouts"][number];

@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { KIND_LABEL, buildPhases, describeBlock, formatClock, type Phase } from "@/lib/blocks";
+import { KIND_LABEL, blockResult, buildPhases, countsUp, describeBlock, formatClock, type Phase } from "@/lib/blocks";
+import { useSignals } from "@/lib/useSignals";
+import { useWakeLock } from "@/lib/useWakeLock";
 import type { WorkoutItem } from "@/lib/types";
 
 type Status = "ready" | "running" | "paused" | "finished";
@@ -25,7 +27,7 @@ export default function BlockTimer({
   onSave: (result: string) => void;
   onClose: () => void;
 }) {
-  const phases = useMemo(() => buildPhases(item.kind, item.config ?? {}), [item.kind, item.config]);
+  const phases = useMemo(() => buildPhases(item.kind, item.config), [item.kind, item.config]);
   const [status, setStatus] = useState<Status>("ready");
   const [index, setIndex] = useState(0);
   const [endAt, setEndAt] = useState<number | null>(null); // fases com tempo
@@ -37,9 +39,10 @@ export default function BlockTimer({
   const [splits, setSplits] = useState<number[]>([]); // tempos dos tiros por distância
   const [result, setResult] = useState("");
 
-  const audio = useRef<AudioContext | null>(null);
+  const signals = useSignals();
   const lastBeep = useRef<number | null>(null);
-  const wakeLock = useRef<{ release: () => Promise<void> } | null>(null);
+  // Tela acesa enquanto o bloco está em andamento (inclusive pausado)
+  useWakeLock(status === "running" || status === "paused");
 
   const phase = phases[index];
   const totalMs = phase?.seconds != null ? phase.seconds * 1000 : null;
@@ -52,37 +55,6 @@ export default function BlockTimer({
           ? Math.max(0, endAt - now)
           : totalMs ?? 0;
   const openElapsedMs = openStartedAt != null ? now - openStartedAt : 0;
-
-  const beep = useCallback((freq: number, ms: number) => {
-    const ctx = audio.current;
-    if (!ctx) return;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.frequency.value = freq;
-    gain.gain.value = 0.2;
-    osc.connect(gain).connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + ms / 1000);
-  }, []);
-
-  const signalPhaseChange = useCallback(() => {
-    beep(880, 450);
-    navigator.vibrate?.([200, 100, 200]);
-  }, [beep]);
-
-  const requestWakeLock = useCallback(async () => {
-    try {
-      const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } };
-      wakeLock.current = (await nav.wakeLock?.request("screen")) ?? null;
-    } catch {
-      // Sem suporte ou negado: o timer funciona igual, só a tela pode apagar
-    }
-  }, []);
-
-  const releaseWakeLock = useCallback(() => {
-    wakeLock.current?.release().catch(() => {});
-    wakeLock.current = null;
-  }, []);
 
   const startPhase = useCallback(
     (i: number) => {
@@ -104,41 +76,20 @@ export default function BlockTimer({
     (completedNaturally: boolean, extra?: { workDone?: number; splits?: number[] }) => {
       const done = extra?.workDone ?? workDone;
       const tiros = extra?.splits ?? splits;
-      const c = item.config ?? {};
-      const workPhases = phases.filter((p) => p.type === "work").length;
-      let text = "";
-      switch (item.kind) {
-        case "tabata":
-          text = `${done}/${workPhases} rounds`;
-          break;
-        case "emom":
-          text = `${done}/${workPhases} intervalos`;
-          break;
-        case "amrap":
-          text = `${amrapRounds} rounds`;
-          break;
-        case "fortime": {
-          const elapsed = (c.minutes ?? 20) * 60 * 1000 - (leftMs ?? 0);
-          text = completedNaturally ? `limite de ${c.minutes ?? 20} min atingido` : formatClock(elapsed / 1000);
-          break;
-        }
-        case "run":
-          if (c.run_mode === "continuo") {
-            const elapsed = (c.minutes ?? 30) * 60 * 1000 - (leftMs ?? 0);
-            text = completedNaturally ? `${c.minutes ?? 30} min` : `${formatClock(elapsed / 1000)} de ${c.minutes ?? 30} min`;
-          } else {
-            text = `${done}/${workPhases} tiros`;
-            if (tiros.length) text += ` (${tiros.map((s) => formatClock(s / 1000)).join(", ")})`;
-          }
-          break;
-      }
+      const text = blockResult(item.kind, item.config, {
+        completedNaturally,
+        workDone: done,
+        workPhases: phases.filter((p) => p.type === "work").length,
+        amrapRounds,
+        leftMs: leftMs ?? 0,
+        splitsMs: tiros,
+      });
       setResult(text);
       setStatus("finished");
       setEndAt(null);
       setOpenStartedAt(null);
-      releaseWakeLock();
     },
-    [item.kind, item.config, phases, workDone, splits, amrapRounds, leftMs, releaseWakeLock],
+    [item.kind, item.config, phases, workDone, splits, amrapRounds, leftMs],
   );
 
   const advance = useCallback(
@@ -149,14 +100,14 @@ export default function BlockTimer({
       setWorkDone(doneNow);
       setSplits(splitsNow);
       if (index + 1 < phases.length) {
-        signalPhaseChange();
+        signals.phaseChange();
         startPhase(index + 1);
       } else {
-        signalPhaseChange();
+        signals.phaseChange();
         finish(true, { workDone: doneNow, splits: splitsNow });
       }
     },
-    [phases, index, workDone, splits, signalPhaseChange, startPhase, finish],
+    [phases, index, workDone, splits, signals, startPhase, finish],
   );
 
   // Relógio da tela
@@ -177,30 +128,15 @@ export default function BlockTimer({
     const sec = Math.ceil(left / 1000);
     if (sec <= 3 && lastBeep.current !== sec) {
       lastBeep.current = sec;
-      beep(660, 120);
+      signals.tick();
     }
-  }, [now, endAt, status, advance, beep]);
-
-  // Tela acesa: o navegador solta o bloqueio quando a aba some; pede de novo ao voltar
-  useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState === "visible" && status === "running") requestWakeLock();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [status, requestWakeLock]);
-
-  useEffect(() => () => releaseWakeLock(), [releaseWakeLock]);
+  }, [now, endAt, status, advance, signals]);
 
   function start() {
-    audio.current ??= new AudioContext();
-    audio.current.resume();
-    requestWakeLock();
+    signals.unlock();
     setStatus("running");
     setNow(Date.now());
-    signalPhaseChange();
+    signals.phaseChange();
     startPhase(0);
   }
 
@@ -218,7 +154,7 @@ export default function BlockTimer({
 
   const isOpen = phase?.seconds == null;
   const bigClock =
-    item.kind === "fortime"
+    countsUp(item.kind)
       ? formatClock(((totalMs ?? 0) - (leftMs ?? 0)) / 1000)
       : isOpen
         ? formatClock(openElapsedMs / 1000)
@@ -231,7 +167,7 @@ export default function BlockTimer({
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-brand-300">{KIND_LABEL[item.kind]}</p>
             <p className="text-lg font-bold">{item.name}</p>
-            <p className="text-sm text-zinc-400">{describeBlock(item.kind, item.config ?? {})}</p>
+            <p className="text-sm text-zinc-400">{describeBlock(item.kind, item.config)}</p>
           </div>
           <button type="button" onClick={onClose} className="btn-ghost px-3 py-2 text-xs">
             Fechar

@@ -1,18 +1,19 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/server";
+import { requireApiUser } from "@/lib/apiAuth";
 import {
+  AI_NOT_CONFIGURED,
   aiConfigured,
   aiErrorMessage,
-  checkDailyLimit,
   generateStructured,
-  recordUsage,
 } from "@/lib/ai/client";
 import { GENERATE_SYSTEM } from "@/lib/ai/prompts";
 import { libraryForPrompt, linkToLibrary } from "@/lib/ai/library";
 import { DraftWorkoutSchema } from "@/lib/ai/workoutSchema";
 import { ageFromBirthDate } from "@/lib/bodyfat";
-import { PARQ_QUESTIONS, type Anamnese, type Assessment, type Exercise, type Student } from "@/lib/types";
+import { LEVELS, PARQ_QUESTIONS, type Anamnese, type Assessment, type Exercise, type Student } from "@/lib/types";
+import { todayISO } from "@/lib/dates";
+import { checkPersonalLimit, recordFailedUsage, recordUsage } from "@/lib/ai/usage";
 
 export const maxDuration = 120;
 
@@ -21,7 +22,7 @@ const BodySchema = z.object({
   description: z.string().min(3).max(4000),
   daysPerWeek: z.number().int().min(1).max(7),
   sessionMinutes: z.number().int().min(15).max(180),
-  level: z.enum(["iniciante", "intermediario", "avancado"]),
+  level: z.enum(LEVELS),
   // Ajuste de um rascunho já gerado
   adjustment: z.string().max(2000).optional(),
   currentDraft: DraftWorkoutSchema.optional(),
@@ -32,7 +33,7 @@ function studentContext(student: Student, anamnese: Anamnese | null, assessment:
   const lines: string[] = [];
   if (student.sex) lines.push(`Sexo: ${student.sex === "F" ? "feminino" : "masculino"}`);
   if (student.birth_date) {
-    lines.push(`Idade: ${ageFromBirthDate(student.birth_date, new Date().toISOString().slice(0, 10))} anos`);
+    lines.push(`Idade: ${ageFromBirthDate(student.birth_date, todayISO())} anos`);
   }
   if (student.goal) lines.push(`Objetivo cadastrado: ${student.goal}`);
   if (anamnese) {
@@ -59,14 +60,12 @@ function studentContext(student: Student, anamnese: Anamnese | null, assessment:
 
 export async function POST(request: NextRequest) {
   if (!aiConfigured()) {
-    return NextResponse.json({ error: "IA não configurada (falta GROQ_API_KEY)." }, { status: 503 });
+    return NextResponse.json({ error: AI_NOT_CONFIGURED }, { status: 503 });
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Faça login." }, { status: 401 });
+  const auth = await requireApiUser("personal");
+  if ("error" in auth) return auth.error;
+  const { supabase, user } = auth;
 
   const parsed = BodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Dados inválidos." }, { status: 400 });
@@ -94,7 +93,7 @@ export async function POST(request: NextRequest) {
   const lib = (library ?? []) as Pick<Exercise, "id" | "name" | "muscle_group">[];
 
   try {
-    await checkDailyLimit(supabase, user.id);
+    await checkPersonalLimit(supabase, user.id);
 
     const request_ = [
       `Aluno:\n${studentContext(student as Student, anamnese as Anamnese | null, (assessments?.[0] as Assessment) ?? null)}`,
@@ -116,12 +115,13 @@ export async function POST(request: NextRequest) {
       `${GENERATE_SYSTEM}\n\nBiblioteca de exercícios do personal (id | nome | grupo):\n${libraryForPrompt(lib)}`,
       userContent,
     );
-    await recordUsage(supabase, user.id, "generate_workout", usage);
+    await recordUsage(supabase, { personalId: user.id, feature: "generate_workout", usage });
 
     const workout = linkToLibrary(data, lib);
     return NextResponse.json({ workout });
   } catch (error) {
     console.error("generate-workout", error);
+    await recordFailedUsage(supabase, { personalId: user.id, feature: "generate_workout" }, error);
     return NextResponse.json({ error: aiErrorMessage(error) }, { status: 502 });
   }
 }

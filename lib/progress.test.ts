@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildSeries, epley, exerciseKey, firstNumber, formatSets, normalizeName } from "@/lib/progress";
+import { buildSeries, epley, exerciseKey, firstNumber, formatSets, historyByKey, newRecord } from "@/lib/progress";
+import { normalizeName } from "@/lib/text";
 import type { SessionSet } from "@/lib/types";
 
 const row = (over: Partial<SessionSet>): SessionSet => ({
@@ -120,4 +121,21 @@ test("formatSets resume a mesma carga, carga mista e peso do corpo", () => {
     "15, 12 reps",
   );
   assert.equal(formatSets([]), "");
+});
+
+test("historyByKey guarda as 2 últimas sessões e o melhor de sempre", () => {
+  const row = (session_id: string, set_index: number, reps: number, load_kg: string) => ({
+    exercise_id: "ex1", exercise_name: "Supino", session_id, set_index, reps, load_kg,
+  });
+  const { recent, best } = historyByKey([row("s3", 1, 8, "40"), row("s2", 1, 10, "42,5".replace(",", ".")), row("s1", 1, 5, "50")]);
+  assert.deepEqual(recent.ex1, [[{ reps: 8, load_kg: 40 }], [{ reps: 10, load_kg: 42.5 }]]);
+  assert.equal(best.ex1.maxLoad, 50);
+});
+
+test("newRecord: carga maior vence; senão 1RM estimado só com até 12 reps", () => {
+  const prev = { maxLoad: 50, est1rm: 60 };
+  assert.deepEqual(newRecord([{ reps: 3, load_kg: 52 }], prev), { kind: "load", value: 52, prev: 50 });
+  assert.equal(newRecord([{ reps: 20, load_kg: 45 }], prev), null);
+  assert.equal(newRecord([{ reps: 12, load_kg: 46 }], prev)?.kind, "1rm");
+  assert.equal(newRecord([{ reps: 12, load_kg: 46 }], undefined), null);
 });

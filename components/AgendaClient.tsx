@@ -6,8 +6,11 @@ import type { Appointment, Student } from "@/lib/types";
 import { Calendar, Check, Plus, Trash } from "@/components/Icons";
 import { confirmDialog } from "@/lib/confirmDialog";
 import { toast } from "@/lib/toast";
+import { deleteWithUndo } from "@/lib/deleteWithUndo";
 import { friendlyError } from "@/lib/errorMessage";
-import { omitId } from "@/lib/omit";
+import { todayISO } from "@/lib/dates";
+import { formatDateBR, formatTime } from "@/lib/format";
+import { zonedInstant } from "@/lib/dates";
 
 type StudentLite = Pick<Student, "id" | "full_name">;
 
@@ -20,12 +23,6 @@ const STATUS_OPTIONS: {
   { value: "realizado", label: "Realizado", activeClass: "border-emerald-400 text-emerald-400" },
   { value: "faltou", label: "Faltou", activeClass: "border-red-400 text-red-400" },
 ];
-
-function todayISODate() {
-  const now = new Date();
-  const offset = now.getTimezoneOffset();
-  return new Date(now.getTime() - offset * 60000).toISOString().slice(0, 10);
-}
 
 export default function AgendaClient({
   personalId,
@@ -43,7 +40,7 @@ export default function AgendaClient({
 
   const [title, setTitle] = useState("Aula");
   const [studentId, setStudentId] = useState<string>("");
-  const [date, setDate] = useState(todayISODate());
+  const [date, setDate] = useState(todayISO());
   const [time, setTime] = useState("08:00");
   const [durationMin, setDurationMin] = useState(60);
   const [notes, setNotes] = useState("");
@@ -57,7 +54,7 @@ export default function AgendaClient({
   function resetForm() {
     setTitle("Aula");
     setStudentId("");
-    setDate(todayISODate());
+    setDate(todayISO());
     setTime("08:00");
     setDurationMin(60);
     setNotes("");
@@ -87,8 +84,10 @@ export default function AgendaClient({
       return;
     }
 
-    const datetime = new Date(`${date}T${time}`);
-    if (Number.isNaN(datetime.getTime())) {
+    let datetime: string;
+    try {
+      datetime = zonedInstant(date, time);
+    } catch {
       setError("Data/hora inválida.");
       return;
     }
@@ -103,7 +102,7 @@ export default function AgendaClient({
         personal_id: personalId,
         student_id: studentId || null,
         title: title.trim(),
-        datetime: datetime.toISOString(),
+        datetime,
         duration_min: durationMin,
         notes: notes.trim() || null,
       })
@@ -113,7 +112,7 @@ export default function AgendaClient({
     setSaving(false);
 
     if (insertError || !data) {
-      setError(insertError?.message ?? "Não foi possível salvar o compromisso.");
+      setError(friendlyError(insertError, "Não foi possível salvar o compromisso."));
       return;
     }
 
@@ -144,26 +143,14 @@ export default function AgendaClient({
     if (!ok) return;
 
     const supabase = createClient();
-    const { error: deleteError } = await supabase
-      .from("appointments")
-      .delete()
-      .eq("id", appointment.id);
-
-    if (deleteError) {
-      toast.error(friendlyError(deleteError));
-      return;
-    }
-
-    setAppointments((prev) => prev.filter((a) => a.id !== appointment.id));
-    toast.undo("Compromisso excluído.", async () => {
-      const rest = omitId(appointment);
-      const { data } = await supabase.from("appointments").insert(rest).select().single();
-      if (data) setAppointments((prev) => [...prev, data as Appointment]);
+    await deleteWithUndo(supabase, "appointments", appointment, {
+      message: "Compromisso excluído.",
+      onDeleted: () => setAppointments((prev) => prev.filter((a) => a.id !== appointment.id)),
+      onRestored: (row) => setAppointments((prev) => [...prev, row]),
     });
   }
 
   function renderCard(appointment: Appointment, faded: boolean) {
-    const dt = new Date(appointment.datetime);
     const studentName = appointment.student_id
       ? studentsById.get(appointment.student_id) ?? "Aluno"
       : "Avulso";
@@ -177,8 +164,7 @@ export default function AgendaClient({
           <div className="min-w-0">
             <p className="font-semibold text-zinc-100">{appointment.title}</p>
             <p className="mt-0.5 text-sm text-zinc-400">
-              {dt.toLocaleDateString("pt-BR")} às{" "}
-              {dt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+              {formatDateBR(appointment.datetime)} às {formatTime(appointment.datetime)}
               {" · "}
               {studentName}
               {" · "}
@@ -191,7 +177,7 @@ export default function AgendaClient({
           <button
             type="button"
             onClick={() => handleDelete(appointment)}
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700 text-zinc-400 hover:bg-ink-800 hover:text-red-400"
+            className="btn-icon text-zinc-400 hover:text-red-400"
             aria-label="Excluir compromisso"
           >
             <Trash width={16} height={16} />

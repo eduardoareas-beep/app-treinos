@@ -1,4 +1,4 @@
-import { addDays, diffDays, todayISO, weekdayOf } from "@/lib/dates";
+import { addDays, diffDays, localDateOf, todayISO, weekdayOf } from "@/lib/dates";
 import type { ScheduleEntry, Workout, WorkoutDay } from "@/lib/types";
 
 // Regras do programa por calendário num só lugar: home do aluno, adesão,
@@ -35,7 +35,7 @@ export function isVisible(w: Workout, today = todayISO()) {
 export function currentWorkout(workouts: Workout[], today = todayISO()): Workout | null {
   const visible = workouts.filter((w) => isVisible(w, today));
   visible.sort((a, b) =>
-    (b.start_date ?? b.created_at.slice(0, 10)).localeCompare(a.start_date ?? a.created_at.slice(0, 10)) ||
+    (b.start_date ?? localDateOf(b.created_at)).localeCompare(a.start_date ?? localDateOf(a.created_at)) ||
     b.created_at.localeCompare(a.created_at),
   );
   return visible[0] ?? null;
@@ -75,10 +75,6 @@ export type TodayInfo =
   | { kind: "rest"; next: { date: string; day: WorkoutDay } | null }
   | { kind: "none" };
 
-function localDate(ts: string) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(ts));
-}
-
 export function getToday(
   w: Workout,
   schedule: ScheduleEntry[],
@@ -87,13 +83,13 @@ export function getToday(
   today = todayISO(),
 ): TodayInfo {
   const byId = new Map(days.map((d) => [d.id, d]));
-  const doneToday = logs.some((l) => localDate(l.completed_at) === today);
+  const doneToday = logs.some((l) => localDateOf(l.completed_at) === today);
 
   if (w.schedule_mode === "weekly") {
     const todayPlan = plannedDays(w, schedule, today, today)[0];
     if (todayPlan && byId.get(todayPlan.day_id)) {
       const done = logs.some(
-        (l) => l.scheduled_date === today || (localDate(l.completed_at) === today && l.day_id === todayPlan.day_id),
+        (l) => l.scheduled_date === today || (localDateOf(l.completed_at) === today && l.day_id === todayPlan.day_id),
       );
       return { kind: "train", day: byId.get(todayPlan.day_id)!, done };
     }
@@ -144,4 +140,9 @@ export function resolveScheduledDate(
 
   if (todayPlan && !fulfilled.has(today)) return today;
   return null;
+}
+
+/** Nome do dia como o aluno vê: o título dado pelo personal, ou "Treino A". */
+export function dayTitle(day: { title: string | null; label: string }): string {
+  return day.title || `Treino ${day.label}`;
 }

@@ -2,28 +2,33 @@
 
 import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import type { BillingSettings, Payment, Subscription } from "@/lib/types";
+import { LIMITS, type BillingSettings, type Cycle, type Payment, type PaymentProvider, type Subscription } from "@/lib/types";
 import { Check, Money, Plus, Trash } from "@/components/Icons";
-import { addDays, todayISO } from "@/lib/dates";
+import { addDays, shiftMonth, todayISO } from "@/lib/dates";
+import { formatBRL, formatDateBR, monthLabel, parseDecimal, roundMoney } from "@/lib/format";
+import { downloadCsv } from "@/lib/csv";
+import { whatsappNumber, whatsappUrl } from "@/lib/phone";
 import {
   chargeMessage,
   CYCLE_LABEL,
   debtors,
   dueDatesToCreate,
-  formatBRL,
-  formatDateBR,
   isActive,
+  isOpen,
+  isOverdue,
+  isPaid,
+  manualCharge,
+  manualPaidPatch,
   monthOf,
   paymentsCsv,
   revenueByMonth,
   summarizeMonth,
-  whatsappLink,
-  type Cycle,
+  DEFAULT_SUBSCRIPTION_DESCRIPTION,
 } from "@/lib/billing";
 import { confirmDialog } from "@/lib/confirmDialog";
 import { toast } from "@/lib/toast";
+import { deleteWithUndo } from "@/lib/deleteWithUndo";
 import { friendlyError } from "@/lib/errorMessage";
-import { omitId } from "@/lib/omit";
 
 export type FinStudent = {
   id: string;
@@ -34,17 +39,6 @@ export type FinStudent = {
 };
 
 type Filter = "todas" | "abertas" | "pagas" | "atrasadas";
-
-function shiftMonth(month: string, delta: number) {
-  const [y, m] = month.split("-").map(Number);
-  const idx = y * 12 + (m - 1) + delta;
-  return `${Math.floor(idx / 12)}-${String((idx % 12) + 1).padStart(2, "0")}`;
-}
-
-function monthLabel(month: string) {
-  const [y, m] = month.split("-").map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
-}
 
 export default function FinanceiroClient({
   personalId,
@@ -74,12 +68,12 @@ export default function FinanceiroClient({
   const [error, setError] = useState<string | null>(null);
 
   const [studentId, setStudentId] = useState<string>(students[0]?.id ?? "");
-  const [description, setDescription] = useState("Mensalidade");
+  const [description, setDescription] = useState(DEFAULT_SUBSCRIPTION_DESCRIPTION);
   const [valor, setValor] = useState("");
   const [dueDate, setDueDate] = useState(today);
   const [dueDay, setDueDay] = useState("10");
   const [cycle, setCycle] = useState<Cycle>("MONTHLY");
-  const [provider, setProvider] = useState<"manual" | "asaas">("manual");
+  const [provider, setProvider] = useState<PaymentProvider>("manual");
   const [cpf, setCpf] = useState("");
 
   const studentsById = useMemo(() => new Map(students.map((s) => [s.id, s])), [students]);
@@ -95,9 +89,9 @@ export default function FinanceiroClient({
     return payments
       .filter((p) => isActive(p) && monthOf(p.due_date) === month)
       .filter((p) => {
-        if (filter === "abertas") return !p.paid;
-        if (filter === "pagas") return p.paid;
-        if (filter === "atrasadas") return !p.paid && p.due_date < today;
+        if (filter === "abertas") return isOpen(p);
+        if (filter === "pagas") return isPaid(p);
+        if (filter === "atrasadas") return isOverdue(p, today);
         return true;
       })
       .sort((a, b) => a.due_date.localeCompare(b.due_date));
@@ -105,7 +99,7 @@ export default function FinanceiroClient({
 
   function resetForm() {
     setStudentId(students[0]?.id ?? "");
-    setDescription("Mensalidade");
+    setDescription(DEFAULT_SUBSCRIPTION_DESCRIPTION);
     setValor("");
     setDueDate(today);
     setDueDay("10");
@@ -116,8 +110,8 @@ export default function FinanceiroClient({
   }
 
   function parseAmount() {
-    const amount = parseFloat(valor.replace(",", "."));
-    return Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) / 100 : null;
+    const amount = parseDecimal(valor);
+    return amount != null && amount > 0 ? roundMoney(amount) : null;
   }
 
   async function handleSaveAvulso() {
@@ -133,7 +127,7 @@ export default function FinanceiroClient({
       .select()
       .single();
     setSaving(false);
-    if (insertError || !data) return setError(insertError?.message ?? "Não foi possível salvar o lançamento.");
+    if (insertError || !data) return setError(friendlyError(insertError, "Não foi possível salvar o lançamento."));
     setPayments((prev) => [...prev, data as Payment]);
     setForm(null);
     resetForm();
@@ -144,7 +138,8 @@ export default function FinanceiroClient({
     const amount = parseAmount();
     if (amount == null) return setError("Informe um valor válido.");
     const day = parseInt(dueDay, 10);
-    if (!(day >= 1 && day <= 28)) return setError("O dia de vencimento vai de 1 a 28.");
+    if (!(day >= LIMITS.dueDay.min && day <= LIMITS.dueDay.max))
+      return setError(`O dia de vencimento vai de ${LIMITS.dueDay.min} a ${LIMITS.dueDay.max}.`);
     setSaving(true);
     setError(null);
     const supabase = createClient();
@@ -157,7 +152,7 @@ export default function FinanceiroClient({
           amount,
           dueDay: day,
           cycle,
-          description: description.trim() || "Mensalidade",
+          description: description.trim() || DEFAULT_SUBSCRIPTION_DESCRIPTION,
           ...(cpf.trim() ? { cpf: cpf.trim() } : {}),
         }),
       });
@@ -182,7 +177,7 @@ export default function FinanceiroClient({
       .insert({
         personal_id: personalId,
         student_id: studentId,
-        description: description.trim() || "Mensalidade",
+        description: description.trim() || DEFAULT_SUBSCRIPTION_DESCRIPTION,
         amount,
         due_day: day,
         cycle,
@@ -193,26 +188,19 @@ export default function FinanceiroClient({
       .single();
     if (subError || !sub) {
       setSaving(false);
-      return setError(subError?.message ?? "Não foi possível criar a mensalidade.");
+      return setError(friendlyError(subError, "Não foi possível criar a mensalidade."));
     }
     // Se o vencimento cai nos próximos 5 dias, já gera a cobrança (o cron faria só amanhã).
     const first = dueDatesToCreate(sub as Subscription, today);
     if (first.length) {
-      const { data: created } = await supabase
+      const { data: created, error: chargeError } = await supabase
         .from("payments")
         .upsert(
-          first.map((due) => ({
-            personal_id: personalId,
-            student_id: studentId,
-            subscription_id: (sub as Subscription).id,
-            description: (sub as Subscription).description,
-            amount,
-            due_date: due,
-            provider: "manual",
-          })),
+          first.map((due) => manualCharge(sub as Subscription, due)),
           { onConflict: "subscription_id,due_date", ignoreDuplicates: true },
         )
         .select();
+      if (chargeError) toast.error(friendlyError(chargeError, "Mensalidade criada, mas a primeira cobrança falhou."));
       if (created?.length) setPayments((prev) => [...prev, ...(created as Payment[])]);
     }
     setSaving(false);
@@ -238,12 +226,7 @@ export default function FinanceiroClient({
   }
 
   async function handleTogglePaid(payment: Payment) {
-    const nextPaid = !payment.paid;
-    const patch = {
-      paid: nextPaid,
-      paid_date: nextPaid ? new Date().toISOString() : null,
-      status: nextPaid ? "received" : "pending",
-    } as const;
+    const patch = manualPaidPatch(!isPaid(payment));
     const { error: e } = await createClient().from("payments").update(patch).eq("id", payment.id);
     if (e) return toast.error(friendlyError(e));
     setPayments((prev) => prev.map((p) => (p.id === payment.id ? { ...p, ...patch } : p)));
@@ -252,14 +235,11 @@ export default function FinanceiroClient({
   async function handleDelete(payment: Payment) {
     const ok = await confirmDialog({ title: "Excluir este lançamento?", confirmLabel: "Excluir", danger: true });
     if (!ok) return;
-    const supabase = createClient();
-    const { error: e } = await supabase.from("payments").delete().eq("id", payment.id);
-    if (e) return toast.error(friendlyError(e));
-    setPayments((prev) => prev.filter((p) => p.id !== payment.id));
-    toast.undo("Lançamento excluído.", async () => {
-      const rest = omitId(payment);
-      const { data } = await supabase.from("payments").insert(rest).select().single();
-      if (data) setPayments((prev) => [...prev, data as Payment]);
+    await deleteWithUndo(createClient(), "payments", payment, {
+      message: "Lançamento excluído.",
+      generated: ["paid"],
+      onDeleted: () => setPayments((prev) => prev.filter((p) => p.id !== payment.id)),
+      onRestored: (row) => setPayments((prev) => [...prev, row]),
     });
   }
 
@@ -270,7 +250,7 @@ export default function FinanceiroClient({
   }
 
   function exportCsv() {
-    const csv = paymentsCsv(
+    downloadCsv(`financeiro-${month}.csv`, paymentsCsv(
       payments
         .filter((p) => isActive(p) && monthOf(p.due_date) === month)
         .sort((a, b) => a.due_date.localeCompare(b.due_date))
@@ -279,16 +259,10 @@ export default function FinanceiroClient({
           description: p.description,
           amount: p.amount,
           due_date: p.due_date,
-          paid: p.paid,
+          paid: isPaid(p),
           paid_date: p.paid_date,
         })),
-    );
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `financeiro-${month}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    ));
   }
 
   const chips: [Filter, string][] = [
@@ -424,7 +398,7 @@ export default function FinanceiroClient({
                           type="button"
                           aria-pressed={provider === value}
                           onClick={() => setProvider(value)}
-                          className={`btn-ghost ${provider === value ? "border-brand-300 text-brand-300" : ""}`}
+                          className="btn-ghost"
                         >
                           {label}
                         </button>
@@ -489,7 +463,7 @@ export default function FinanceiroClient({
               const s = studentsById.get(d.student_id);
               const open = payments.filter((p) => d.paymentIds.includes(p.id));
               const payUrl = open.find((p) => p.invoice_url)?.invoice_url ?? null;
-              const link = whatsappLink(
+              const link = whatsappNumber(s?.phone) && whatsappUrl(
                 s?.phone,
                 chargeMessage({
                   name: s?.full_name ?? "",
@@ -567,7 +541,7 @@ export default function FinanceiroClient({
               type="button"
               onClick={() => setFilter(key)}
               aria-pressed={filter === key}
-              className={`chip ${filter === key ? "border-brand-300 text-brand-300" : ""}`}
+              className="chip"
             >
               {label}
             </button>
@@ -587,15 +561,16 @@ export default function FinanceiroClient({
       ) : (
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {list.map((payment) => {
-            const isLate = !payment.paid && payment.due_date < today;
+            const isLate = isOverdue(payment, today);
+            const paid = isPaid(payment);
             return (
               <div key={payment.id} className="card flex items-center gap-3 p-4">
                 <button
                   type="button"
                   onClick={() => handleTogglePaid(payment)}
-                  aria-label={payment.paid ? "Marcar como não pago" : "Marcar como pago"}
+                  aria-label={paid ? "Marcar como não pago" : "Marcar como pago"}
                   className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border ${
-                    payment.paid
+                    paid
                       ? "border-emerald-400 bg-emerald-400/10 text-emerald-400"
                       : "border-ink-700 text-zinc-500 hover:bg-ink-800"
                   }`}
@@ -608,14 +583,14 @@ export default function FinanceiroClient({
                   <p className="mt-0.5 text-xs text-zinc-500">
                     Vence {formatDateBR(payment.due_date)}
                     {isLate && <span className="text-red-400"> (atrasado)</span>}
-                    {payment.paid && <span className="text-emerald-400"> (pago)</span>}
+                    {paid && <span className="text-emerald-400"> (pago)</span>}
                   </p>
                 </div>
                 <p className="shrink-0 font-bold text-zinc-100">{formatBRL(Number(payment.amount))}</p>
                 <button
                   type="button"
                   onClick={() => handleDelete(payment)}
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-ink-700 text-zinc-400 hover:bg-ink-800 hover:text-red-400"
+                  className="btn-icon text-zinc-400 hover:text-red-400"
                   aria-label="Excluir lançamento"
                 >
                   <Trash width={16} height={16} />

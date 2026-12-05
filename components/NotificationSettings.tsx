@@ -3,17 +3,9 @@
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import EnablePush from "@/components/EnablePush";
+import { DEFAULT_PREFS } from "@/lib/notifications";
 import type { NotificationPrefs, Role } from "@/lib/types";
 
-const DEFAULTS: NotificationPrefs = {
-  workout_reminder: true,
-  new_workout: true,
-  messages: true,
-  student_finished: false,
-  weekly_digest: true,
-  quiet_hours: true,
-  billing: true,
-};
 
 const OPTIONS: { key: keyof NotificationPrefs; label: string; hint: string; roles: Role[] }[] = [
   {
@@ -59,7 +51,7 @@ export default function NotificationSettings({
   role: Role;
   initial: Partial<NotificationPrefs> | null;
 }) {
-  const [prefs, setPrefs] = useState<NotificationPrefs>({ ...DEFAULTS, ...(initial ?? {}) });
+  const [prefs, setPrefs] = useState<NotificationPrefs>({ ...DEFAULT_PREFS, ...(initial ?? {}) });
   const [error, setError] = useState<string | null>(null);
 
   async function toggle(key: keyof NotificationPrefs) {
