@@ -20,7 +20,7 @@ function sources(dir: string): string[] {
 test("toda RPC chamada pelo app existe no schema", () => {
   const called = new Set<string>();
   for (const file of ["app", "components", "lib"].map((d) => join(ROOT, d)).flatMap(sources)) {
-    for (const m of readFileSync(file, "utf8").matchAll(/\.rpc\(\s*"(\w+)"/g)) called.add(m[1]);
+    for (const m of Array.from(readFileSync(file, "utf8").matchAll(/\.rpc\(\s*"(\w+)"/g))) called.add(m[1]);
   }
   assert.ok(called.size > 10);
   const missing = Array.from(called).filter((name) => !new RegExp(`function public\\.${name}\\(`).test(schema));
