@@ -90,9 +90,10 @@ export default function ApplyTemplateDialog({
       setMessage({ ok: false, text: friendlyError(error) });
       return;
     }
+    const count = ((data ?? []) as string[]).length;
     dispatchPush();
     router.refresh();
-    setMessage({ ok: true, text: `Ficha criada para ${data} aluno${data === 1 ? "" : "s"}.` });
+    setMessage({ ok: true, text: `Ficha criada para ${count} aluno${count === 1 ? "" : "s"}.` });
     setSelected(new Set());
   }
 

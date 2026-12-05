@@ -273,7 +273,6 @@ export default function AlunoDetail({
         {tab === "treinos" && (
           <TreinosTab
             studentId={student.id}
-            personalId={personalId}
             student={student}
             initialWorkouts={initialWorkouts}
           />

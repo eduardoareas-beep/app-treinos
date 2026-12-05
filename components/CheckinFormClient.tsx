@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { CheckinAnswerValue, CheckinForm, CheckinResponse } from "@/lib/types";
-import { todayISO } from "@/lib/dates";
 import { friendlyError } from "@/lib/errorMessage";
 import { BUCKETS, storagePath, upload } from "@/lib/supabase/storage";
 
@@ -61,16 +60,7 @@ export default function CheckinFormClient({
       setError(friendlyError(err));
       return;
     }
-    // Peso respondido alimenta os gráficos de avaliação (campo "peso" do modelo padrão).
-    const peso = answers["peso"];
-    if (status === "enviado" && typeof peso === "number" && peso > 0) {
-      await supabase.from("assessments").insert({
-        student_id: studentId,
-        personal_id: personalId,
-        date: todayISO(),
-        weight: peso,
-      });
-    }
+    // O peso respondido vira avaliação no banco (trigger checkin_weight_to_assessment).
     if (status === "enviado") setDone(true);
   }
 

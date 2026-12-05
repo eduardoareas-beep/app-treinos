@@ -4,6 +4,7 @@ import { normalizeName } from "@/lib/text";
 import { todayISO } from "@/lib/dates";
 import type { Exercise } from "@/lib/types";
 import type { DraftWorkout } from "@/lib/ai/workoutSchema";
+import { createWorkout } from "@/lib/workouts";
 
 // Grava um rascunho (da IA ou da importação) como ficha do aluno.
 // Exercícios "novos" podem ser adicionados à biblioteca do personal antes,
@@ -21,20 +22,10 @@ export async function saveDraftAsWorkout(
     studentId: string;
     draft: DraftWorkout;
     addNewToLibrary: boolean;
-    // Se o aluno já tem uma ficha ativa, desativá-la junto (evita acumular
-    // duas fichas "ativas" ao mesmo tempo — ver docs/specs-ux-retencao-ficha.md).
+    // Desativar a ficha que vale hoje (as agendadas para depois continuam).
     deactivateCurrent: boolean;
   },
 ): Promise<string> {
-  if (deactivateCurrent) {
-    const { error: deactivateError } = await supabase
-      .from("workouts")
-      .update({ active: false })
-      .eq("student_id", studentId)
-      .eq("active", true);
-    if (deactivateError) throw deactivateError;
-  }
-
   const { data: libData, error: libError } = await supabase
     .from("exercises")
     .select("*")
@@ -75,71 +66,45 @@ export async function saveDraftAsWorkout(
     }
   }
 
-  // 2) Ficha
+  // 2) Ficha, dias, exercícios e agenda numa transação
   const scheduled = draft.schedule_mode !== "none";
-  const { data: workout, error: wError } = await supabase
-    .from("workouts")
-    .insert({
-      student_id: studentId,
-      personal_id: personalId,
+  // Agenda semanal: um dia da semana por dia da ficha (o último vence se repetir)
+  const dayOfWeekday = new Map<number, number>();
+  if (draft.schedule_mode === "weekly") {
+    draft.weekdays?.forEach((wd, di) => {
+      if (di < draft.days.length && wd >= 0 && wd <= 6) dayOfWeekday.set(wd, di);
+    });
+  }
+  return createWorkout(
+    supabase,
+    studentId,
+    {
       name: draft.name,
       goal: [draft.goal, draft.notes].filter(Boolean).join(" · ") || null,
-      active: true,
       schedule_mode: draft.schedule_mode,
       start_date: scheduled ? todayISO() : null,
-    })
-    .select()
-    .single();
-  if (wError || !workout) throw wError ?? new Error("Não foi possível criar a ficha.");
-
-  // 3) Dias, exercícios e agenda — uma chamada para cada tabela
-  const { data: days, error: dError } = await supabase
-    .from("workout_days")
-    .insert(
-      draft.days.map((d, di) => ({ workout_id: workout.id, label: d.label, title: d.title, order_index: di })),
-    )
-    .select("id, order_index");
-  if (dError || !days) throw dError ?? new Error("Não foi possível criar os dias.");
-  const dayIdAt = new Map(days.map((d) => [d.order_index as number, d.id as string]));
-
-  const items = draft.days.flatMap((d, di) =>
-    d.items.map((it, ii) => {
-      const ex = (it.exercise_id && byId.get(it.exercise_id)) || byName.get(normalizeName(it.name));
-      return {
-        day_id: dayIdAt.get(di),
-        exercise_id: ex?.id ?? null,
-        name: ex?.name ?? it.name,
-        muscle_group: ex?.muscle_group ?? it.muscle_group,
-        image_url: ex?.image_url ?? null,
-        image2_url: ex?.image2_url ?? null,
-        media_url: ex?.media_url ?? null,
-        sets: it.sets,
-        reps: it.reps,
-        load: it.load,
-        rest_seconds: it.rest_seconds,
-        notes: it.notes,
-        order_index: ii,
-      };
-    }),
+      days: draft.days.map((d, di) => ({
+        label: d.label,
+        title: d.title,
+        weekdays: Array.from(dayOfWeekday).filter(([, i]) => i === di).map(([wd]) => wd),
+        items: d.items.map((it) => {
+          const ex = (it.exercise_id && byId.get(it.exercise_id)) || byName.get(normalizeName(it.name));
+          return {
+            exercise_id: ex?.id ?? null,
+            name: ex?.name ?? it.name,
+            muscle_group: ex?.muscle_group ?? it.muscle_group,
+            image_url: ex?.image_url ?? null,
+            image2_url: ex?.image2_url ?? null,
+            media_url: ex?.media_url ?? null,
+            sets: it.sets,
+            reps: it.reps,
+            load: it.load,
+            rest_seconds: it.rest_seconds,
+            notes: it.notes,
+          };
+        }),
+      })),
+    },
+    deactivateCurrent,
   );
-  if (items.length) {
-    const { error } = await supabase.from("workout_items").insert(items);
-    if (error) throw error;
-  }
-
-  if (draft.schedule_mode === "weekly" && draft.weekdays?.length) {
-    const byWeekday = new Map<number, string>();
-    draft.weekdays.forEach((wd, di) => {
-      const dayId = dayIdAt.get(di);
-      if (dayId && wd >= 0 && wd <= 6) byWeekday.set(wd, dayId);
-    });
-    if (byWeekday.size) {
-      const { error } = await supabase.from("workout_schedule").insert(
-        Array.from(byWeekday, ([weekday, day_id]) => ({ workout_id: workout.id, weekday, day_id })),
-      );
-      if (error) throw error;
-    }
-  }
-
-  return workout.id as string;
 }

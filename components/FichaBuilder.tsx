@@ -17,6 +17,7 @@ import { confirmDialog } from "@/lib/confirmDialog";
 import { toast } from "@/lib/toast";
 import { friendlyError } from "@/lib/errorMessage";
 import { omitId } from "@/lib/omit";
+import { duplicateDay } from "@/lib/workouts";
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
@@ -108,11 +109,13 @@ export default function FichaBuilder({
 
   async function handleAddDay() {
     setAddingDay(true);
-    const label = ALPHABET[days.length] ?? String(days.length + 1);
+    // Depois do último (excluir um dia deixa buracos na ordem)
+    const order = days.reduce((max, day) => Math.max(max, day.order_index), -1) + 1;
+    const label = ALPHABET[order] ?? String(order + 1);
 
     const { data, error } = await supabase
       .from("workout_days")
-      .insert({ workout_id: workoutId, label, order_index: days.length })
+      .insert({ workout_id: workoutId, label, order_index: order })
       .select()
       .single();
 
@@ -131,66 +134,16 @@ export default function FichaBuilder({
     if (!sourceDay || duplicatingDayId) return;
 
     setDuplicatingDayId(dayId);
-    const nextOrder = days.reduce((max, day) => Math.max(max, day.order_index), -1) + 1;
-    const label = ALPHABET[nextOrder] ?? String(nextOrder + 1);
-    const copiedTitle = sourceDay.title ? `${sourceDay.title} (cópia)` : null;
-
-    const { data: newDay, error: dayError } = await supabase
-      .from("workout_days")
-      .insert({ workout_id: workoutId, label, title: copiedTitle, order_index: nextOrder })
-      .select()
-      .single();
-
-    if (dayError || !newDay) {
+    try {
+      const { day, items: copied } = await duplicateDay(supabase, dayId);
+      setDays((prev) => [...prev, day]);
+      setItems((prev) => [...prev, ...copied]);
+      toast.success(`Dia ${sourceDay.label} duplicado como ${day.label}.`);
+    } catch (e) {
+      toast.error(friendlyError(e, "Não foi possível duplicar o dia."));
+    } finally {
       setDuplicatingDayId(null);
-      toast.error(dayError ? friendlyError(dayError) : "Não foi possível duplicar o dia.");
-      return;
     }
-
-    const sourceItems = items
-      .filter((item) => item.day_id === dayId)
-      .sort((a, b) => a.order_index - b.order_index);
-
-    if (sourceItems.length > 0) {
-      const copies = sourceItems.map((item, index) => ({
-        day_id: newDay.id,
-        exercise_id: item.exercise_id,
-        catalog_id: item.catalog_id ?? null,
-        name: item.name,
-        muscle_group: item.muscle_group,
-        image_url: item.image_url,
-        image2_url: item.image2_url,
-        media_url: item.media_url,
-        sets: item.sets,
-        reps: item.reps,
-        load: item.load,
-        rest_seconds: item.rest_seconds,
-        notes: item.notes,
-        order_index: index,
-        kind: item.kind,
-        config: item.config,
-        progression: item.progression,
-      }));
-
-      const { data: copiedItems, error: itemsError } = await supabase
-        .from("workout_items")
-        .insert(copies)
-        .select();
-
-      if (itemsError || !copiedItems) {
-        // Remove o dia recém-criado para não deixar uma cópia incompleta.
-        await supabase.from("workout_days").delete().eq("id", newDay.id);
-        setDuplicatingDayId(null);
-        toast.error(itemsError ? friendlyError(itemsError) : "Não foi possível copiar os exercícios.");
-        return;
-      }
-
-      setItems((prev) => [...prev, ...(copiedItems as WorkoutItem[])]);
-    }
-
-    setDays((prev) => [...prev, newDay as WorkoutDay]);
-    setDuplicatingDayId(null);
-    toast.success(`Dia ${sourceDay.label} duplicado como ${label}.`);
   }
 
   async function handleItemFieldBlur(itemId: string, field: ItemTextField, value: string) {

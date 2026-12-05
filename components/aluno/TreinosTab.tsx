@@ -6,10 +6,9 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import type { Student, Workout } from "@/lib/types";
 import { TEMPLATES } from "@/lib/templates";
+import { createWorkout, duplicateWorkout } from "@/lib/workouts";
 import { dispatchPush } from "@/lib/dispatchPush";
-import { addDays } from "@/lib/dates";
-import { currentWorkout, endDate, weekNumber, workoutState } from "@/lib/schedule";
-import type { ScheduleEntry } from "@/lib/types";
+import { currentWorkout, weekNumber, workoutState } from "@/lib/schedule";
 
 const STATE_LABEL = {
   inativa: "Inativa",
@@ -28,12 +27,10 @@ type PendingCreate = { kind: "new" } | { kind: "template"; templateId: string } 
 
 export default function TreinosTab({
   studentId,
-  personalId,
   student,
   initialWorkouts,
 }: {
   studentId: string;
-  personalId: string;
   student: Student;
   initialWorkouts: Workout[];
 }) {
@@ -64,69 +61,38 @@ export default function TreinosTab({
 
   async function handleUseMyTemplate(templateId: string, deactivateCurrent: boolean) {
     setApplyingTemplateId(templateId);
-    const supabase = createClient();
-    const { error } = await supabase.rpc("apply_template", {
+    const { data, error } = await createClient().rpc("apply_template", {
       p_template_id: templateId,
       p_student_ids: [studentId],
       p_start_date: null,
       p_deactivate_current: deactivateCurrent,
     });
+    setApplyingTemplateId(null);
     if (error) {
-      setApplyingTemplateId(null);
       toast.error(friendlyError(error));
       return;
     }
-    // A ficha nova é a mais recente do aluno
-    const { data: created } = await supabase
-      .from("workouts")
-      .select("id")
-      .eq("student_id", studentId)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    setApplyingTemplateId(null);
+    const [createdId] = (data ?? []) as string[];
     dispatchPush();
-    router.push(created ? `/painel/alunos/${studentId}/ficha/${created.id}` : `/painel/alunos/${studentId}`);
+    router.push(createdId ? `/painel/alunos/${studentId}/ficha/${createdId}` : `/painel/alunos/${studentId}`);
   }
 
   async function handleNewWorkout(deactivateCurrent: boolean) {
     setCreating(true);
-    const supabase = createClient();
-    const name = `Ficha ${workouts.length + 1}`;
-
-    if (deactivateCurrent) {
-      const { error: deactivateError } = await supabase
-        .from("workouts")
-        .update({ active: false })
-        .eq("student_id", studentId)
-        .eq("active", true);
-      if (deactivateError) {
-        setCreating(false);
-        toast.error(friendlyError(deactivateError));
-        return;
-      }
+    try {
+      const id = await createWorkout(
+        createClient(),
+        studentId,
+        { name: `Ficha ${workouts.length + 1}`, goal: student.goal, days: [] },
+        deactivateCurrent,
+      );
+      dispatchPush();
+      router.push(`/painel/alunos/${studentId}/ficha/${id}`);
+    } catch (e) {
+      toast.error(friendlyError(e));
+    } finally {
+      setCreating(false);
     }
-
-    const { data, error } = await supabase
-      .from("workouts")
-      .insert({
-        student_id: studentId,
-        personal_id: personalId,
-        name,
-        goal: student.goal,
-      })
-      .select()
-      .single();
-
-    setCreating(false);
-
-    if (error || !data) {
-      toast.error(error ? friendlyError(error) : "Não foi possível criar a ficha.");
-      return;
-    }
-
-    dispatchPush();
-    router.push(`/painel/alunos/${studentId}/ficha/${data.id}`);
   }
 
   async function handleDeleteWorkout(workoutId: string) {
@@ -186,202 +152,29 @@ export default function TreinosTab({
     if (!template) return;
 
     setApplyingTemplateId(templateId);
-    const supabase = createClient();
-
-    if (deactivateCurrent) {
-      const { error: deactivateError } = await supabase
-        .from("workouts")
-        .update({ active: false })
-        .eq("student_id", studentId)
-        .eq("active", true);
-      if (deactivateError) {
-        setApplyingTemplateId(null);
-        toast.error(friendlyError(deactivateError));
-        return;
-      }
-    }
-
-    const { data: workout, error: workoutError } = await supabase
-      .from("workouts")
-      .insert({
-        student_id: studentId,
-        personal_id: personalId,
-        name: template.name,
-        goal: template.goal,
-      })
-      .select()
-      .single();
-
-    if (workoutError || !workout) {
+    try {
+      const id = await createWorkout(createClient(), studentId, template, deactivateCurrent);
+      dispatchPush();
+      router.push(`/painel/alunos/${studentId}/ficha/${id}`);
+    } catch (e) {
+      toast.error(friendlyError(e));
+    } finally {
       setApplyingTemplateId(null);
-      toast.error(workoutError ? friendlyError(workoutError) : "Não foi possível criar a ficha a partir do modelo.");
-      return;
     }
-
-    for (let dayIndex = 0; dayIndex < template.days.length; dayIndex++) {
-      const day = template.days[dayIndex];
-
-      const { data: dayRow, error: dayError } = await supabase
-        .from("workout_days")
-        .insert({
-          workout_id: workout.id,
-          label: day.label,
-          title: day.title,
-          order_index: dayIndex,
-        })
-        .select()
-        .single();
-
-      if (dayError || !dayRow) {
-        setApplyingTemplateId(null);
-        toast.error(dayError ? friendlyError(dayError) : "Não foi possível criar os dias do modelo.");
-        return;
-      }
-
-      const itemsToInsert = day.items.map((item, itemIndex) => ({
-        day_id: dayRow.id,
-        name: item.name,
-        muscle_group: item.muscle_group,
-        sets: item.sets,
-        reps: item.reps,
-        rest_seconds: item.rest_seconds,
-        order_index: itemIndex,
-      }));
-
-      if (itemsToInsert.length > 0) {
-        const { error: itemsError } = await supabase
-          .from("workout_items")
-          .insert(itemsToInsert);
-
-        if (itemsError) {
-          setApplyingTemplateId(null);
-          toast.error(friendlyError(itemsError));
-          return;
-        }
-      }
-    }
-
-    setApplyingTemplateId(null);
-    dispatchPush();
-    router.push(`/painel/alunos/${studentId}/ficha/${workout.id}`);
   }
 
+  // Com data de término, a cópia vira a próxima fase; sem término, nasce inativa.
   async function handleDuplicateWorkout(workout: Workout) {
     setDuplicatingId(workout.id);
-    const supabase = createClient();
-
-    const { data: days, error: daysError } = await supabase
-      .from("workout_days")
-      .select("*")
-      .eq("workout_id", workout.id)
-      .order("order_index");
-
-    if (daysError) {
+    try {
+      const copy = await duplicateWorkout(createClient(), workout.id);
+      setWorkouts((prev) => [copy, ...prev]);
+      dispatchPush();
+    } catch (e) {
+      toast.error(friendlyError(e));
+    } finally {
       setDuplicatingId(null);
-      toast.error(friendlyError(daysError));
-      return;
     }
-
-    const originalEnd = endDate(workout);
-    const nextStart = originalEnd ? addDays(originalEnd, 1) : null;
-    const { data: oldSchedule } = await supabase
-      .from("workout_schedule")
-      .select("*")
-      .eq("workout_id", workout.id);
-
-    const { data: newWorkout, error: newWorkoutError } = await supabase
-      .from("workouts")
-      .insert({
-        student_id: studentId,
-        personal_id: personalId,
-        name: `${workout.name} (cópia)`,
-        goal: workout.goal,
-        // Com data de término, a cópia vira a próxima fase (começa no dia seguinte).
-        // Sem término, nasce inativa para não substituir a ficha atual de surpresa.
-        active: nextStart ? workout.active : false,
-        start_date: nextStart,
-        weeks: workout.weeks,
-        schedule_mode: workout.schedule_mode,
-      })
-      .select()
-      .single();
-
-    if (newWorkoutError || !newWorkout) {
-      setDuplicatingId(null);
-      toast.error(newWorkoutError ? friendlyError(newWorkoutError) : "Não foi possível duplicar a ficha.");
-      return;
-    }
-
-    for (const day of days ?? []) {
-      const { data: newDay, error: newDayError } = await supabase
-        .from("workout_days")
-        .insert({
-          workout_id: newWorkout.id,
-          label: day.label,
-          title: day.title,
-          order_index: day.order_index,
-        })
-        .select()
-        .single();
-
-      if (newDayError || !newDay) {
-        setDuplicatingId(null);
-        toast.error(newDayError ? friendlyError(newDayError) : "Não foi possível duplicar os dias da ficha.");
-        return;
-      }
-
-      const scheduleRows = ((oldSchedule ?? []) as ScheduleEntry[])
-        .filter((s) => s.day_id === day.id)
-        .map((s) => ({ workout_id: newWorkout.id, weekday: s.weekday, day_id: newDay.id }));
-      if (scheduleRows.length) await supabase.from("workout_schedule").insert(scheduleRows);
-
-      const { data: items, error: itemsError } = await supabase
-        .from("workout_items")
-        .select("*")
-        .eq("day_id", day.id)
-        .order("order_index");
-
-      if (itemsError) {
-        setDuplicatingId(null);
-        toast.error(friendlyError(itemsError));
-        return;
-      }
-
-      if (items && items.length > 0) {
-        const itemsToInsert = items.map((item) => ({
-          day_id: newDay.id,
-          exercise_id: item.exercise_id,
-          name: item.name,
-          muscle_group: item.muscle_group,
-          image_url: item.image_url,
-          image2_url: item.image2_url,
-          media_url: item.media_url,
-          sets: item.sets,
-          reps: item.reps,
-          load: item.load,
-          rest_seconds: item.rest_seconds,
-          notes: item.notes,
-          kind: item.kind,
-          config: item.config,
-          progression: item.progression,
-          order_index: item.order_index,
-        }));
-
-        const { error: insertItemsError } = await supabase
-          .from("workout_items")
-          .insert(itemsToInsert);
-
-        if (insertItemsError) {
-          setDuplicatingId(null);
-          toast.error(friendlyError(insertItemsError));
-          return;
-        }
-      }
-    }
-
-    setDuplicatingId(null);
-    setWorkouts((prev) => [newWorkout as Workout, ...prev]);
-    dispatchPush();
   }
 
   return (

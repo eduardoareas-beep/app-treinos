@@ -135,32 +135,7 @@ create table if not exists public.session_logs (
 );
 create index if not exists session_logs_student_idx on public.session_logs (student_id);
 
--- =====================================================================
---  FUNÇÃO: aluno reivindica um cadastro via código de convite
--- =====================================================================
-create or replace function public.claim_student(code text)
-returns public.students
-language plpgsql
-security definer set search_path = public
-as $$
-declare
-  s public.students;
-begin
-  update public.students
-     set user_id = auth.uid()
-   where upper(invite_code) = upper(code)
-     and user_id is null
-  returning * into s;
 
-  if s.id is null then
-    raise exception 'Código inválido ou já utilizado';
-  end if;
-
-  update public.profiles set role = 'aluno' where id = auth.uid();
-
-  return s;
-end;
-$$;
 
 -- =====================================================================
 --  ROW LEVEL SECURITY
@@ -190,8 +165,20 @@ as $$
   );
 $$;
 
+-- O aluno é do personal logado (usado nas policies de escrita do personal).
+create or replace function public.is_my_student(p_student_id uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (
+    select 1 from public.students
+    where id = p_student_id and personal_id = auth.uid()
+  );
+$$;
+
 -- ---------- PROFILES ----------
 drop policy if exists profiles_select_own on public.profiles;
+drop policy if exists profiles_select on public.profiles;
 create policy profiles_select on public.profiles
   for select using (
     id = (select auth.uid())
@@ -208,48 +195,79 @@ drop policy if exists profiles_update_own on public.profiles;
 create policy profiles_update_own on public.profiles
   for update using (id = (select auth.uid()));
 
+-- O papel (personal/aluno) só muda pelas funções do banco (vincular convite),
+-- nunca por um update vindo do app.
+create or replace function public.profiles_keep_role()
+returns trigger
+language plpgsql
+as $$
+begin
+  if new.role is distinct from old.role and current_user in ('authenticated', 'anon') then
+    raise exception 'O papel da conta não pode ser alterado' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists profiles_keep_role on public.profiles;
+create trigger profiles_keep_role
+  before update on public.profiles
+  for each row execute function public.profiles_keep_role();
+
 -- ---------- STUDENTS ----------
 drop policy if exists students_personal_all on public.students;
 drop policy if exists students_aluno_select on public.students;
+drop policy if exists students_select on public.students;
 create policy students_select on public.students
   for select using (personal_id = (select auth.uid()) or user_id = (select auth.uid()));
+drop policy if exists students_insert on public.students;
 create policy students_insert on public.students
   for insert with check (personal_id = (select auth.uid()));
+drop policy if exists students_update on public.students;
 create policy students_update on public.students
   for update using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()));
+drop policy if exists students_delete on public.students;
 create policy students_delete on public.students
   for delete using (personal_id = (select auth.uid()));
 
 -- ---------- EXERCISES ----------
 drop policy if exists exercises_personal_all on public.exercises;
 drop policy if exists exercises_aluno_select on public.exercises;
+drop policy if exists exercises_select on public.exercises;
 create policy exercises_select on public.exercises
   for select using (personal_id = (select auth.uid()) or public.is_my_personal(personal_id));
+drop policy if exists exercises_insert on public.exercises;
 create policy exercises_insert on public.exercises
   for insert with check (personal_id = (select auth.uid()));
+drop policy if exists exercises_update on public.exercises;
 create policy exercises_update on public.exercises
   for update using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()));
+drop policy if exists exercises_delete on public.exercises;
 create policy exercises_delete on public.exercises
   for delete using (personal_id = (select auth.uid()));
 
 -- ---------- WORKOUTS ----------
 drop policy if exists workouts_personal_all on public.workouts;
 drop policy if exists workouts_aluno_select on public.workouts;
+drop policy if exists workouts_select on public.workouts;
 create policy workouts_select on public.workouts
   for select using (
     personal_id = (select auth.uid())
     or student_id in (select public.my_student_ids())
   );
+drop policy if exists workouts_insert on public.workouts;
 create policy workouts_insert on public.workouts
-  for insert with check (personal_id = (select auth.uid()));
+  for insert with check (personal_id = (select auth.uid()) and public.is_my_student(student_id));
+drop policy if exists workouts_update on public.workouts;
 create policy workouts_update on public.workouts
-  for update using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()));
+  for update using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()) and public.is_my_student(student_id));
+drop policy if exists workouts_delete on public.workouts;
 create policy workouts_delete on public.workouts
   for delete using (personal_id = (select auth.uid()));
 
 -- ---------- WORKOUT_DAYS ----------
 drop policy if exists days_personal_all on public.workout_days;
 drop policy if exists days_aluno_select on public.workout_days;
+drop policy if exists days_select on public.workout_days;
 create policy days_select on public.workout_days
   for select using (
     exists (select 1 from public.workouts w
@@ -257,11 +275,13 @@ create policy days_select on public.workout_days
               and (w.personal_id = (select auth.uid())
                    or w.student_id in (select public.my_student_ids())))
   );
+drop policy if exists days_insert on public.workout_days;
 create policy days_insert on public.workout_days
   for insert with check (
     exists (select 1 from public.workouts w
             where w.id = workout_id and w.personal_id = (select auth.uid()))
   );
+drop policy if exists days_update on public.workout_days;
 create policy days_update on public.workout_days
   for update using (
     exists (select 1 from public.workouts w
@@ -270,6 +290,7 @@ create policy days_update on public.workout_days
     exists (select 1 from public.workouts w
             where w.id = workout_id and w.personal_id = (select auth.uid()))
   );
+drop policy if exists days_delete on public.workout_days;
 create policy days_delete on public.workout_days
   for delete using (
     exists (select 1 from public.workouts w
@@ -279,6 +300,7 @@ create policy days_delete on public.workout_days
 -- ---------- WORKOUT_ITEMS ----------
 drop policy if exists items_personal_all on public.workout_items;
 drop policy if exists items_aluno_select on public.workout_items;
+drop policy if exists items_select on public.workout_items;
 create policy items_select on public.workout_items
   for select using (
     exists (select 1 from public.workout_days d
@@ -287,12 +309,14 @@ create policy items_select on public.workout_items
               and (w.personal_id = (select auth.uid())
                    or w.student_id in (select public.my_student_ids())))
   );
+drop policy if exists items_insert on public.workout_items;
 create policy items_insert on public.workout_items
   for insert with check (
     exists (select 1 from public.workout_days d
             join public.workouts w on w.id = d.workout_id
             where d.id = day_id and w.personal_id = (select auth.uid()))
   );
+drop policy if exists items_update on public.workout_items;
 create policy items_update on public.workout_items
   for update using (
     exists (select 1 from public.workout_days d
@@ -303,6 +327,7 @@ create policy items_update on public.workout_items
             join public.workouts w on w.id = d.workout_id
             where d.id = day_id and w.personal_id = (select auth.uid()))
   );
+drop policy if exists items_delete on public.workout_items;
 create policy items_delete on public.workout_items
   for delete using (
     exists (select 1 from public.workout_days d
@@ -313,17 +338,21 @@ create policy items_delete on public.workout_items
 -- ---------- SESSION_LOGS ----------
 drop policy if exists logs_aluno_all on public.session_logs;
 drop policy if exists logs_personal_select on public.session_logs;
+drop policy if exists logs_select on public.session_logs;
 create policy logs_select on public.session_logs
   for select using (
     student_id in (select public.my_student_ids())
     or exists (select 1 from public.students s
                where s.id = student_id and s.personal_id = (select auth.uid()))
   );
+drop policy if exists logs_insert on public.session_logs;
 create policy logs_insert on public.session_logs
   for insert with check (student_id in (select public.my_student_ids()));
+drop policy if exists logs_update on public.session_logs;
 create policy logs_update on public.session_logs
   for update using (student_id in (select public.my_student_ids()))
   with check (student_id in (select public.my_student_ids()));
+drop policy if exists logs_delete on public.session_logs;
 create policy logs_delete on public.session_logs
   for delete using (student_id in (select public.my_student_ids()));
 
@@ -433,12 +462,12 @@ alter table public.payments     enable row level security;
 drop policy if exists anamneses_personal_all on public.anamneses;
 create policy anamneses_personal_all on public.anamneses
   for all using (personal_id = (select auth.uid()))
-  with check (personal_id = (select auth.uid()));
+  with check (personal_id = (select auth.uid()) and public.is_my_student(student_id));
 
 drop policy if exists appointments_personal_all on public.appointments;
 create policy appointments_personal_all on public.appointments
   for all using (personal_id = (select auth.uid()))
-  with check (personal_id = (select auth.uid()));
+  with check (personal_id = (select auth.uid()) and (student_id is null or public.is_my_student(student_id)));
 
 -- política de payments criada mais abaixo (payments_select), já une personal + aluno.
 
@@ -474,10 +503,9 @@ create policy progress_photos_personal_all on storage.objects
 alter table public.workouts add column if not exists start_date date;
 alter table public.workouts add column if not exists weeks int check (weeks between 1 and 52);
 alter table public.workouts add column if not exists schedule_mode text not null default 'none';
-do $$ begin
-  alter table public.workouts add constraint workouts_schedule_mode_chk
-    check (schedule_mode in ('none', 'weekly', 'rotation'));
-exception when duplicate_object then null; end $$;
+alter table public.workouts drop constraint if exists workouts_schedule_mode_chk;
+alter table public.workouts add constraint workouts_schedule_mode_chk
+  check (schedule_mode in ('none', 'weekly', 'rotation'));
 
 create table if not exists public.workout_schedule (
   workout_id  uuid not null references public.workouts (id) on delete cascade,
@@ -489,6 +517,7 @@ alter table public.workout_schedule enable row level security;
 
 drop policy if exists schedule_personal_all on public.workout_schedule;
 drop policy if exists schedule_aluno_select on public.workout_schedule;
+drop policy if exists schedule_select on public.workout_schedule;
 create policy schedule_select on public.workout_schedule
   for select using (
     exists (select 1 from public.workouts w
@@ -496,11 +525,13 @@ create policy schedule_select on public.workout_schedule
               and (w.personal_id = (select auth.uid())
                    or w.student_id in (select public.my_student_ids())))
   );
+drop policy if exists schedule_insert on public.workout_schedule;
 create policy schedule_insert on public.workout_schedule
   for insert with check (
     exists (select 1 from public.workouts w
             where w.id = workout_id and w.personal_id = (select auth.uid()))
   );
+drop policy if exists schedule_update on public.workout_schedule;
 create policy schedule_update on public.workout_schedule
   for update using (
     exists (select 1 from public.workouts w
@@ -509,6 +540,7 @@ create policy schedule_update on public.workout_schedule
     exists (select 1 from public.workouts w
             where w.id = workout_id and w.personal_id = (select auth.uid()))
   );
+drop policy if exists schedule_delete on public.workout_schedule;
 create policy schedule_delete on public.workout_schedule
   for delete using (
     exists (select 1 from public.workouts w
@@ -546,58 +578,32 @@ alter table public.session_sets enable row level security;
 
 drop policy if exists sets_aluno_all on public.session_sets;
 drop policy if exists sets_personal_select on public.session_sets;
+drop policy if exists sets_select on public.session_sets;
 create policy sets_select on public.session_sets
   for select using (
     student_id in (select public.my_student_ids())
     or exists (select 1 from public.students s
                where s.id = student_id and s.personal_id = (select auth.uid()))
   );
+drop policy if exists sets_insert on public.session_sets;
 create policy sets_insert on public.session_sets
   for insert with check (student_id in (select public.my_student_ids()));
+drop policy if exists sets_update on public.session_sets;
 create policy sets_update on public.session_sets
   for update using (student_id in (select public.my_student_ids()))
   with check (student_id in (select public.my_student_ids()));
+drop policy if exists sets_delete on public.session_sets;
 create policy sets_delete on public.session_sets
   for delete using (student_id in (select public.my_student_ids()));
 
--- Conclui o treino de forma atômica (log + séries). Roda com as permissões
--- de quem chama, então a RLS de session_logs/session_sets continua valendo.
-create or replace function public.finish_session(
-  p_student_id     uuid,
-  p_day_id         uuid,
-  p_scheduled_date date,
-  p_started_at     timestamptz,
-  p_detail         jsonb,
-  p_sets           jsonb
-) returns uuid
-language plpgsql
-security invoker set search_path = public
-as $$
-declare
-  v_id uuid;
-begin
-  insert into public.session_logs (student_id, day_id, scheduled_date, started_at, detail)
-  values (p_student_id, p_day_id, p_scheduled_date, p_started_at, p_detail)
-  returning id into v_id;
-
-  insert into public.session_sets
-    (session_id, student_id, exercise_id, exercise_name, set_index, reps, load_kg, done, performed_at)
-  select v_id, p_student_id,
-         nullif(s ->> 'exercise_id', '')::uuid,
-         s ->> 'exercise_name',
-         (s ->> 'set_index')::smallint,
-         nullif(s ->> 'reps', '')::smallint,
-         nullif(s ->> 'load_kg', '')::numeric,
-         coalesce((s ->> 'done')::boolean, true),
-         now()
-    from jsonb_array_elements(coalesce(p_sets, '[]'::jsonb)) s;
-
-  return v_id;
-end;
-$$;
+-- Sem internet: cada treino concluído no aparelho leva um id gerado lá;
+-- reenviar a mesma sessão não cria um segundo registro.
+alter table public.session_logs add column if not exists client_id uuid;
+create unique index if not exists session_logs_client_id_key on public.session_logs (client_id);
 
 -- Converte registros antigos (uma carga em texto por exercício) em séries.
--- Só roda para logs que ainda não têm séries.
+-- Só os logs anteriores ao envio com client_id (todo treino novo grava as
+-- próprias séries; um treino só de blocos não ganha séries inventadas).
 insert into public.session_sets
   (session_id, student_id, exercise_id, exercise_name, set_index, reps, load_kg, done, performed_at)
 select l.id, l.student_id, wi.exercise_id, d ->> 'name', g.n, null,
@@ -607,7 +613,8 @@ select l.id, l.student_id, wi.exercise_id, d ->> 'name', g.n, null,
   cross join lateral jsonb_array_elements(coalesce(l.detail, '[]'::jsonb)) d
   left join public.workout_items wi on wi.id = nullif(d ->> 'item_id', '')::uuid
   cross join lateral generate_series(1, greatest(coalesce((d ->> 'sets_done')::int, 0), 0)) g(n)
- where not exists (select 1 from public.session_sets ss where ss.session_id = l.id)
+ where l.client_id is null
+   and not exists (select 1 from public.session_sets ss where ss.session_id = l.id)
    and coalesce(d ->> 'name', '') <> '';
 
 -- ---------- CHAT ----------
@@ -1113,14 +1120,12 @@ alter table public.assessments add column if not exists cooper_distance_m numeri
 alter table public.assessments add column if not exists posture jsonb not null default '{}';
 alter table public.assessments add column if not exists posture_notes text;
 
-do $$ begin
-  alter table public.assessments add constraint assessments_protocol_check
-    check (protocol is null or protocol in ('pollock7', 'pollock3', 'guedes', 'petroski'));
-exception when duplicate_object then null; end $$;
-do $$ begin
-  alter table public.assessments add constraint assessments_vo2_method_check
-    check (vo2_method is null or vo2_method in ('cooper', 'manual'));
-exception when duplicate_object then null; end $$;
+alter table public.assessments drop constraint if exists assessments_protocol_check;
+alter table public.assessments add constraint assessments_protocol_check
+  check (protocol is null or protocol in ('pollock7', 'pollock3', 'guedes', 'petroski'));
+alter table public.assessments drop constraint if exists assessments_vo2_method_check;
+alter table public.assessments add constraint assessments_vo2_method_check
+  check (vo2_method is null or vo2_method in ('cooper', 'manual'));
 
 -- Avaliações antigas com as 7 dobras preenchidas usaram Pollock 7
 update public.assessments set protocol = 'pollock7'
@@ -1131,25 +1136,28 @@ update public.assessments set protocol = 'pollock7'
 -- O aluno lê (só leitura) as avaliações do próprio cadastro.
 drop policy if exists assessments_personal_all on public.assessments;
 drop policy if exists assessments_aluno_select on public.assessments;
+drop policy if exists assessments_select on public.assessments;
 create policy assessments_select on public.assessments
   for select using (
     personal_id = (select auth.uid())
     or student_id in (select public.my_student_ids())
   );
+drop policy if exists assessments_insert on public.assessments;
 create policy assessments_insert on public.assessments
-  for insert with check (personal_id = (select auth.uid()));
+  for insert with check (personal_id = (select auth.uid()) and public.is_my_student(student_id));
+drop policy if exists assessments_update on public.assessments;
 create policy assessments_update on public.assessments
-  for update using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()));
+  for update using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()) and public.is_my_student(student_id));
+drop policy if exists assessments_delete on public.assessments;
 create policy assessments_delete on public.assessments
   for delete using (personal_id = (select auth.uid()));
 
 -- ---------- Tipos de bloco na ficha ----------
 alter table public.workout_items add column if not exists kind text not null default 'strength';
 alter table public.workout_items add column if not exists config jsonb not null default '{}';
-do $$ begin
-  alter table public.workout_items add constraint workout_items_kind_check
-    check (kind in ('strength', 'tabata', 'amrap', 'emom', 'fortime', 'run'));
-exception when duplicate_object then null; end $$;
+alter table public.workout_items drop constraint if exists workout_items_kind_check;
+alter table public.workout_items add constraint workout_items_kind_check
+  check (kind in ('strength', 'tabata', 'amrap', 'emom', 'fortime', 'run'));
 
 -- =====================================================================
 --  FASE 6 — treino sem internet (fila de envio idempotente)
@@ -1157,10 +1165,7 @@ exception when duplicate_object then null; end $$;
 -- =====================================================================
 
 -- ---------- Sem internet ----------
--- Cada treino concluído no aparelho leva um id gerado lá; reenviar a mesma
--- sessão (queda de conexão depois do envio) não cria um segundo registro.
-alter table public.session_logs add column if not exists client_id uuid;
-create unique index if not exists session_logs_client_id_key on public.session_logs (client_id);
+-- session_logs.client_id fica junto de session_sets, mais acima.
 
 drop function if exists public.finish_session(uuid, uuid, date, timestamptz, jsonb, jsonb);
 create or replace function public.finish_session(
@@ -1226,73 +1231,7 @@ $$;
 alter table public.workout_items
   add column if not exists progression jsonb not null default '{"type": "double"}';
 
--- ---------- Planejador de ciclo ----------
--- Duplica a ficha para cada fase (em uma transação), ajustando séries, reps e
--- descanso dos exercícios de musculação. p_phases: [{name, start_date, weeks,
--- sets, reps, rest_seconds, sets_factor, base_sets, note}]. Fases futuras não
--- notificam na criação; o cron avisa no dia em que cada uma começa.
-create or replace function public.plan_cycle(p_workout_id uuid, p_phases jsonb)
-returns setof uuid
-language plpgsql
-security invoker set search_path = public
-as $$
-declare
-  w public.workouts;
-  ph jsonb;
-  d record;
-  v_new uuid;
-  v_day uuid;
-begin
-  select * into w from public.workouts where id = p_workout_id;
-  if not found then
-    raise exception 'Ficha não encontrada';
-  end if;
-  if jsonb_array_length(coalesce(p_phases, '[]')) = 0 or jsonb_array_length(p_phases) > 12 then
-    raise exception 'O ciclo precisa ter de 1 a 12 fases';
-  end if;
-
-  for ph in select value from jsonb_array_elements(p_phases) loop
-    insert into public.workouts (student_id, personal_id, name, goal, active, start_date, weeks, schedule_mode)
-    values (w.student_id, w.personal_id, ph ->> 'name', w.goal, true,
-            (ph ->> 'start_date')::date, (ph ->> 'weeks')::int, w.schedule_mode)
-    returning id into v_new;
-
-    for d in select * from public.workout_days where workout_id = w.id order by order_index loop
-      insert into public.workout_days (workout_id, label, title, order_index)
-      values (v_new, d.label, d.title, d.order_index)
-      returning id into v_day;
-
-      insert into public.workout_schedule (workout_id, weekday, day_id)
-      select v_new, s.weekday, v_day from public.workout_schedule s
-       where s.workout_id = w.id and s.day_id = d.id;
-
-      insert into public.workout_items
-        (day_id, exercise_id, name, muscle_group, image_url, image2_url, media_url,
-         sets, reps, load, rest_seconds, notes, order_index, kind, config, progression)
-      select v_day, i.exercise_id, i.name, i.muscle_group, i.image_url, i.image2_url, i.media_url,
-             case
-               when i.kind <> 'strength' then i.sets
-               when ph ->> 'sets' is not null then ph ->> 'sets'
-               when ph ? 'sets_factor' then greatest(1, round(
-                 coalesce(substring(coalesce(ph ->> 'base_sets', i.sets) from '\d+')::numeric, 3)
-                 * (ph ->> 'sets_factor')::numeric))::int::text
-               else i.sets
-             end,
-             case when i.kind = 'strength' and ph ->> 'reps' is not null then ph ->> 'reps' else i.reps end,
-             i.load,
-             case when i.kind = 'strength' and ph ->> 'rest_seconds' is not null
-                  then (ph ->> 'rest_seconds')::int else i.rest_seconds end,
-             case when i.kind = 'strength' and ph ->> 'note' is not null
-                  then concat_ws(' · ', nullif(i.notes, ''), ph ->> 'note') else i.notes end,
-             i.order_index, i.kind, i.config, i.progression
-        from public.workout_items i
-       where i.day_id = d.id;
-    end loop;
-
-    return next v_new;
-  end loop;
-end;
-$$;
+-- Planejador de ciclo, modelos e cópias: seção "FICHAS", no fim do arquivo.
 
 -- ---------- Modelos do personal ----------
 create table if not exists public.workout_templates (
@@ -1312,131 +1251,15 @@ drop policy if exists workout_templates_own_all on public.workout_templates;
 create policy workout_templates_own_all on public.workout_templates
   for all using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()));
 
--- Salva a ficha (dias, exercícios, blocos, progressão, dias da semana) como modelo.
-create or replace function public.save_workout_template(p_workout_id uuid, p_name text)
-returns uuid
-language plpgsql
-security invoker set search_path = public
-as $$
-declare
-  w public.workouts;
-  v_id uuid;
-begin
-  select * into w from public.workouts where id = p_workout_id and personal_id = auth.uid();
-  if not found then
-    raise exception 'Ficha não encontrada';
-  end if;
-
-  insert into public.workout_templates (personal_id, name, goal, schedule_mode, weeks, days)
-  values (
-    w.personal_id,
-    coalesce(nullif(trim(p_name), ''), w.name),
-    w.goal,
-    w.schedule_mode,
-    w.weeks,
-    coalesce((
-      select jsonb_agg(jsonb_build_object(
-        'label', d.label,
-        'title', d.title,
-        'order_index', d.order_index,
-        'weekdays', coalesce((select jsonb_agg(s.weekday) from public.workout_schedule s
-                               where s.workout_id = w.id and s.day_id = d.id), '[]'),
-        'items', coalesce((select jsonb_agg(jsonb_build_object(
-            'exercise_id', i.exercise_id, 'name', i.name, 'muscle_group', i.muscle_group,
-            'image_url', i.image_url, 'image2_url', i.image2_url, 'media_url', i.media_url,
-            'sets', i.sets, 'reps', i.reps, 'load', i.load, 'rest_seconds', i.rest_seconds,
-            'notes', i.notes, 'order_index', i.order_index, 'kind', i.kind,
-            'config', i.config, 'progression', i.progression) order by i.order_index)
-          from public.workout_items i where i.day_id = d.id), '[]')
-      ) order by d.order_index)
-      from public.workout_days d where d.workout_id = w.id
-    ), '[]')
-  )
-  returning id into v_id;
-  return v_id;
-end;
-$$;
-
--- Aplica um modelo a vários alunos numa transação (falha em um desfaz tudo).
-create or replace function public.apply_template(
-  p_template_id        uuid,
-  p_student_ids        uuid[],
-  p_start_date         date,
-  p_deactivate_current boolean
-) returns int
-language plpgsql
-security invoker set search_path = public
-as $$
-declare
-  t public.workout_templates;
-  v_student uuid;
-  v_workout uuid;
-  v_day uuid;
-  d jsonb;
-  v_count int := 0;
-begin
-  select * into t from public.workout_templates where id = p_template_id;
-  if not found then
-    raise exception 'Modelo não encontrado';
-  end if;
-  if coalesce(array_length(p_student_ids, 1), 0) = 0 or array_length(p_student_ids, 1) > 50 then
-    raise exception 'Escolha de 1 a 50 alunos';
-  end if;
-
-  foreach v_student in array p_student_ids loop
-    if not exists (select 1 from public.students where id = v_student and personal_id = auth.uid()) then
-      raise exception 'Aluno não encontrado';
-    end if;
-
-    if p_deactivate_current then
-      update public.workouts set active = false where student_id = v_student and active;
-    end if;
-
-    insert into public.workouts (student_id, personal_id, name, goal, active, start_date, weeks, schedule_mode)
-    values (v_student, auth.uid(), t.name, t.goal, true, p_start_date,
-            case when p_start_date is null then null else t.weeks end,
-            case when t.schedule_mode = 'weekly' and p_start_date is null then 'rotation' else t.schedule_mode end)
-    returning id into v_workout;
-
-    for d in select value from jsonb_array_elements(t.days) loop
-      insert into public.workout_days (workout_id, label, title, order_index)
-      values (v_workout, d ->> 'label', d ->> 'title', coalesce((d ->> 'order_index')::int, 0))
-      returning id into v_day;
-
-      insert into public.workout_schedule (workout_id, weekday, day_id)
-      select v_workout, wd::int, v_day from jsonb_array_elements_text(coalesce(d -> 'weekdays', '[]')) wd
-       where t.schedule_mode = 'weekly' and p_start_date is not null;
-
-      insert into public.workout_items
-        (day_id, exercise_id, name, muscle_group, image_url, image2_url, media_url,
-         sets, reps, load, rest_seconds, notes, order_index, kind, config, progression)
-      select v_day,
-             (select e.id from public.exercises e where e.id = nullif(i ->> 'exercise_id', '')::uuid),
-             i ->> 'name', i ->> 'muscle_group', i ->> 'image_url', i ->> 'image2_url', i ->> 'media_url',
-             i ->> 'sets', i ->> 'reps', i ->> 'load', nullif(i ->> 'rest_seconds', '')::int, i ->> 'notes',
-             coalesce((i ->> 'order_index')::int, 0),
-             coalesce(i ->> 'kind', 'strength'),
-             coalesce(i -> 'config', '{}'),
-             coalesce(i -> 'progression', '{"type": "double"}')
-        from jsonb_array_elements(coalesce(d -> 'items', '[]')) i;
-    end loop;
-
-    v_count := v_count + 1;
-  end loop;
-  return v_count;
-end;
-$$;
-
 -- =====================================================================
 --  RISCO DE CHURN: esforço percebido e último acesso (docs/specs-churn-rpe.md)
 -- ==============================================================-- =====================================================================
 -- Nota de esforço (Borg CR10) que o aluno dá no fim do treino. O aluno já
 -- pode atualizar os próprios registros pela policy logs_update.
 alter table public.session_logs add column if not exists rpe smallint;
-do $$ begin
-  alter table public.session_logs add constraint session_logs_rpe_check
-    check (rpe between 1 and 10);
-exception when duplicate_object then null; end $$;
+alter table public.session_logs drop constraint if exists session_logs_rpe_check;
+alter table public.session_logs add constraint session_logs_rpe_check
+  check (rpe between 1 and 10);
 
 alter table public.students add column if not exists last_seen_at timestamptz;
 
@@ -1486,14 +1309,12 @@ create table if not exists public.subscriptions (
 alter table public.subscriptions add column if not exists provider text not null default 'manual';
 alter table public.subscriptions add column if not exists cycle text not null default 'MONTHLY';
 alter table public.subscriptions add column if not exists start_date date not null default current_date;
-do $$ begin
-  alter table public.subscriptions add constraint subscriptions_provider_check
-    check (provider in ('manual', 'asaas'));
-exception when duplicate_object then null; end $$;
-do $$ begin
-  alter table public.subscriptions add constraint subscriptions_cycle_check
-    check (cycle in ('MONTHLY', 'QUARTERLY', 'SEMIANNUALLY'));
-exception when duplicate_object then null; end $$;
+alter table public.subscriptions drop constraint if exists subscriptions_provider_check;
+alter table public.subscriptions add constraint subscriptions_provider_check
+  check (provider in ('manual', 'asaas'));
+alter table public.subscriptions drop constraint if exists subscriptions_cycle_check;
+alter table public.subscriptions add constraint subscriptions_cycle_check
+  check (cycle in ('MONTHLY', 'QUARTERLY', 'SEMIANNUALLY'));
 create index if not exists subscriptions_personal_idx on public.subscriptions (personal_id);
 create index if not exists subscriptions_student_idx on public.subscriptions (student_id);
 
@@ -1504,14 +1325,12 @@ alter table public.payments add column if not exists provider_payment_id text;
 alter table public.payments add column if not exists invoice_url text;
 alter table public.payments add column if not exists status text not null default 'pending';
 alter table public.payments add column if not exists net_amount numeric(10,2);
-do $$ begin
-  alter table public.payments add constraint payments_provider_check
-    check (provider in ('manual', 'asaas'));
-exception when duplicate_object then null; end $$;
-do $$ begin
-  alter table public.payments add constraint payments_status_check
-    check (status in ('pending', 'confirmed', 'received', 'overdue', 'refunded', 'canceled'));
-exception when duplicate_object then null; end $$;
+alter table public.payments drop constraint if exists payments_provider_check;
+alter table public.payments add constraint payments_provider_check
+  check (provider in ('manual', 'asaas'));
+alter table public.payments drop constraint if exists payments_status_check;
+alter table public.payments add constraint payments_status_check
+  check (status in ('pending', 'confirmed', 'received', 'overdue', 'refunded', 'canceled'));
 -- Bancos antigos: paid era gravado à parte e podia divergir de status (cobrança
 -- excluída no Asaas continuava paga). Converte para coluna gerada a partir de status.
 do $$ begin
@@ -1549,15 +1368,19 @@ alter table public.billing_settings enable row level security;
 
 drop policy if exists subscriptions_personal_all on public.subscriptions;
 drop policy if exists subscriptions_aluno_select on public.subscriptions;
+drop policy if exists subscriptions_select on public.subscriptions;
 create policy subscriptions_select on public.subscriptions
   for select using (
     personal_id = (select auth.uid())
     or student_id in (select public.my_student_ids())
   );
+drop policy if exists subscriptions_insert on public.subscriptions;
 create policy subscriptions_insert on public.subscriptions
-  for insert with check (personal_id = (select auth.uid()));
+  for insert with check (personal_id = (select auth.uid()) and public.is_my_student(student_id));
+drop policy if exists subscriptions_update on public.subscriptions;
 create policy subscriptions_update on public.subscriptions
-  for update using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()));
+  for update using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()) and public.is_my_student(student_id));
+drop policy if exists subscriptions_delete on public.subscriptions;
 create policy subscriptions_delete on public.subscriptions
   for delete using (personal_id = (select auth.uid()));
 
@@ -1569,15 +1392,19 @@ create policy billing_settings_personal_all on public.billing_settings
 -- O aluno enxerga só as próprias cobranças (e recibos); personal já tinha policy própria acima.
 drop policy if exists payments_personal_all on public.payments;
 drop policy if exists payments_aluno_select on public.payments;
+drop policy if exists payments_select on public.payments;
 create policy payments_select on public.payments
   for select using (
     personal_id = (select auth.uid())
     or student_id in (select public.my_student_ids())
   );
+drop policy if exists payments_insert on public.payments;
 create policy payments_insert on public.payments
-  for insert with check (personal_id = (select auth.uid()));
+  for insert with check (personal_id = (select auth.uid()) and public.is_my_student(student_id));
+drop policy if exists payments_update on public.payments;
 create policy payments_update on public.payments
-  for update using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()));
+  for update using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()) and public.is_my_student(student_id));
+drop policy if exists payments_delete on public.payments;
 create policy payments_delete on public.payments
   for delete using (personal_id = (select auth.uid()));
 
@@ -1909,17 +1736,31 @@ as $$
 $$;
 
 -- O personal desvincula um aluno (ex.: link usado pela pessoa errada). O
--- aluno volta a ficar sem conta ligada e ganha novo código de convite.
+-- aluno volta a ficar sem conta ligada, ganha novo código de convite e a
+-- conta antiga sai das conversas deste personal.
 create or replace function public.unlink_student(p_student_id uuid)
 returns void
 language plpgsql
 security definer set search_path = public
 as $$
+declare
+  v_user uuid;
 begin
+  select user_id into v_user from public.students
+   where id = p_student_id and personal_id = auth.uid() and user_id is not null
+   for update;
+  if v_user is null then
+    return;
+  end if;
+
   update public.students
      set user_id = null,
          invite_code = upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 6))
-   where id = p_student_id and personal_id = auth.uid() and user_id is not null;
+   where id = p_student_id;
+
+  delete from public.thread_members m
+   using public.threads t
+   where m.thread_id = t.id and t.personal_id = auth.uid() and m.user_id = v_user;
 end;
 $$;
 
@@ -2227,39 +2068,51 @@ create policy checkin_forms_personal_all on public.checkin_forms
 
 drop policy if exists checkin_assignments_personal_all on public.checkin_assignments;
 drop policy if exists checkin_assignments_aluno_select on public.checkin_assignments;
+drop policy if exists checkin_assignments_select on public.checkin_assignments;
 create policy checkin_assignments_select on public.checkin_assignments
   for select using (
     personal_id = (select auth.uid())
     or student_id in (select public.my_student_ids())
   );
+drop policy if exists checkin_assignments_insert on public.checkin_assignments;
 create policy checkin_assignments_insert on public.checkin_assignments
-  for insert with check (personal_id = (select auth.uid()));
+  for insert with check (personal_id = (select auth.uid()) and public.is_my_student(student_id));
+drop policy if exists checkin_assignments_update on public.checkin_assignments;
 create policy checkin_assignments_update on public.checkin_assignments
-  for update using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()));
+  for update using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()) and public.is_my_student(student_id));
+drop policy if exists checkin_assignments_delete on public.checkin_assignments;
 create policy checkin_assignments_delete on public.checkin_assignments
   for delete using (personal_id = (select auth.uid()));
 
 -- Único caso em que os dois lados têm escrita de verdade (aluno responde/edita, personal comenta/libera).
 drop policy if exists checkin_responses_personal_all on public.checkin_responses;
 drop policy if exists checkin_responses_aluno_all on public.checkin_responses;
+drop policy if exists checkin_responses_select on public.checkin_responses;
 create policy checkin_responses_select on public.checkin_responses
   for select using (
     personal_id = (select auth.uid())
     or student_id in (select public.my_student_ids())
   );
+drop policy if exists checkin_responses_insert on public.checkin_responses;
 create policy checkin_responses_insert on public.checkin_responses
   for insert with check (
-    personal_id = (select auth.uid())
-    or student_id in (select public.my_student_ids())
+    (personal_id = (select auth.uid()) and public.is_my_student(student_id))
+    or exists (select 1 from public.students s
+               where s.id = student_id and s.user_id = (select auth.uid())
+                 and s.personal_id = checkin_responses.personal_id)
   );
+drop policy if exists checkin_responses_update on public.checkin_responses;
 create policy checkin_responses_update on public.checkin_responses
   for update using (
     personal_id = (select auth.uid())
     or student_id in (select public.my_student_ids())
   ) with check (
-    personal_id = (select auth.uid())
-    or student_id in (select public.my_student_ids())
+    (personal_id = (select auth.uid()) and public.is_my_student(student_id))
+    or exists (select 1 from public.students s
+               where s.id = student_id and s.user_id = (select auth.uid())
+                 and s.personal_id = checkin_responses.personal_id)
   );
+drop policy if exists checkin_responses_delete on public.checkin_responses;
 create policy checkin_responses_delete on public.checkin_responses
   for delete using (
     personal_id = (select auth.uid())
@@ -2269,15 +2122,19 @@ create index if not exists checkin_responses_form_idx on public.checkin_response
 
 drop policy if exists monthly_reports_personal_all on public.monthly_reports;
 drop policy if exists monthly_reports_aluno_select on public.monthly_reports;
+drop policy if exists monthly_reports_select on public.monthly_reports;
 create policy monthly_reports_select on public.monthly_reports
   for select using (
     personal_id = (select auth.uid())
     or (status = 'liberado' and student_id in (select public.my_student_ids()))
   );
+drop policy if exists monthly_reports_insert on public.monthly_reports;
 create policy monthly_reports_insert on public.monthly_reports
-  for insert with check (personal_id = (select auth.uid()));
+  for insert with check (personal_id = (select auth.uid()) and public.is_my_student(student_id));
+drop policy if exists monthly_reports_update on public.monthly_reports;
 create policy monthly_reports_update on public.monthly_reports
-  for update using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()));
+  for update using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()) and public.is_my_student(student_id));
+drop policy if exists monthly_reports_delete on public.monthly_reports;
 create policy monthly_reports_delete on public.monthly_reports
   for delete using (personal_id = (select auth.uid()));
 
@@ -2310,3 +2167,364 @@ create policy checkin_photos_all on storage.objects
       )
     )
   );
+
+-- =====================================================================
+--  FICHAS: criar e copiar só por estas funções (uma lista de colunas)
+-- =====================================================================
+-- Toda ficha nova (em branco, modelo, IA, importação, cópia, fase de ciclo)
+-- passa por aqui, numa transação. Desativar "a atual" só desativa as fichas
+-- que valem hoje: fases agendadas para depois continuam.
+
+-- Hoje no fuso do Brasil (o mesmo de lib/dates.ts).
+create or replace function public.local_today()
+returns date
+language sql stable
+as $$ select (now() at time zone 'America/Sao_Paulo')::date; $$;
+
+create or replace function public.deactivate_current_workouts(p_student_id uuid)
+returns void
+language sql
+security invoker set search_path = public
+as $$
+  update public.workouts set active = false
+   where student_id = p_student_id and active
+     and (start_date is null or start_date <= public.local_today());
+$$;
+
+-- Exercícios de um dia para outro, mesma ordem.
+create or replace function public.copy_day_items(p_src_day uuid, p_dst_day uuid)
+returns void
+language sql
+security invoker set search_path = public
+as $$
+  insert into public.workout_items
+    (day_id, exercise_id, catalog_id, name, muscle_group, image_url, image2_url, media_url,
+     sets, reps, load, rest_seconds, notes, order_index, kind, config, progression)
+  select p_dst_day, exercise_id, catalog_id, name, muscle_group, image_url, image2_url, media_url,
+         sets, reps, load, rest_seconds, notes, order_index, kind, config, progression
+    from public.workout_items
+   where day_id = p_src_day;
+$$;
+
+-- Dias, agenda e exercícios de uma ficha para outra.
+create or replace function public.copy_workout_days(p_src uuid, p_dst uuid)
+returns void
+language plpgsql
+security invoker set search_path = public
+as $$
+declare
+  d record;
+  v_day uuid;
+begin
+  for d in select * from public.workout_days where workout_id = p_src order by order_index loop
+    insert into public.workout_days (workout_id, label, title, order_index)
+    values (p_dst, d.label, d.title, d.order_index)
+    returning id into v_day;
+
+    insert into public.workout_schedule (workout_id, weekday, day_id)
+    select p_dst, s.weekday, v_day from public.workout_schedule s
+     where s.workout_id = p_src and s.day_id = d.id;
+
+    perform public.copy_day_items(d.id, v_day);
+  end loop;
+end;
+$$;
+
+-- Exercícios vindos de JSON (modelo, rascunho da IA/importação).
+create or replace function public.insert_items_json(p_day uuid, p_items jsonb)
+returns void
+language sql
+security invoker set search_path = public
+as $$
+  insert into public.workout_items
+    (day_id, exercise_id, catalog_id, name, muscle_group, image_url, image2_url, media_url,
+     sets, reps, load, rest_seconds, notes, order_index, kind, config, progression)
+  select p_day,
+         (select e.id from public.exercises e where e.id = nullif(i ->> 'exercise_id', '')::uuid),
+         (select c.id from public.exercise_catalog c where c.id = nullif(i ->> 'catalog_id', '')::uuid),
+         i ->> 'name', i ->> 'muscle_group', i ->> 'image_url', i ->> 'image2_url', i ->> 'media_url',
+         i ->> 'sets', i ->> 'reps', i ->> 'load', nullif(i ->> 'rest_seconds', '')::int, i ->> 'notes',
+         coalesce((i ->> 'order_index')::int, (n - 1)::int),
+         coalesce(i ->> 'kind', 'strength'),
+         coalesce(i -> 'config', '{}'),
+         coalesce(i -> 'progression', '{"type": "double"}')
+    from jsonb_array_elements(coalesce(p_items, '[]')) with ordinality as x(i, n);
+$$;
+
+-- Cria uma ficha completa para um aluno meu. p_workout:
+-- { name, goal?, active?, start_date?, weeks?, schedule_mode?,
+--   days: [{ label, title?, weekdays?: [0-6], items: [...] }] }
+create or replace function public.create_workout(
+  p_student_id         uuid,
+  p_workout            jsonb,
+  p_deactivate_current boolean
+) returns uuid
+language plpgsql
+security invoker set search_path = public
+as $$
+declare
+  v_workout uuid;
+  v_day uuid;
+  d jsonb;
+  n bigint;
+begin
+  if not exists (select 1 from public.students where id = p_student_id and personal_id = auth.uid()) then
+    raise exception 'Aluno não encontrado';
+  end if;
+  if p_deactivate_current then
+    perform public.deactivate_current_workouts(p_student_id);
+  end if;
+
+  insert into public.workouts (student_id, personal_id, name, goal, active, start_date, weeks, schedule_mode)
+  values (p_student_id, auth.uid(),
+          coalesce(nullif(trim(p_workout ->> 'name'), ''), 'Ficha'),
+          nullif(p_workout ->> 'goal', ''),
+          coalesce((p_workout ->> 'active')::boolean, true),
+          nullif(p_workout ->> 'start_date', '')::date,
+          nullif(p_workout ->> 'weeks', '')::int,
+          coalesce(p_workout ->> 'schedule_mode', 'none'))
+  returning id into v_workout;
+
+  for d, n in select value, ordinality from jsonb_array_elements(coalesce(p_workout -> 'days', '[]')) with ordinality loop
+    insert into public.workout_days (workout_id, label, title, order_index)
+    values (v_workout, d ->> 'label', nullif(d ->> 'title', ''), coalesce((d ->> 'order_index')::int, (n - 1)::int))
+    returning id into v_day;
+
+    insert into public.workout_schedule (workout_id, weekday, day_id)
+    select v_workout, wd::int, v_day from jsonb_array_elements_text(coalesce(d -> 'weekdays', '[]')) wd
+    on conflict (workout_id, weekday) do update set day_id = excluded.day_id;
+
+    perform public.insert_items_json(v_day, d -> 'items');
+  end loop;
+
+  return v_workout;
+end;
+$$;
+
+-- Cópia de uma ficha. Com data de término, vira a próxima fase (começa no dia
+-- seguinte); sem término, nasce inativa para não substituir a atual de surpresa.
+create or replace function public.duplicate_workout(p_workout_id uuid)
+returns public.workouts
+language plpgsql
+security invoker set search_path = public
+as $$
+declare
+  w public.workouts;
+  v_next date;
+  v_new public.workouts;
+begin
+  select * into w from public.workouts where id = p_workout_id and personal_id = auth.uid();
+  if not found then
+    raise exception 'Ficha não encontrada';
+  end if;
+  v_next := case when w.start_date is not null and w.weeks is not null
+                 then w.start_date + w.weeks * 7 end;
+
+  insert into public.workouts (student_id, personal_id, name, goal, active, start_date, weeks, schedule_mode)
+  values (w.student_id, w.personal_id, w.name || ' (cópia)', w.goal,
+          case when v_next is not null then w.active else false end,
+          v_next, w.weeks, w.schedule_mode)
+  returning * into v_new;
+
+  perform public.copy_workout_days(w.id, v_new.id);
+  return v_new;
+end;
+$$;
+
+-- Cópia de um dia no fim da mesma ficha (sem a agenda: o dia da semana é do original).
+create or replace function public.duplicate_day(p_day_id uuid)
+returns public.workout_days
+language plpgsql
+security invoker set search_path = public
+as $$
+declare
+  d public.workout_days;
+  v_order int;
+  v_new public.workout_days;
+begin
+  select * into d from public.workout_days where id = p_day_id;
+  if not found then
+    raise exception 'Dia não encontrado';
+  end if;
+  select coalesce(max(order_index), -1) + 1 into v_order from public.workout_days where workout_id = d.workout_id;
+
+  insert into public.workout_days (workout_id, label, title, order_index)
+  values (d.workout_id,
+          case when v_order < 26 then chr(65 + v_order) else (v_order + 1)::text end,
+          case when d.title is null then null else d.title || ' (cópia)' end,
+          v_order)
+  returning * into v_new;
+
+  perform public.copy_day_items(d.id, v_new.id);
+  return v_new;
+end;
+$$;
+
+-- Ciclo: uma cópia da ficha por fase, ajustando séries, reps e descanso dos
+-- exercícios de força. p_phases: [{name, start_date, weeks, sets, reps,
+-- rest_seconds, sets_factor, base_sets, note}]. Fases futuras não notificam na
+-- criação; o cron avisa no dia em que cada uma começa.
+create or replace function public.plan_cycle(p_workout_id uuid, p_phases jsonb)
+returns setof uuid
+language plpgsql
+security invoker set search_path = public
+as $$
+declare
+  w public.workouts;
+  ph jsonb;
+  v_new uuid;
+begin
+  select * into w from public.workouts where id = p_workout_id;
+  if not found then
+    raise exception 'Ficha não encontrada';
+  end if;
+  if jsonb_array_length(coalesce(p_phases, '[]')) = 0 or jsonb_array_length(p_phases) > 12 then
+    raise exception 'O ciclo precisa ter de 1 a 12 fases';
+  end if;
+
+  for ph in select value from jsonb_array_elements(p_phases) loop
+    insert into public.workouts (student_id, personal_id, name, goal, active, start_date, weeks, schedule_mode)
+    values (w.student_id, w.personal_id, ph ->> 'name', w.goal, true,
+            (ph ->> 'start_date')::date, (ph ->> 'weeks')::int, w.schedule_mode)
+    returning id into v_new;
+
+    perform public.copy_workout_days(w.id, v_new);
+
+    update public.workout_items i set
+      sets = case
+               when ph ->> 'sets' is not null then ph ->> 'sets'
+               when ph ? 'sets_factor' then greatest(1, round(
+                 coalesce(substring(coalesce(ph ->> 'base_sets', i.sets) from '\d+')::numeric, 3)
+                 * (ph ->> 'sets_factor')::numeric))::int::text
+               else i.sets
+             end,
+      reps = coalesce(ph ->> 'reps', i.reps),
+      rest_seconds = coalesce((ph ->> 'rest_seconds')::int, i.rest_seconds),
+      notes = case when ph ->> 'note' is not null
+                   then concat_ws(' · ', nullif(i.notes, ''), ph ->> 'note') else i.notes end
+      from public.workout_days d
+     where d.workout_id = v_new and i.day_id = d.id and i.kind = 'strength';
+
+    return next v_new;
+  end loop;
+end;
+$$;
+
+-- Salva a ficha (dias, exercícios, blocos, progressão, dias da semana) como modelo.
+create or replace function public.save_workout_template(p_workout_id uuid, p_name text)
+returns uuid
+language plpgsql
+security invoker set search_path = public
+as $$
+declare
+  w public.workouts;
+  v_id uuid;
+begin
+  select * into w from public.workouts where id = p_workout_id and personal_id = auth.uid();
+  if not found then
+    raise exception 'Ficha não encontrada';
+  end if;
+
+  insert into public.workout_templates (personal_id, name, goal, schedule_mode, weeks, days)
+  values (
+    w.personal_id,
+    coalesce(nullif(trim(p_name), ''), w.name),
+    w.goal,
+    w.schedule_mode,
+    w.weeks,
+    coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'label', d.label,
+        'title', d.title,
+        'order_index', d.order_index,
+        'weekdays', coalesce((select jsonb_agg(s.weekday) from public.workout_schedule s
+                               where s.workout_id = w.id and s.day_id = d.id), '[]'),
+        'items', coalesce((select jsonb_agg(to_jsonb(i) - 'id' - 'day_id' - 'created_at' order by i.order_index)
+          from public.workout_items i where i.day_id = d.id), '[]')
+      ) order by d.order_index)
+      from public.workout_days d where d.workout_id = w.id
+    ), '[]')
+  )
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+-- Aplica um modelo a vários alunos numa transação (falha em um desfaz tudo).
+-- Devolve as fichas criadas.
+drop function if exists public.apply_template(uuid, uuid[], date, boolean);
+create function public.apply_template(
+  p_template_id        uuid,
+  p_student_ids        uuid[],
+  p_start_date         date,
+  p_deactivate_current boolean
+) returns setof uuid
+language plpgsql
+security invoker set search_path = public
+as $$
+declare
+  t public.workout_templates;
+  v_student uuid;
+  v_weekly boolean;
+begin
+  select * into t from public.workout_templates where id = p_template_id;
+  if not found then
+    raise exception 'Modelo não encontrado';
+  end if;
+  if coalesce(array_length(p_student_ids, 1), 0) = 0 or array_length(p_student_ids, 1) > 50 then
+    raise exception 'Escolha de 1 a 50 alunos';
+  end if;
+  -- Agenda semanal só faz sentido com data de início
+  v_weekly := t.schedule_mode = 'weekly' and p_start_date is not null;
+
+  foreach v_student in array p_student_ids loop
+    return next public.create_workout(v_student, jsonb_build_object(
+      'name', t.name,
+      'goal', t.goal,
+      'start_date', p_start_date,
+      'weeks', case when p_start_date is null then null else t.weeks end,
+      'schedule_mode', case when t.schedule_mode = 'weekly' and not v_weekly then 'rotation' else t.schedule_mode end,
+      'days', case when v_weekly then t.days
+                   else coalesce((select jsonb_agg(d - 'weekdays') from jsonb_array_elements(t.days) d), '[]') end
+    ), p_deactivate_current);
+  end loop;
+end;
+$$;
+
+revoke execute on function public.deactivate_current_workouts(uuid) from public, anon;
+revoke execute on function public.copy_day_items(uuid, uuid) from public, anon;
+revoke execute on function public.copy_workout_days(uuid, uuid) from public, anon;
+revoke execute on function public.insert_items_json(uuid, jsonb) from public, anon;
+revoke execute on function public.create_workout(uuid, jsonb, boolean) from public, anon;
+revoke execute on function public.duplicate_workout(uuid) from public, anon;
+revoke execute on function public.duplicate_day(uuid) from public, anon;
+revoke execute on function public.apply_template(uuid, uuid[], date, boolean) from public, anon;
+
+-- O peso respondido no check-in (campo "peso" do modelo) vira uma avaliação,
+-- para os gráficos. Só o banco grava: o aluno não escreve em assessments.
+create or replace function public.checkin_weight_to_assessment()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_peso numeric;
+begin
+  if new.status <> 'enviado' or (tg_op = 'UPDATE' and old.status = 'enviado') then
+    return new;
+  end if;
+  if jsonb_typeof(new.answers -> 'peso') <> 'number' then
+    return new;
+  end if;
+  v_peso := (new.answers ->> 'peso')::numeric;
+  if v_peso > 0 then
+    insert into public.assessments (student_id, personal_id, date, weight)
+    values (new.student_id, new.personal_id, public.local_today(), v_peso);
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists checkin_weight_to_assessment on public.checkin_responses;
+create trigger checkin_weight_to_assessment
+  after insert or update of status on public.checkin_responses
+  for each row execute function public.checkin_weight_to_assessment();
