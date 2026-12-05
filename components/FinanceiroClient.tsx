@@ -23,6 +23,7 @@ import {
   paymentsCsv,
   revenueByMonth,
   summarizeMonth,
+  DEFAULT_SUBSCRIPTION_DESCRIPTION,
 } from "@/lib/billing";
 import { confirmDialog } from "@/lib/confirmDialog";
 import { toast } from "@/lib/toast";
@@ -67,7 +68,7 @@ export default function FinanceiroClient({
   const [error, setError] = useState<string | null>(null);
 
   const [studentId, setStudentId] = useState<string>(students[0]?.id ?? "");
-  const [description, setDescription] = useState("Mensalidade");
+  const [description, setDescription] = useState(DEFAULT_SUBSCRIPTION_DESCRIPTION);
   const [valor, setValor] = useState("");
   const [dueDate, setDueDate] = useState(today);
   const [dueDay, setDueDay] = useState("10");
@@ -98,7 +99,7 @@ export default function FinanceiroClient({
 
   function resetForm() {
     setStudentId(students[0]?.id ?? "");
-    setDescription("Mensalidade");
+    setDescription(DEFAULT_SUBSCRIPTION_DESCRIPTION);
     setValor("");
     setDueDate(today);
     setDueDay("10");
@@ -151,7 +152,7 @@ export default function FinanceiroClient({
           amount,
           dueDay: day,
           cycle,
-          description: description.trim() || "Mensalidade",
+          description: description.trim() || DEFAULT_SUBSCRIPTION_DESCRIPTION,
           ...(cpf.trim() ? { cpf: cpf.trim() } : {}),
         }),
       });
@@ -176,7 +177,7 @@ export default function FinanceiroClient({
       .insert({
         personal_id: personalId,
         student_id: studentId,
-        description: description.trim() || "Mensalidade",
+        description: description.trim() || DEFAULT_SUBSCRIPTION_DESCRIPTION,
         amount,
         due_day: day,
         cycle,

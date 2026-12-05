@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { formatShort, WEEKDAYS_SHORT } from "@/lib/dates";
+import { formatShort, WEEKDAYS_SHORT, startOfDay } from "@/lib/dates";
 import { buildSeries, formatSets } from "@/lib/progress";
 import { STATUS_INFO, type Adherence, type DayState } from "@/lib/adherence";
 import { addDays, todayISO } from "@/lib/dates";
@@ -77,7 +77,7 @@ export default function FrequenciaTab({
   const recent = [...logs].sort((a, b) => b.completed_at.localeCompare(a.completed_at)).slice(0, 20);
 
   // Trocas de exercício feitas pelo aluno (docs/specs-troca-exercicio.md, item 5)
-  const since30 = `${addDays(todayISO(), -30)}T00:00:00Z`;
+  const since30 = startOfDay(addDays(todayISO(), -30));
   const swaps30 = summarizeSwaps(logs.filter((l) => l.completed_at >= since30).flatMap((l) => l.detail ?? []));
 
   return (

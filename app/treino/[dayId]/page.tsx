@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { myBillingStatus, myStudent, requireAluno } from "@/lib/auth";
 import BillingBlock from "@/components/BillingBlock";
 import TreinoExec from "@/components/treino/TreinoExec";
-import { addDays, todayISO } from "@/lib/dates";
+import { addDays, todayISO, startOfDay } from "@/lib/dates";
 import { exerciseKey, historyByKey, type Best, type PrevSets } from "@/lib/progress";
 import { resolveScheduledDate, type LogLite } from "@/lib/schedule";
 import type { LibraryExercise } from "@/lib/swap";
@@ -52,7 +52,7 @@ export default async function TreinoDayPage({
       .from("session_logs")
       .select("day_id, completed_at, scheduled_date")
       .eq("student_id", student.id)
-      .gte("completed_at", `${addDays(today, -10)}T00:00:00Z`),
+      .gte("completed_at", startOfDay(addDays(today, -10))),
     supabase
       .from("session_sets")
       .select("*")

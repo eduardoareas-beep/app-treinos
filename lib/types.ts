@@ -512,7 +512,6 @@ export type MonthlyReportMetrics = {
   workouts_done: number;
   workouts_planned: number;
   adherence_pct: number;
-  best_streak_weeks: number;
   loads_up: { exercise_name: string; before_kg: number; after_kg: number }[];
   new_records: number;
   weight_change_kg: number | null;

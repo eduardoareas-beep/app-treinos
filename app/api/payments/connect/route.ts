@@ -52,10 +52,11 @@ export async function POST(request: NextRequest) {
 
   const { data: previous } = await ctx.admin
     .from("payment_accounts")
-    .select("environment")
+    .select("environment, webhook_token")
     .eq("personal_id", ctx.user.id)
     .maybeSingle();
-  const webhookToken = newWebhookToken();
+  // Trocar só a chave mantém o token: o webhook já cadastrado no Asaas continua valendo
+  const webhookToken = (previous?.webhook_token as string | null) ?? newWebhookToken();
   const { error } = await ctx.admin.from("payment_accounts").upsert({
     personal_id: ctx.user.id,
     provider: "asaas",

@@ -12,7 +12,7 @@ import type {
 } from "@/lib/types";
 import AlunoDetail from "@/components/AlunoDetail";
 import { buildHeatmap, computeAdherence } from "@/lib/adherence";
-import { addDays, todayISO } from "@/lib/dates";
+import { addDays, todayISO, startOfDay } from "@/lib/dates";
 import { withoutJoin } from "@/lib/withoutJoin";
 import { groupCountsByDay, makeGroupResolver } from "@/lib/charts";
 import { buildSeries, compactSeries } from "@/lib/progress";
@@ -27,7 +27,7 @@ export default async function AlunoPage({
   const { supabase, user, profile } = await requirePersonal();
 
   const today = todayISO();
-  const since = `${addDays(today, -84)}T00:00:00Z`;
+  const since = startOfDay(addDays(today, -84));
 
   // Uma rodada só: agenda e dias filtram pelo aluno via join com workouts, sem
   // esperar a lista de fichas. O RLS garante que só voltam dados deste personal.

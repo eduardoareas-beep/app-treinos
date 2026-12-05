@@ -8,7 +8,7 @@ import { ChevronLeft } from "@/components/Icons";
 import { buildHeatmap, DEFAULT_WEEKLY_TARGET } from "@/lib/adherence";
 import { groupCountsByDay, makeGroupResolver, weeklyStreak } from "@/lib/charts";
 import { buildSeries, compactSeries } from "@/lib/progress";
-import { addDays, toISODate, todayISO } from "@/lib/dates";
+import { addDays, toISODate, todayISO, startOfDay } from "@/lib/dates";
 import type { LogLite } from "@/lib/schedule";
 import { dayTitle } from "@/lib/schedule";
 import type { ScheduleEntry, SessionSet, Workout, WorkoutDay } from "@/lib/types";
@@ -19,7 +19,7 @@ const CALENDAR_WEEKS = 26;
 export default async function ProgressoPage() {
   const { supabase, user } = await requireAluno();
   const today = todayISO();
-  const since = `${addDays(today, -(CALENDAR_WEEKS * 7))}T00:00:00Z`;
+  const since = startOfDay(addDays(today, -(CALENDAR_WEEKS * 7)));
 
   // Uma rodada: tudo filtra pelo aluno logado via join (ou pelo RLS)
   const [

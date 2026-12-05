@@ -4,7 +4,7 @@ import { z } from "zod";
 import { asaasFetch, AsaasError, onlyDigits, validCpfCnpj } from "@/lib/asaas";
 import { loadAsaasAccount, paymentsConfigured, requirePersonalApi } from "@/lib/paymentsServer";
 import { mirrorPayment } from "@/lib/asaasSync";
-import { nextDueDate } from "@/lib/billing";
+import { nextDueDate, DEFAULT_SUBSCRIPTION_DESCRIPTION } from "@/lib/billing";
 import { todayISO } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Aluno não encontrado." }, { status: 404 });
   }
 
-  const account = await loadAsaasAccount(ctx.admin, ctx.user.id).catch(() => null);
+  const account = await loadAsaasAccount(ctx.admin, ctx.user.id);
   if (!account) return NextResponse.json({ error: "Conecte sua conta do Asaas primeiro." }, { status: 409 });
 
   // CPF obrigatório só para cobrança (o Asaas exige cpfCnpj para criar o cliente).
@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
   if (!cpf) return NextResponse.json({ error: "Informe o CPF do aluno para gerar a cobrança.", code: "cpf_required" }, { status: 422 });
 
   // 1) registra a assinatura no app (o id vira externalReference)
-  const description = b.description || "Mensalidade";
+  const description = b.description || DEFAULT_SUBSCRIPTION_DESCRIPTION;
   const { data: sub, error: subError } = await ctx.admin
     .from("subscriptions")
     .insert({

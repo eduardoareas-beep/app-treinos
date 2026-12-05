@@ -20,17 +20,18 @@ export function paymentsConfigured() {
 
 /** Chave de API do personal, decifrada só na memória desta requisição. */
 export async function loadAsaasAccount(admin: NonNullable<ReturnType<typeof createAdminClient>>, personalId: string) {
-  const { data } = await admin
+  // null só quando não há conta; erro de banco ou de chave (PAYMENT_KEY_SECRET
+  // trocada) sobe, para não virar "conecte o Asaas".
+  const { data, error } = await admin
     .from("payment_accounts")
-    .select("environment, api_key_enc, api_key_last4, webhook_token")
+    .select("environment, api_key_enc")
     .eq("personal_id", personalId)
     .maybeSingle();
+  if (error) throw error;
   if (!data) return null;
   return {
     env: data.environment as AsaasEnv,
     apiKey: decryptSecret(data.api_key_enc as string),
-    last4: data.api_key_last4 as string,
-    webhookToken: data.webhook_token as string,
   };
 }
 

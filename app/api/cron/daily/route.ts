@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { notify } from "@/lib/notify";
 import type { NotificationRow } from "@/lib/notifications";
 import { computeAdherence } from "@/lib/adherence";
-import { addDays, todayISO, toISODate, weekdayOf } from "@/lib/dates";
+import { addDays, todayISO, toISODate, weekdayOf, startOfDay } from "@/lib/dates";
 import { runBilling } from "@/lib/billingCron";
 import { buildCheckinReminders, generateMonthlyReports } from "@/lib/checkinCron";
 import { dayTitle, currentWorkout, plannedDays, type LogLite } from "@/lib/schedule";
@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
     admin
       .from("session_logs")
       .select("student_id, day_id, completed_at, scheduled_date")
-      .gte("completed_at", `${addDays(today, -35)}T00:00:00Z`)
+      .gte("completed_at", startOfDay(addDays(today, -35)))
       .limit(50000),
   ]);
   const scheduleList = (schedule ?? []) as ScheduleEntry[];

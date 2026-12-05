@@ -3,7 +3,7 @@ import { myStudent, requireAluno } from "@/lib/auth";
 import ClaimForm from "@/components/ClaimForm";
 import { PrecacheDays } from "@/components/OfflineManager";
 import { Chat, ChevronRight, Flame, TrendUp } from "@/components/Icons";
-import { addDays, formatShort, todayISO, toISODate, WEEKDAYS_LONG, WEEKDAYS_SHORT, weekdayOf } from "@/lib/dates";
+import { addDays, formatShort, todayISO, toISODate, WEEKDAYS_LONG, WEEKDAYS_SHORT, weekdayOf, startOfDay } from "@/lib/dates";
 import { dayTitle, currentWorkout, getToday, plannedDays, weekNumber, type LogLite } from "@/lib/schedule";
 import { DEFAULT_WEEKLY_TARGET } from "@/lib/adherence";
 import { weeklyStreak } from "@/lib/charts";
@@ -24,7 +24,7 @@ export default async function TreinoPage() {
       .from("session_logs")
       .select("day_id, completed_at, scheduled_date, students!inner(user_id)")
       .eq("students.user_id", user.id)
-      .gte("completed_at", `${addDays(today, -182)}T00:00:00Z`),
+      .gte("completed_at", startOfDay(addDays(today, -182))),
     supabase
       .from("workout_schedule")
       .select("*, workouts!inner(students!inner(user_id))")

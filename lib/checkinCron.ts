@@ -1,10 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { addDays, toISODate, weekdayOf } from "@/lib/dates";
+import { addDays, startOfDay, weekdayOf } from "@/lib/dates";
 import { weekStartOf } from "@/lib/checkin";
 import { computeMonthlyMetrics } from "@/lib/monthlyReport";
 import { plannedDays } from "@/lib/schedule";
 import type { Assessment, CheckinAssignment, CheckinResponse, SessionSet, Student, Workout, ScheduleEntry } from "@/lib/types";
 import type { NotificationRow } from "@/lib/notifications";
+import { isCheckinAnswered } from "@/lib/checkin";
 
 
 // Lembretes de check-in: um por aluno com atribuição ativa para o dia da
@@ -20,7 +21,7 @@ export async function buildCheckinReminders(admin: SupabaseClient, today: string
   ]);
   const answeredIds = new Set(
     ((responses ?? []) as Pick<CheckinResponse, "student_id" | "status">[])
-      .filter((r) => r.status === "enviado" || r.status === "respondido")
+      .filter((r) => isCheckinAnswered(r.status))
       .map((r) => r.student_id),
   );
   const userByStudent = new Map(((students ?? []) as Pick<Student, "id" | "user_id">[]).map((s) => [s.id, s.user_id]));
@@ -68,15 +69,15 @@ export async function generateMonthlyReports(admin: SupabaseClient, today: strin
       .from("session_logs")
       .select("student_id, completed_at")
       .in("student_id", studentIds)
-      .gte("completed_at", `${monthStart}T00:00:00Z`)
-      .lt("completed_at", `${monthEnd}T00:00:00Z`)
+      .gte("completed_at", startOfDay(monthStart))
+      .lt("completed_at", startOfDay(monthEnd))
       .limit(50000),
     admin
       .from("session_sets")
       .select("session_id, student_id, exercise_id, exercise_name, set_index, reps, load_kg, done, performed_at")
       .in("student_id", studentIds)
-      .gte("performed_at", `${lookback}T00:00:00Z`)
-      .lt("performed_at", `${monthEnd}T00:00:00Z`)
+      .gte("performed_at", startOfDay(lookback))
+      .lt("performed_at", startOfDay(monthEnd))
       .limit(100000),
     admin
       .from("assessments")
@@ -101,9 +102,6 @@ export async function generateMonthlyReports(admin: SupabaseClient, today: strin
       .reduce((sum, w) => sum + plannedDays(w, scheduleList, monthStart, addDays(monthEnd, -1)).length, 0);
     const workoutsDoneAll = logList.filter((l) => l.student_id === s.id).length;
 
-    const streakWeeks = new Set(
-      logList.filter((l) => l.student_id === s.id).map((l) => weekStartOf(toISODate(new Date(l.completed_at)))),
-    ).size;
 
     const metrics = computeMonthlyMetrics({
       monthStart,
@@ -114,7 +112,6 @@ export async function generateMonthlyReports(admin: SupabaseClient, today: strin
       checkinWeeks: checkinList.filter((c) => c.student_id === s.id),
       photos: assessmentList.filter((a) => a.student_id === s.id).map((a) => ({ date: a.date, path: a.photos?.[0] ?? null })),
       workoutsPlanned: weeklyPlanned || workoutsDoneAll,
-      bestStreakWeeks: streakWeeks,
     });
 
     if (metrics.workouts_done === 0 && metrics.checkins_total === 0) continue; // nada pra contar, não gera relatório vazio
@@ -129,7 +126,11 @@ export async function generateMonthlyReports(admin: SupabaseClient, today: strin
   }
 
   if (!rows.length) return { created: 0 };
-  const { error } = await admin.from("monthly_reports").upsert(rows, { onConflict: "student_id,month", ignoreDuplicates: true });
+  // ignoreDuplicates pula os que já existem: conta só as linhas devolvidas
+  const { data, error } = await admin
+    .from("monthly_reports")
+    .upsert(rows, { onConflict: "student_id,month", ignoreDuplicates: true })
+    .select("id");
   if (error) throw error;
-  return { created: rows.length };
+  return { created: data?.length ?? 0 };
 }

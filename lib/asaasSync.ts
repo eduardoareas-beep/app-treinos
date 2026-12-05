@@ -42,7 +42,9 @@ export async function mirrorPayment(admin: SupabaseClient, p: AsaasPayment, even
     .single();
   if (error || !saved) throw new Error("falha ao gravar cobrança");
 
-  const becamePaid = isPaid(row) && !(existing && isPaid(existing));
+  // Sem olhar o estado anterior: se notify falhar, o Asaas reenvia o evento e a
+  // linha já está paga. A dedupe_key impede o aviso repetido.
+  const becamePaid = isPaid(row);
   const created = !existing && !isPaid(row);
   if (becamePaid || created) {
     const { data: s } = await admin.from("students").select("full_name, user_id").eq("id", ctx.studentId).maybeSingle();

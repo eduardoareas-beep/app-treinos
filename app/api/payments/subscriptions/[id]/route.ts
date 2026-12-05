@@ -16,7 +16,7 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
   if (!sub || sub.personal_id !== ctx.user.id) return NextResponse.json({ error: "Mensalidade não encontrada." }, { status: 404 });
 
   if (sub.provider === "asaas" && sub.provider_subscription_id) {
-    const account = await loadAsaasAccount(ctx.admin, ctx.user.id).catch(() => null);
+    const account = await loadAsaasAccount(ctx.admin, ctx.user.id);
     if (!account) return NextResponse.json({ error: "Conecte o Asaas para cancelar esta assinatura." }, { status: 409 });
     try {
       await asaasFetch(account.env, account.apiKey, `/subscriptions/${sub.provider_subscription_id}`, { method: "DELETE" });

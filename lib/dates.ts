@@ -16,6 +16,30 @@ export function todayISO(): string {
   return toISODate(new Date());
 }
 
+// Diferença (min) entre o relógio do Brasil e UTC num instante: -180 em Brasília.
+function offsetMinutes(at: Date): number {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: TIMEZONE,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    })
+      .formatToParts(at)
+      .map((x) => [x.type, x.value]),
+  );
+  return (Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute) - at.getTime()) / 60_000;
+}
+
+/** Instante (ISO, UTC) em que começa o dia `iso` no Brasil: limite de consultas por data local. */
+export function startOfDay(iso: string): string {
+  const utcMidnight = new Date(`${iso}T00:00:00Z`);
+  return new Date(utcMidnight.getTime() - offsetMinutes(utcMidnight) * 60_000).toISOString();
+}
+
 /** Dia (no fuso do Brasil) em que um timestamp aconteceu. */
 export function localDateOf(ts: string): string {
   return toISODate(new Date(ts));

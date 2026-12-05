@@ -1,5 +1,5 @@
 import { isPaid } from "@/lib/billing";
-import type { PaymentStatus } from "@/lib/types";
+import type { AsaasEnvironment, PaymentStatus } from "@/lib/types";
 // Cliente e regras do Asaas (conta própria do personal). Conferido na documentação oficial:
 // - base: sandbox https://api-sandbox.asaas.com/v3 · produção https://api.asaas.com/v3
 // - autenticação: header `access_token`; User-Agent obrigatório
@@ -8,7 +8,7 @@ import type { PaymentStatus } from "@/lib/types";
 //   dueDate, invoiceUrl, billingType, paymentDate.
 // A chave de API nunca é logada nem devolvida.
 
-export type AsaasEnv = "sandbox" | "production";
+export type AsaasEnv = AsaasEnvironment;
 
 export const ASAAS_BASE: Record<AsaasEnv, string> = {
   sandbox: "https://api-sandbox.asaas.com/v3",

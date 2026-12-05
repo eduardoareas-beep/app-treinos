@@ -2,7 +2,7 @@ import { toCsv } from "@/lib/csv";
 import { formatBRL, formatDateBR, roundMoney } from "@/lib/format";
 import { firstName } from "@/lib/text";
 import { addDays, diffDays } from "@/lib/dates";
-import { LIMITS, PAYMENT_STATUSES, type BillingPolicy, type Cycle, type PaymentStatus } from "@/lib/types";
+import { LIMITS, PAYMENT_STATUSES, type BillingPolicy, type Cycle, type PaymentStatus, type SubscriptionStatus } from "@/lib/types";
 import type { NotificationRow } from "@/lib/notifications";
 
 // Cobrança: lógica pura (sem banco), usada pelo cron, pelo Financeiro e pelos testes.
@@ -237,8 +237,15 @@ export type SubscriptionLite = {
   due_day: number; // 1..28
   cycle: Cycle;
   start_date: string; // primeira competência
-  status: "active" | "canceled";
+  status: SubscriptionStatus;
 };
+
+/** Descrição da mensalidade quando o personal não escreve outra. */
+export const DEFAULT_SUBSCRIPTION_DESCRIPTION = "Mensalidade";
+
+const clampDueDay = (d: number) => Math.min(LIMITS.dueDay.max, Math.max(LIMITS.dueDay.min, d));
+const isoDate = (y: number, m: number, d: number) =>
+  `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 
 /** Antecedência com que a cobrança do ciclo é criada. */
 export const CHARGE_LEAD_DAYS = 5;
@@ -255,14 +262,14 @@ function addMonths(year: number, month: number, n: number): [number, number] {
  */
 export function dueDatesToCreate(sub: SubscriptionLite, today: string): string[] {
   if (sub.status !== "active") return [];
-  const day = Math.min(28, Math.max(1, sub.due_day));
+  const day = clampDueDay(sub.due_day);
   const step = CYCLE_MONTHS[sub.cycle];
   const horizon = addDays(today, CHARGE_LEAD_DAYS);
   const [sy, sm] = sub.start_date.split("-").map(Number);
   const out: string[] = [];
   for (let i = 0; i < 120; i++) {
     const [y, m] = addMonths(sy, sm, i * step);
-    const due = `${y}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    const due = isoDate(y, m, day);
     if (due > horizon) break;
     if (due >= today && due >= sub.start_date) out.push(due);
   }
@@ -271,12 +278,12 @@ export function dueDatesToCreate(sub: SubscriptionLite, today: string): string[]
 
 /** Próximo vencimento a partir de hoje (hoje conta) para o dia escolhido; usado ao criar no Asaas. */
 export function nextDueDate(dueDay: number, today: string): string {
-  const day = Math.min(28, Math.max(1, dueDay));
+  const day = clampDueDay(dueDay);
   const [y, m] = today.split("-").map(Number);
-  const thisMonth = `${y}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  const thisMonth = isoDate(y, m, day);
   if (thisMonth >= today) return thisMonth;
   const [ny, nm] = addMonths(y, m, 1);
-  return `${ny}-${String(nm).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  return isoDate(ny, nm, day);
 }
 
 // ---------- Régua de lembretes ----------
