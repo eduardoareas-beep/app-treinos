@@ -49,6 +49,39 @@ function MagneticButton({ className, style, ...props }: ButtonHTMLAttributes<HTM
   );
 }
 
+// Luz radial que segue o cursor dentro do card, só em mouse e sem prefers-reduced-motion.
+function SpotlightCard({ className, children }: { className?: string; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const glowRef = useRef<HTMLDivElement>(null);
+
+  function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    const el = ref.current;
+    const glow = glowRef.current;
+    if (!el || !glow || e.pointerType !== "mouse") return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const rect = el.getBoundingClientRect();
+    glow.style.setProperty("--x", `${e.clientX - rect.left}px`);
+    glow.style.setProperty("--y", `${e.clientY - rect.top}px`);
+    glow.style.opacity = "1";
+  }
+
+  function hide() {
+    if (glowRef.current) glowRef.current.style.opacity = "0";
+  }
+
+  return (
+    <div ref={ref} onPointerMove={handlePointerMove} onPointerLeave={hide} className={`relative overflow-hidden ${className ?? ""}`}>
+      <div
+        ref={glowRef}
+        aria-hidden
+        className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300"
+        style={{ background: "radial-gradient(220px circle at var(--x, 50%) var(--y, 50%), rgb(195 245 60 / 0.16), transparent 70%)" }}
+      />
+      <div className="relative flex flex-wrap items-center gap-2">{children}</div>
+    </div>
+  );
+}
+
 /** Checklist do início do painel. Os passos vêm calculados do servidor; aqui só dispensar e criar o exemplo. */
 export default function OnboardingChecklist({
   personalId,
@@ -131,7 +164,7 @@ export default function OnboardingChecklist({
       </div>
 
       {canCreateSample && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-brand-300/30 bg-brand-300/5 p-3">
+        <SpotlightCard className="mt-3 rounded-xl border border-brand-300/30 bg-brand-300/5 p-3">
           <p className="basis-full text-sm text-zinc-200">
             Quer ver como funciona antes de cadastrar seus alunos? Criamos um aluno de exemplo com uma ficha pronta — dá para apagar depois.
           </p>
@@ -141,7 +174,7 @@ export default function OnboardingChecklist({
           <Link href="/painel/importar?aba=alunos" className="btn-ghost px-3 py-1.5 text-xs">
             Importar planilha
           </Link>
-        </div>
+        </SpotlightCard>
       )}
 
       <ul className="mt-3 divide-y divide-ink-700">
