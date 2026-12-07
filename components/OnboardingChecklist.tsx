@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, type ButtonHTMLAttributes } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -9,6 +9,45 @@ import { saveDraftAsWorkout } from "@/lib/saveDraft";
 import { SAMPLE_STUDENT, SAMPLE_WORKOUT } from "@/lib/sampleWorkout";
 import type { Checklist } from "@/lib/onboarding";
 import { friendlyError } from "@/lib/errorMessage";
+
+const MAGNETIC_PULL = 0.35; // fração da distância até o cursor
+const MAGNETIC_MAX = 10; // deslocamento máximo, em px
+
+// Puxa o botão alguns px na direção do cursor, só em mouse e sem prefers-reduced-motion —
+// o CTA de maior esforço de conversão do onboarding ganha um pouco de destaque extra.
+function MagneticButton({ className, style, ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  const ref = useRef<HTMLButtonElement>(null);
+
+  function handlePointerMove(e: React.PointerEvent<HTMLButtonElement>) {
+    const el = ref.current;
+    if (!el || e.pointerType !== "mouse" || el.disabled) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const rect = el.getBoundingClientRect();
+    const dx = (e.clientX - (rect.left + rect.width / 2)) * MAGNETIC_PULL;
+    const dy = (e.clientY - (rect.top + rect.height / 2)) * MAGNETIC_PULL;
+    el.style.transform = `translate3d(${Math.max(-MAGNETIC_MAX, Math.min(MAGNETIC_MAX, dx))}px, ${Math.max(-MAGNETIC_MAX, Math.min(MAGNETIC_MAX, dy))}px, 0)`;
+  }
+
+  function reset() {
+    if (ref.current) ref.current.style.transform = "";
+  }
+
+  return (
+    <button
+      ref={ref}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={reset}
+      className={className}
+      style={{
+        transitionProperty: "transform, background-color, border-color, color",
+        transitionDuration: "180ms",
+        transitionTimingFunction: "cubic-bezier(0.4, 0, 0.2, 1)",
+        ...style,
+      }}
+      {...props}
+    />
+  );
+}
 
 /** Checklist do início do painel. Os passos vêm calculados do servidor; aqui só dispensar e criar o exemplo. */
 export default function OnboardingChecklist({
@@ -96,9 +135,9 @@ export default function OnboardingChecklist({
           <p className="basis-full text-sm text-zinc-200">
             Quer ver como funciona antes de cadastrar seus alunos? Criamos um aluno de exemplo com uma ficha pronta — dá para apagar depois.
           </p>
-          <button type="button" onClick={createSample} disabled={busy} className="btn-primary px-3 py-1.5 text-xs">
+          <MagneticButton type="button" onClick={createSample} disabled={busy} className="btn-primary px-3 py-1.5 text-xs">
             {busy ? "Criando…" : "Criar ficha de exemplo"}
-          </button>
+          </MagneticButton>
           <Link href="/painel/importar?aba=alunos" className="btn-ghost px-3 py-1.5 text-xs">
             Importar planilha
           </Link>
