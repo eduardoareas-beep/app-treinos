@@ -46,8 +46,10 @@ export default async function TreinoPage() {
   const workout = currentWorkout(workouts, today);
 
   // Check-in semanal pendente: tem atribuição ativa e ainda não respondeu esta semana.
+  // Nenhuma dessas consultas depende das outras (só de student.id/workout.id, já
+  // disponíveis), então vão todas numa rodada só em vez de 3 idas sequenciais ao banco.
   const weekStart = weekStartOf(today);
-  const [{ data: checkinAssignment }, { data: checkinResponse }] = await Promise.all([
+  const [{ data: checkinAssignment }, { data: checkinResponse }, { data: latestReport }, { data: daysData }] = await Promise.all([
     supabase.from("checkin_assignments").select("id").eq("student_id", student.id).eq("active", true).limit(1).maybeSingle(),
     supabase
       .from("checkin_responses")
@@ -55,34 +57,32 @@ export default async function TreinoPage() {
       .eq("student_id", student.id)
       .eq("week_start", weekStart)
       .maybeSingle(),
+    supabase
+      .from("monthly_reports")
+      .select("month")
+      .eq("student_id", student.id)
+      .eq("status", "liberado")
+      .order("month", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    // Dias com a contagem de exercícios embutida
+    workout
+      ? supabase
+          .from("workout_days")
+          .select("*, workout_items(count)")
+          .eq("workout_id", workout.id)
+          .order("order_index", { ascending: true })
+      : Promise.resolve({ data: null }),
   ]);
   const checkinPending = Boolean(checkinAssignment) && checkinResponse?.status !== "enviado" && checkinResponse?.status !== "respondido";
-
-  const { data: latestReport } = await supabase
-    .from("monthly_reports")
-    .select("month")
-    .eq("student_id", student.id)
-    .eq("status", "liberado")
-    .order("month", { ascending: false })
-    .limit(1)
-    .maybeSingle();
 
   const days: WorkoutDay[] = [];
   const itemCounts: Record<string, number> = {};
   const schedule = workout?.schedule_mode === "weekly" ? scheduleAll.filter((s) => s.workout_id === workout.id) : [];
 
-  if (workout) {
-    // Dias com a contagem de exercícios embutida
-    const { data: daysData } = await supabase
-      .from("workout_days")
-      .select("*, workout_items(count)")
-      .eq("workout_id", workout.id)
-      .order("order_index", { ascending: true });
-
-    for (const { workout_items, ...day } of (daysData ?? []) as (WorkoutDay & { workout_items: { count: number }[] })[]) {
-      days.push(day);
-      itemCounts[day.id] = workout_items?.[0]?.count ?? 0;
-    }
+  for (const { workout_items, ...day } of (daysData ?? []) as (WorkoutDay & { workout_items: { count: number }[] })[]) {
+    days.push(day);
+    itemCounts[day.id] = workout_items?.[0]?.count ?? 0;
   }
 
   const todayInfo = workout ? getToday(workout, schedule, days, logs, today) : null;
