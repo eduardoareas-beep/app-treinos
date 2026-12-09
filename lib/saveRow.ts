@@ -4,6 +4,11 @@ import { friendlyError } from "@/lib/errorMessage";
 
 type RowUpdater<Row> = (update: (row: Row) => Row) => void;
 
+/** true se o patch muda algum campo da linha (objetos contam sempre como mudança). */
+export function hasChanges<Row>(row: Row, patch: Partial<Row>): boolean {
+  return (Object.keys(patch) as (keyof Row)[]).some((key) => !Object.is(row[key], patch[key]));
+}
+
 /**
  * Mostra a mudança na hora, grava e, se a gravação falhar, avisa e volta os
  * campos ao valor anterior (a tela nunca mostra o que não foi salvo).
@@ -15,6 +20,8 @@ export async function saveRow<Row extends { id: string }>(
   patch: Partial<Row>,
   setRow: RowUpdater<Row>,
 ): Promise<boolean> {
+  // Sair de um campo sem mexer nele não precisa ir ao banco
+  if (!hasChanges(row, patch)) return true;
   const before: Partial<Row> = {};
   for (const key of Object.keys(patch) as (keyof Row)[]) before[key] = row[key];
   setRow((r) => ({ ...r, ...patch }));

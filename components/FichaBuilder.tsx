@@ -18,7 +18,8 @@ import { toast } from "@/lib/toast";
 import { deleteWithUndo } from "@/lib/deleteWithUndo";
 import { friendlyError } from "@/lib/errorMessage";
 import { duplicateDay } from "@/lib/workouts";
-import { saveRow, inList } from "@/lib/saveRow";
+import { saveRow, inList, hasChanges } from "@/lib/saveRow";
+import { useSaveStatus, saveStatusLabel, type SaveStatus } from "@/lib/useSaveStatus";
 import { useClickOutside } from "@/lib/useClickOutside";
 import { newItemRow, nextOrder } from "@/lib/workouts";
 
@@ -58,6 +59,7 @@ export default function FichaBuilder({
   const [duplicatingDayId, setDuplicatingDayId] = useState<string | null>(null);
   const [planning, setPlanning] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
+  const { status: saveStatus, track, markSaved } = useSaveStatus();
 
   async function handleSaveTemplate() {
     const name = prompt("Nome do modelo", workout.name);
@@ -71,13 +73,17 @@ export default function FichaBuilder({
 
   async function handleWorkoutBlur(field: "name" | "goal", value: string) {
     const parsed = field === "goal" && value.trim() === "" ? null : value;
-    await saveRow(supabase, "workouts", workout, { [field]: parsed }, setWorkout);
+    const patch = { [field]: parsed };
+    if (!hasChanges(workout, patch)) return;
+    await track(saveRow(supabase, "workouts", workout, patch, setWorkout));
   }
 
   async function handleDayTitleBlur(dayId: string, value: string) {
     const day = days.find((d) => d.id === dayId);
     if (!day) return;
-    await saveRow(supabase, "workout_days", day, { title: value.trim() === "" ? null : value }, inList(setDays, dayId));
+    const patch = { title: value.trim() === "" ? null : value };
+    if (!hasChanges(day, patch)) return;
+    await track(saveRow(supabase, "workout_days", day, patch, inList(setDays, dayId)));
   }
 
   async function handleDeleteDay(dayId: string) {
@@ -97,6 +103,7 @@ export default function FichaBuilder({
 
     setDays((prev) => prev.filter((d) => d.id !== dayId));
     setItems((prev) => prev.filter((i) => i.day_id !== dayId));
+    markSaved();
   }
 
   async function handleAddDay() {
@@ -118,6 +125,7 @@ export default function FichaBuilder({
     }
 
     setDays((prev) => [...prev, data as WorkoutDay]);
+    markSaved();
   }
 
   async function handleDuplicateDay(dayId: string) {
@@ -129,6 +137,7 @@ export default function FichaBuilder({
       const { day, items: copied } = await duplicateDay(supabase, dayId);
       setDays((prev) => [...prev, day]);
       setItems((prev) => [...prev, ...copied]);
+      markSaved();
       toast.success(`Dia ${sourceDay.label} duplicado como ${day.label}.`);
     } catch (e) {
       toast.error(friendlyError(e, "Não foi possível duplicar o dia."));
@@ -139,7 +148,7 @@ export default function FichaBuilder({
 
   function saveItem(itemId: string, patch: Partial<WorkoutItem>) {
     const item = items.find((i) => i.id === itemId);
-    if (item) void saveRow(supabase, "workout_items", item, patch, inList(setItems, itemId));
+    if (item && hasChanges(item, patch)) void track(saveRow(supabase, "workout_items", item, patch, inList(setItems, itemId)));
   }
 
   function handleItemFieldBlur(itemId: string, field: ItemTextField, value: string) {
@@ -163,13 +172,17 @@ export default function FichaBuilder({
     if (!item) return;
     await deleteWithUndo(supabase, "workout_items", item, {
       message: "Exercício removido da ficha.",
-      onDeleted: () => setItems((prev) => prev.filter((i) => i.id !== itemId)),
+      onDeleted: () => {
+        setItems((prev) => prev.filter((i) => i.id !== itemId));
+        markSaved();
+      },
       onRestored: (row) => setItems((prev) => [...prev, row]),
     });
   }
 
   function handleItemAdded(item: WorkoutItem) {
     setItems((prev) => [...prev, item]);
+    markSaved();
   }
 
   // Sobe/desce um exercício dentro do dia e regrava a ordem (0, 1, 2…)
@@ -181,7 +194,7 @@ export default function FichaBuilder({
     const to = from + direction;
     if (to < 0 || to >= list.length) return;
     [list[from], list[to]] = [list[to], list[from]];
-    await applyReorder(list);
+    await applyReorder(item.day_id, list);
   }
 
   // Arrasta um exercício para a posição de outro dentro do mesmo dia (mouse/trackpad;
@@ -194,30 +207,55 @@ export default function FichaBuilder({
     if (from === -1 || to === -1) return;
     const [moved] = list.splice(from, 1);
     list.splice(to, 0, moved);
-    await applyReorder(list);
+    await applyReorder(dayId, list);
   }
 
-  async function applyReorder(orderedList: WorkoutItem[]) {
+  // Grava a ordem nova numa chamada só (RPC transacional). Se a função ainda não
+  // existir no banco (migração 20261209 não aplicada), cai no modo antigo: uma
+  // atualização por linha.
+  async function applyReorder(dayId: string, orderedList: WorkoutItem[]) {
     const changed = orderedList
       .map((i, idx) => ({ ...i, order_index: idx }))
       .filter((i) => items.find((o) => o.id === i.id)!.order_index !== i.order_index);
     if (changed.length === 0) return;
     const before = items;
     setItems((prev) => prev.map((i) => changed.find((c) => c.id === i.id) ?? i));
+    await track(persistOrder(dayId, orderedList, changed, before));
+  }
+
+  async function persistOrder(
+    dayId: string,
+    orderedList: WorkoutItem[],
+    changed: WorkoutItem[],
+    before: WorkoutItem[],
+  ): Promise<boolean> {
+    const { error: rpcError } = await supabase.rpc("reorder_workout_items", {
+      p_day_id: dayId,
+      p_ids: orderedList.map((i) => i.id),
+    });
+    if (!rpcError) return true;
+
+    if (!isMissingFunction(rpcError)) {
+      // A RPC é uma transação: nada foi gravado, basta voltar a ordem anterior.
+      toast.error(friendlyError(rpcError));
+      setItems(before);
+      return false;
+    }
+
     const results = await Promise.all(
       changed.map((c) => supabase.from("workout_items").update({ order_index: c.order_index }).eq("id", c.id)),
     );
     const failed = results.find((r) => r.error);
-    if (failed?.error) {
-      toast.error(friendlyError(failed.error));
-      // Recarrega a ordem do banco: parte das linhas pode ter sido gravada
-      const { data } = await supabase
-        .from("workout_items")
-        .select("id, order_index")
-        .in("id", changed.map((c) => c.id));
-      const saved = new Map((data ?? []).map((r) => [r.id as string, r.order_index as number]));
-      setItems(before.map((i) => (saved.has(i.id) ? { ...i, order_index: saved.get(i.id)! } : i)));
-    }
+    if (!failed?.error) return true;
+    toast.error(friendlyError(failed.error));
+    // Recarrega a ordem do banco: parte das linhas pode ter sido gravada
+    const { data } = await supabase
+      .from("workout_items")
+      .select("id, order_index")
+      .in("id", changed.map((c) => c.id));
+    const saved = new Map((data ?? []).map((r) => [r.id as string, r.order_index as number]));
+    setItems(before.map((i) => (saved.has(i.id) ? { ...i, order_index: saved.get(i.id)! } : i)));
+    return false;
   }
 
   return (
@@ -230,6 +268,8 @@ export default function FichaBuilder({
           <ChevronLeft width={16} height={16} />
           Voltar ao aluno
         </Link>
+
+        <SaveIndicator status={saveStatus} />
 
         <ActionsMenu
           onPlan={() => setPlanning(true)}
@@ -1018,5 +1058,36 @@ function BlockRow({
         />
       </div>
     </div>
+  );
+}
+
+// PostgREST devolve PGRST202 quando a função não existe no cache do schema;
+// o Postgres, 42883.
+function isMissingFunction(error: { code?: string }): boolean {
+  return error.code === "PGRST202" || error.code === "42883";
+}
+
+// Aviso discreto de gravação: o editor salva sozinho, então a pessoa precisa
+// ver que a mudança foi para o banco (ou que não foi).
+function SaveIndicator({ status }: { status: SaveStatus }) {
+  const tone =
+    status.state === "error"
+      ? "text-red-400"
+      : status.state === "saved"
+        ? "text-emerald-400"
+        : "text-zinc-500";
+  const dot =
+    status.state === "error"
+      ? "bg-red-400"
+      : status.state === "saved"
+        ? "bg-emerald-400"
+        : status.state === "saving"
+          ? "animate-pulse bg-zinc-400"
+          : "bg-zinc-600";
+  return (
+    <p role="status" aria-live="polite" className={`ml-auto mr-2 inline-flex items-center gap-1.5 text-xs ${tone}`}>
+      <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${dot}`} />
+      {saveStatusLabel(status)}
+    </p>
   );
 }
