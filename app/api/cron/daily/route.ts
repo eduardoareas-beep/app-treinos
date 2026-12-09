@@ -11,6 +11,7 @@ import type { Student, WorkoutDay } from "@/lib/types";
 import { WORKOUT_IMPORT } from "@/lib/importFiles";
 import { BUCKETS } from "@/lib/supabase/storage";
 import { fetchAll, must } from "@/lib/supabase/query";
+import { refreshAllMetrics } from "@/lib/studentMetrics";
 
 // Roda 1x por dia às 7h (Brasil) — ver vercel.json.
 // Lembrete de treino, início de nova fase, (às segundas) resumo de adesão e cobrança.
@@ -25,6 +26,17 @@ export async function GET(request: NextRequest) {
   if (!admin) return NextResponse.json({ error: "SUPABASE_SERVICE_ROLE_KEY ausente" }, { status: 500 });
 
   const today = todayISO();
+
+  // Adesão e risco guardados por aluno (painel do personal): o "hoje" mudou,
+  // então todos são recalculados. Uma falha aqui não derruba o resto do cron;
+  // o painel recalcula sozinho o que estiver desatualizado.
+  let metrics = { computed: 0, saved: 0 };
+  try {
+    metrics = await refreshAllMetrics(admin, today);
+  } catch (e) {
+    console.error("cron de métricas falhou", e instanceof Error ? e.message : "erro");
+  }
+
   const { students: studentList, workouts: allWorkouts, schedule: scheduleList, logs: logList } =
     await loadTraining(admin, today);
   const workoutList = allWorkouts.filter((w) => w.active);
@@ -159,6 +171,7 @@ export async function GET(request: NextRequest) {
     billingCreated,
     monthlyReportsCreated,
     importsRemoved,
+    metrics,
     push,
   });
 }

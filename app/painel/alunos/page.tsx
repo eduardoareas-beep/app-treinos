@@ -1,7 +1,8 @@
 import { requirePersonal } from "@/lib/auth";
 import AlunosClient from "@/components/AlunosClient";
 import { STATUS_INFO, type Adherence, type AdherenceStatus } from "@/lib/adherence";
-import { loadChurn, type ChurnRisk } from "@/lib/churn";
+import type { ChurnRisk } from "@/lib/churn";
+import { loadPanelMetrics } from "@/lib/studentMetrics";
 
 export default async function AlunosPage({
   searchParams,
@@ -10,7 +11,7 @@ export default async function AlunosPage({
 }) {
   const { supabase, user } = await requirePersonal();
 
-  const { students, adherence, risk } = await loadChurn(supabase, user.id);
+  const { students, adherence, risk } = await loadPanelMetrics(supabase, user.id);
   // Mais novos primeiro: a lista, o desempate das ordenações e o "aplicar ficha" seguem esta ordem
   const newestFirst = [...students].sort((a, b) => b.created_at.localeCompare(a.created_at));
 

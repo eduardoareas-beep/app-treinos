@@ -12,18 +12,22 @@ import { formatDateBR } from "@/lib/format";
 export type InviteInfo = { used_at: string | null; revoked_at: string | null; expires_at: string };
 
 const date = formatDateBR;
+/** Validade do link (create_student_invites, supabase/schema.sql). */
+const INVITE_DAYS = 14;
 
 /** Cartão do aluno: gerar/revogar link de convite, WhatsApp, QR code e desvincular. */
 export default function InviteCard({
   student,
   personalName,
-  invite,
+  invite: initialInvite,
 }: {
   student: Student;
   personalName: string | null;
   invite: InviteInfo | null;
 }) {
   const router = useRouter();
+  // Gerar e cancelar mudam só este cartão: atualiza aqui em vez de recarregar a página do aluno
+  const [invite, setInvite] = useState<InviteInfo | null>(initialInvite);
   const [url, setUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +44,7 @@ export default function InviteCard({
     const token = (data as { token: string }[] | null)?.[0]?.token;
     if (rpcErr || !token) return setError("Não foi possível gerar o link.");
     setUrl(inviteUrl(window.location.origin, token));
-    router.refresh();
+    setInvite({ used_at: null, revoked_at: null, expires_at: new Date(Date.now() + INVITE_DAYS * 86_400_000).toISOString() });
   }
 
   async function revoke() {
@@ -53,10 +57,11 @@ export default function InviteCard({
     if (!ok) return;
     setBusy(true);
     const supabase = createClient();
-    await supabase.rpc("revoke_student_invites", { p_student_id: student.id });
+    const { error: rpcErr } = await supabase.rpc("revoke_student_invites", { p_student_id: student.id });
     setBusy(false);
+    if (rpcErr) return setError("Não foi possível cancelar o link.");
     setUrl(null);
-    router.refresh();
+    setInvite((prev) => (prev && !prev.used_at ? { ...prev, revoked_at: prev.revoked_at ?? new Date().toISOString() } : prev));
   }
 
   async function unlink() {

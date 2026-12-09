@@ -2,8 +2,7 @@ import Link from "next/link";
 import { requirePersonal } from "@/lib/auth";
 import { Users, List, Dumbbell, Plus, Chat } from "@/components/Icons";
 import { sortByAttention, STATUS_INFO, type AdherenceStatus } from "@/lib/adherence";
-import { loadChurn } from "@/lib/churn";
-import { weeklyPortfolio } from "@/lib/charts";
+import { loadPanelMetrics } from "@/lib/studentMetrics";
 import WeeklyAdherenceChart from "@/components/charts/WeeklyAdherenceChart";
 import OnboardingChecklist from "@/components/OnboardingChecklist";
 import { computeChecklist } from "@/lib/onboarding";
@@ -12,7 +11,7 @@ import { firstName as firstNameOf } from "@/lib/text";
 export default async function PainelPage() {
   const { supabase, profile, user } = await requirePersonal();
 
-  const [{ count: studentsCount }, { count: exercisesCount }, { count: workoutsCount }, { students, adherence, workouts, schedule, logs, risk }, { count: invitesCount }, { count: finishedCount }, { count: pushCount }] =
+  const [{ count: studentsCount }, { count: exercisesCount }, { count: workoutsCount }, { students, adherence, risk, portfolio }, { count: invitesCount }, { count: finishedCount }, { count: pushCount }] =
     await Promise.all([
       supabase
         .from("students")
@@ -26,7 +25,7 @@ export default async function PainelPage() {
         .from("workouts")
         .select("*", { count: "exact", head: true })
         .eq("personal_id", user.id),
-      loadChurn(supabase, user.id),
+      loadPanelMetrics(supabase, user.id),
       supabase.from("student_invites").select("*", { count: "exact", head: true }).eq("personal_id", user.id),
       supabase
         .from("session_logs")
@@ -62,7 +61,6 @@ export default async function PainelPage() {
   const atRisk = Array.from(risk.values())
     .filter((r) => r.level === "alto")
     .sort((a, b) => b.score - a.score);
-  const portfolio = weeklyPortfolio(students, workouts, schedule, logs);
   const eligibleNow = portfolio[portfolio.length - 1]?.total ?? 0;
 
   const firstName = firstNameOf(profile?.full_name) || "Personal";
