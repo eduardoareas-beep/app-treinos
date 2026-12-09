@@ -95,6 +95,8 @@ export default function OnboardingChecklist({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Dispensar só esconde o cartão: recarregar o painel inteiro recalcularia tudo à toa
+  const [dismissed, setDismissed] = useState(false);
 
   async function dismiss() {
     setBusy(true);
@@ -104,7 +106,7 @@ export default function OnboardingChecklist({
       .eq("id", personalId);
     setBusy(false);
     if (err) return setError(friendlyError(err));
-    router.refresh();
+    setDismissed(true);
   }
 
   async function createSample() {
@@ -137,6 +139,7 @@ export default function OnboardingChecklist({
     }
   }
 
+  if (dismissed) return null;
   const { steps, doneCount } = checklist;
   const next = steps.find((s) => !s.done);
   // Com 0 alunos, o caminho de menor esforço (ver o exemplo pronto) vira o CTA em

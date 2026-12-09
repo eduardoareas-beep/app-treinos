@@ -151,30 +151,52 @@ export function buildHeatmap(
 /** Quantos dias de treinos alimentam adesão, risco e gráficos (lista, página do aluno e cron iguais). */
 export const LOG_WINDOW_DAYS = 120;
 
-/** Alunos, fichas, agenda e treinos recentes: de um personal, ou de todos (cron, com o cliente admin). */
-export async function loadTraining(supabase: SupabaseClient, today: string, personalId?: string) {
+/**
+ * Alunos, fichas, agenda e treinos recentes: de um personal, ou de todos (cron,
+ * com o cliente admin). studentIds restringe a esses alunos (recalcular só os
+ * desatualizados no painel).
+ */
+export async function loadTraining(
+  supabase: SupabaseClient,
+  today: string,
+  personalId?: string,
+  studentIds?: string[],
+) {
   const since = startOfDay(addDays(today, -LOG_WINDOW_DAYS));
   const own = (column: string): Record<string, string> => (personalId ? { [column]: personalId } : {});
+  // .in() só com a lista; o tipo do builder é recursivo demais para um genérico com restrição
+  const only = <Q,>(q: Q, column: string): Q =>
+    studentIds ? (q as unknown as { in: (c: string, v: string[]) => Q }).in(column, studentIds) : q;
 
   // Uma rodada só: agenda e treinos feitos filtram pelo personal via join,
   // sem esperar as listas de alunos e fichas.
   const [students, workouts, schedule, logs] = await Promise.all([
-    fetchAll<Student>((from, to) => supabase.from("students").select("*").match(own("personal_id")).order("id").range(from, to)),
-    fetchAll<Workout>((from, to) => supabase.from("workouts").select("*").match(own("personal_id")).order("id").range(from, to)),
+    fetchAll<Student>((from, to) =>
+      only(supabase.from("students").select("*").match(own("personal_id")), "id").order("id").range(from, to),
+    ),
+    fetchAll<Workout>((from, to) =>
+      only(supabase.from("workouts").select("*").match(own("personal_id")), "student_id").order("id").range(from, to),
+    ),
     fetchAll<ScheduleEntry>((from, to) =>
-      supabase
-        .from("workout_schedule")
-        .select("*, workouts!inner(personal_id)")
-        .match(own("workouts.personal_id"))
+      only(
+        supabase
+          .from("workout_schedule")
+          .select("*, workouts!inner(personal_id, student_id)")
+          .match(own("workouts.personal_id")),
+        "workouts.student_id",
+      )
         .order("workout_id")
         .order("weekday")
         .range(from, to),
     ),
     fetchAll<LogRow>((from, to) =>
-      supabase
-        .from("session_logs")
-        .select("student_id, day_id, completed_at, scheduled_date, students!inner(personal_id)")
-        .match(own("students.personal_id"))
+      only(
+        supabase
+          .from("session_logs")
+          .select("student_id, day_id, completed_at, scheduled_date, students!inner(personal_id)")
+          .match(own("students.personal_id")),
+        "student_id",
+      )
         .gte("completed_at", since)
         .order("id")
         .range(from, to),
@@ -183,32 +205,32 @@ export async function loadTraining(supabase: SupabaseClient, today: string, pers
   return { students, workouts, schedule, logs };
 }
 
-// Carrega tudo de um personal numa leva só (sem N+1).
-export async function loadAdherence(supabase: SupabaseClient, personalId: string) {
-  const today = todayISO();
-  const { students: studentList, workouts: workoutList, schedule: scheduleList, logs: logList } =
-    await loadTraining(supabase, today, personalId);
-
-  const byStudent = new Map<string, Adherence>();
-  for (const s of studentList) {
-    byStudent.set(
-      s.id,
-      computeAdherence(
-        s,
-        workoutList.filter((w) => w.student_id === s.id),
-        scheduleList,
-        logList.filter((l) => l.student_id === s.id),
-        today,
-      ),
-    );
-  }
-  return {
-    students: studentList,
-    adherence: byStudent,
-    workouts: workoutList,
-    schedule: scheduleList,
-    logs: logList,
-  };
+/**
+ * Adesão com outra meta semanal, sem ir ao servidor. A meta só pesa quando a
+ * ficha não tem dias fixos (usesCalendar false): muda a taxa e, com ela, o
+ * status entre em dia / atenção / em risco. Os demais status não dependem dela.
+ */
+export function withWeeklyTarget(
+  adherence: Adherence,
+  student: Pick<Student, "created_at">,
+  weeklyTarget: number | null,
+  today = todayISO(),
+): Adherence {
+  const target = weeklyTarget ?? DEFAULT_WEEKLY_TARGET;
+  if (adherence.usesCalendar) return { ...adherence, target };
+  const created = localDateOf(student.created_at);
+  const from = created > addDays(today, -(WINDOW - 1)) ? created : addDays(today, -(WINDOW - 1));
+  const planned30 = Math.max(1, Math.round((target * (diffDays(today, from) + 1)) / 7));
+  const rate = Math.min(1, adherence.done30 / planned30);
+  const keeps = adherence.status === "nao_vinculado" || adherence.status === "sem_ficha" || adherence.status === "sumido";
+  const status: AdherenceStatus = keeps
+    ? adherence.status
+    : rate < 0.5
+      ? "em_risco"
+      : rate < 0.8
+        ? "atencao"
+        : "em_dia";
+  return { ...adherence, target, planned30, rate, status };
 }
 
 export function sortByAttention(a: Adherence, b: Adherence) {

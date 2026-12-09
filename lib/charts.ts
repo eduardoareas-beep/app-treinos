@@ -1,5 +1,5 @@
 import { addDays, localDateOf, mondayOf, todayISO } from "@/lib/dates";
-import { computeAdherence, type AdherenceStatus } from "@/lib/adherence";
+import { computeAdherence } from "@/lib/adherence";
 import { normalizeName } from "@/lib/text";
 import { currentWorkout, plannedDays, type LogLite } from "@/lib/schedule";
 import type { ScheduleEntry, SessionSet, Student, Workout } from "@/lib/types";
@@ -25,8 +25,63 @@ export type PortfolioWeek = {
   pctEmDia: number | null; // 0–100
 };
 
-// Status de cada aluno no fim de cada uma das últimas N semanas, com a mesma
-// regra do painel (computeAdherence). Só entram alunos vinculados que já
+/** Segunda-feira e "data de corte" de cada uma das últimas N semanas (a atual vai até hoje). */
+function portfolioWeeks(today: string, weeks: number) {
+  const thisMonday = mondayOf(today);
+  return Array.from({ length: weeks }, (_, k) => {
+    const i = weeks - 1 - k;
+    const weekStart = addDays(thisMonday, -7 * i);
+    const partial = i === 0;
+    return { weekStart, partial, asOf: partial ? today : addDays(weekStart, 6) };
+  });
+}
+
+// Status de um aluno no fim de cada uma das últimas N semanas, com a mesma
+// regra do painel (computeAdherence). null: não entra na semana (sem conta,
+// ainda não existia ou sem ficha vigente naquela data). Recebe só as fichas e
+// os treinos deste aluno. Guardado por aluno em student_metrics.weeks.
+export function studentWeekStatuses(
+  student: Student,
+  workouts: Workout[],
+  schedule: ScheduleEntry[],
+  logs: LogLite[],
+  today = todayISO(),
+  weeks = 12,
+): (PortfolioStatus | null)[] {
+  return portfolioWeeks(today, weeks).map(({ asOf }) => {
+    if (!student.user_id || localDateOf(student.created_at) > asOf) return null;
+    if (!currentWorkout(workouts, asOf)) return null;
+    const ls = logs.filter((l) => localDateOf(l.completed_at) <= asOf);
+    const status = computeAdherence(student, workouts, schedule, ls, asOf).status;
+    return (PORTFOLIO_STATUSES as readonly string[]).includes(status) ? (status as PortfolioStatus) : null;
+  });
+}
+
+/** Soma os status semanais de cada aluno (studentWeekStatuses) no gráfico da carteira. */
+export function portfolioFromStatuses(
+  perStudent: (PortfolioStatus | null)[][],
+  today = todayISO(),
+  weeks = 12,
+): PortfolioWeek[] {
+  return portfolioWeeks(today, weeks).map(({ weekStart, asOf, partial }, i) => {
+    const counts: Record<PortfolioStatus, number> = { em_dia: 0, atencao: 0, em_risco: 0, sumido: 0 };
+    for (const statuses of perStudent) {
+      const st = statuses[i];
+      if (st) counts[st]++;
+    }
+    const total = PORTFOLIO_STATUSES.reduce((n, st) => n + counts[st], 0);
+    return {
+      weekStart,
+      asOf,
+      partial,
+      counts,
+      total,
+      pctEmDia: total ? Math.round((counts.em_dia / total) * 100) : null,
+    };
+  });
+}
+
+// Adesão da carteira nas últimas N semanas: só alunos vinculados que já
 // existiam e tinham ficha vigente naquela data.
 export function weeklyPortfolio(
   students: Student[],
@@ -36,35 +91,20 @@ export function weeklyPortfolio(
   today = todayISO(),
   weeks = 12,
 ): PortfolioWeek[] {
-  const thisMonday = mondayOf(today);
-  const out: PortfolioWeek[] = [];
-
-  for (let i = weeks - 1; i >= 0; i--) {
-    const weekStart = addDays(thisMonday, -7 * i);
-    const partial = i === 0;
-    const asOf = partial ? today : addDays(weekStart, 6);
-    const counts: Record<PortfolioStatus, number> = { em_dia: 0, atencao: 0, em_risco: 0, sumido: 0 };
-
-    for (const s of students) {
-      if (!s.user_id || localDateOf(s.created_at) > asOf) continue;
-      const ws = workouts.filter((w) => w.student_id === s.id);
-      if (!currentWorkout(ws, asOf)) continue;
-      const ls = logs.filter((l) => l.student_id === s.id && localDateOf(l.completed_at) <= asOf);
-      const status = computeAdherence(s, ws, schedule, ls, asOf).status as AdherenceStatus;
-      if ((PORTFOLIO_STATUSES as readonly string[]).includes(status)) counts[status as PortfolioStatus]++;
-    }
-
-    const total = PORTFOLIO_STATUSES.reduce((n, st) => n + counts[st], 0);
-    out.push({
-      weekStart,
-      asOf,
-      partial,
-      counts,
-      total,
-      pctEmDia: total ? Math.round((counts.em_dia / total) * 100) : null,
-    });
-  }
-  return out;
+  return portfolioFromStatuses(
+    students.map((s) =>
+      studentWeekStatuses(
+        s,
+        workouts.filter((w) => w.student_id === s.id),
+        schedule,
+        logs.filter((l) => l.student_id === s.id),
+        today,
+        weeks,
+      ),
+    ),
+    today,
+    weeks,
+  );
 }
 
 // ---------------------------------------------------------------------------

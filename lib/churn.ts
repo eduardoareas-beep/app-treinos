@@ -1,11 +1,8 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { firstName } from "@/lib/text";
-import { addDays, diffDays, localDateOf, startOfDay, todayISO } from "@/lib/dates";
-import { loadAdherence, type Adherence } from "@/lib/adherence";
+import { addDays, diffDays, localDateOf, todayISO } from "@/lib/dates";
+import type { Adherence } from "@/lib/adherence";
 import { formatDecimal } from "@/lib/format";
 import type { Student } from "@/lib/types";
-import { OPEN_STATUSES } from "@/lib/billing";
-import { fetchAll } from "@/lib/supabase/query";
 
 // Risco de churn por aluno (docs/specs-churn-rpe.md, item 3).
 // Pesos heurísticos: ainda não há histórico de cancelamentos para calibrar.
@@ -171,51 +168,6 @@ export function computeChurn({
 
 export function sortByRisk(a: ChurnRisk | undefined, b: ChurnRisk | undefined) {
   return (b?.score ?? -1) - (a?.score ?? -1);
-}
-
-// Uma rodada: adesão (que já traz alunos, fichas e treinos de 120 dias),
-// notas de esforço e mensalidades vencidas, em paralelo.
-export async function loadChurn(supabase: SupabaseClient, personalId: string) {
-  const today = todayISO();
-  const [base, ratings, payments] = await Promise.all([
-    loadAdherence(supabase, personalId),
-    fetchAll<{ student_id: string; completed_at: string; rpe: number }>((from, to) =>
-      supabase
-        .from("session_logs")
-        .select("student_id, completed_at, rpe, students!inner(personal_id)")
-        .eq("students.personal_id", personalId)
-        .not("rpe", "is", null)
-        .gte("completed_at", startOfDay(addDays(today, -31)))
-        .order("id")
-        .range(from, to),
-    ),
-    fetchAll<{ student_id: string; due_date: string }>((from, to) =>
-      supabase
-        .from("payments")
-        .select("student_id, due_date")
-        .eq("personal_id", personalId)
-        .in("status", OPEN_STATUSES)
-        .lt("due_date", today)
-        .order("id")
-        .range(from, to),
-    ),
-  ]);
-
-  const risk = new Map<string, ChurnRisk>();
-  for (const s of base.students) {
-    const adherence = base.adherence.get(s.id);
-    if (!adherence) continue;
-    const r = computeChurn({
-      student: s,
-      adherence,
-      logs: base.logs.filter((l) => l.student_id === s.id),
-      ratings: ratings.filter((x) => x.student_id === s.id),
-      overdueDueDates: payments.filter((p) => p.student_id === s.id).map((p) => p.due_date),
-      today,
-    });
-    if (r) risk.set(s.id, r);
-  }
-  return { ...base, risk };
 }
 
 // Reengajamento (aluno sumido/em risco): não é sobre vincular a conta, é só puxar assunto.

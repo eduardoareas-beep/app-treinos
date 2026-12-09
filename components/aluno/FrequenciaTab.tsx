@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { formatShort, WEEKDAYS_SHORT, startOfDay } from "@/lib/dates";
 import { buildSeries, formatSets } from "@/lib/progress";
-import { STATUS_INFO, type Adherence, type DayState } from "@/lib/adherence";
+import { STATUS_INFO, withWeeklyTarget, type Adherence, type DayState } from "@/lib/adherence";
 import { addDays, todayISO } from "@/lib/dates";
 import { SWAP_REASON_LABEL, summarizeSwaps } from "@/lib/swap";
 import type { SwapReason } from "@/lib/types";
@@ -13,7 +13,6 @@ import { toast } from "@/lib/toast";
 import { friendlyError } from "@/lib/errorMessage";
 import { dayTitle } from "@/lib/schedule";
 import { formatDateBR } from "@/lib/format";
-import { useRouter } from "next/navigation";
 
 const STATE_STYLE: Record<DayState, string> = {
   done: "bg-brand-300",
@@ -33,7 +32,7 @@ const STATE_LABEL: Record<DayState, string> = {
 
 export default function FrequenciaTab({
   student,
-  adherence,
+  adherence: initialAdherence,
   heatmap,
   logs,
   days,
@@ -45,6 +44,8 @@ export default function FrequenciaTab({
   days: WorkoutDay[];
 }) {
   const [target, setTarget] = useState<number | null>(student.weekly_target);
+  // Meta trocada: taxa e status recalculados aqui (mesma regra do servidor), sem recarregar a página do aluno
+  const adherence = withWeeklyTarget(initialAdherence, student, target);
   const [open, setOpen] = useState<string | null>(null);
   // Séries de cada treino buscadas só quando o personal abre o treino
   const [sessionSets, setSessionSets] = useState<Record<string, SessionSet[]>>({});
@@ -61,7 +62,6 @@ export default function FrequenciaTab({
         setSessionSets((prev) => ({ ...prev, [open]: (data ?? []) as SessionSet[] }));
       });
   }, [open, sessionSets]);
-  const router = useRouter();
   const dayById = new Map(days.map((d) => [d.id, d]));
 
   async function saveTarget(value: number | null) {
@@ -74,9 +74,7 @@ export default function FrequenciaTab({
     if (error) {
       toast.error(friendlyError(error));
       setTarget(previous);
-      return;
     }
-    router.refresh(); // status e adesão são calculados no servidor a partir da meta
   }
 
   // Colunas = semanas, linhas = dias da semana
