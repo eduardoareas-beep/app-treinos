@@ -35,6 +35,12 @@ const OPTIONS: { key: keyof NotificationPrefs; label: string; hint: string; role
     roles: ["aluno", "personal"],
   },
   {
+    key: "automations",
+    label: "Mensagens automáticas",
+    hint: "Boas-vindas, recordes e lembretes que o personal deixa programados.",
+    roles: ["aluno"],
+  },
+  {
     key: "quiet_hours",
     label: "Silêncio das 22h às 7h",
     hint: "Só mensagens chegam por push nesse horário.",

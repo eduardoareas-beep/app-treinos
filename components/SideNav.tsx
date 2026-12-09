@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Logo, Users, List, Dumbbell, Calendar, Money, Chat, Settings, Check } from "@/components/Icons";
+import { Logo, Users, List, Dumbbell, Calendar, Money, Chat, Settings, Check, Send } from "@/components/Icons";
 import ThemeToggle from "@/components/ThemeToggle";
 import LogoutButton from "@/components/LogoutButton";
 import NotificationBell from "@/components/NotificationBell";
@@ -20,7 +20,10 @@ const ITEMS = [
 
 // Só no menu lateral do desktop: a barra inferior do celular já está cheia
 // com os 6 itens acima.
-const DESKTOP_ONLY_ITEMS = [{ href: "/painel/checkins", label: "Check-ins", Icon: Check }];
+const DESKTOP_ONLY_ITEMS = [
+  { href: "/painel/checkins", label: "Check-ins", Icon: Check },
+  { href: "/painel/automacoes", label: "Automações", Icon: Send },
+];
 
 
 export default function SideNav() {

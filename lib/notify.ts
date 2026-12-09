@@ -7,8 +7,9 @@ import type { NotificationPrefs } from "@/lib/types";
  * Grava as notificações (o dedupe_key impede repetir), respeitando as
  * preferências de cada usuário, e envia por push o que estiver pendente.
  */
-export async function notify(admin: SupabaseClient, rows: NotificationRow[]) {
-  if (rows.length === 0) return { created: 0 };
+export async function notify(admin: SupabaseClient, rows: NotificationRow[], opts: { flush?: boolean } = {}) {
+  // flush: envia o que já estiver pendente mesmo sem linhas novas (ex.: mensagens automáticas)
+  if (rows.length === 0 && !opts.flush) return { created: 0 };
   const userIds = Array.from(new Set(rows.map((r) => r.user_id)));
   const { data: prefs } = await admin.from("notification_prefs").select("*").in("user_id", userIds);
   const prefsByUser = new Map(
