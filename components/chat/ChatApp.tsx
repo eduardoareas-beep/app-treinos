@@ -377,6 +377,9 @@ export default function ChatApp({
                               </a>
                             )}
                             {m.body && <p className="whitespace-pre-wrap break-words">{m.body}</p>}
+                            {m.meta?.automation && (
+                              <p className="mt-1 text-[10px] uppercase tracking-wide opacity-60">mensagem automática</p>
+                            )}
                           </>
                         )}
                       </div>

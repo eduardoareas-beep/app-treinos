@@ -362,7 +362,6 @@ create policy logs_delete on public.session_logs
 
 -- students: sexo e nascimento (usados no cálculo de % de gordura)
 alter table public.students add column if not exists sex text check (sex in ('M', 'F'));
-alter table public.students add column if not exists birth_date date;
 
 -- =====================================================================
 --  ASSESSMENTS  (avaliação física)
@@ -2562,3 +2561,102 @@ drop trigger if exists checkin_weight_to_assessment on public.checkin_responses;
 create trigger checkin_weight_to_assessment
   after insert or update of status on public.checkin_responses
   for each row execute function public.checkin_weight_to_assessment();
+
+-- =====================================================================
+--  AUTOMAÇÕES (docs/specs-proximas-features.md, item 7)
+--  Primeira versão: receitas prontas de boas-vindas, aluno sumido e
+--  parabéns por recorde. A mensagem vai para o chat como se fosse do
+--  personal, com meta.automation (o app mostra "mensagem automática").
+--  Quem processa é o servidor (lib/automationsRun.ts), com a chave de serviço.
+-- =====================================================================
+create table if not exists public.automations (
+  id           uuid primary key default gen_random_uuid(),
+  personal_id  uuid not null references public.profiles (id) on delete cascade,
+  recipe       text,                            -- receita de origem: boas_vindas, sumido, recorde
+  name         text not null,
+  trigger      text not null,                   -- vinculou, sem_treinar, recorde
+  params       jsonb not null default '{}',     -- ex.: {"days": 5}
+  delay_hours  smallint not null default 0,
+  action       text not null default 'chat' check (action in ('chat', 'push', 'notify_personal')),
+  message      text not null check (char_length(message) between 1 and 1000),
+  scope        text not null default 'all' check (scope in ('all', 'group', 'student')),
+  student_ids  uuid[] not null default '{}',
+  excluded_ids uuid[] not null default '{}',
+  active       boolean not null default false,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+create unique index if not exists automations_recipe_key on public.automations (personal_id, recipe);
+create index if not exists automations_personal_idx on public.automations (personal_id);
+
+create table if not exists public.automation_runs (
+  id             uuid primary key default gen_random_uuid(),
+  automation_id  uuid not null references public.automations (id) on delete cascade,
+  personal_id    uuid not null references public.profiles (id) on delete cascade,
+  student_id     uuid not null references public.students (id) on delete cascade,
+  dedupe_key     text not null unique,          -- regra:aluno:evento
+  status         text not null check (status in ('enviado', 'ignorado', 'erro')),
+  reason         text,                          -- "limite diário", "aluno respondeu", etc.
+  message        text,                          -- texto final (variáveis já trocadas)
+  created_at     timestamptz not null default now()
+);
+create index if not exists automation_runs_personal_idx on public.automation_runs (personal_id, created_at desc);
+create index if not exists automation_runs_student_idx on public.automation_runs (student_id, created_at desc);
+
+-- Fila de eventos (vinculou a conta, concluiu treino), gravada pelos gatilhos
+-- abaixo e consumida pelo servidor. Sem policies: só a chave de serviço lê.
+create table if not exists public.automation_events (
+  id            uuid primary key default gen_random_uuid(),
+  student_id    uuid not null references public.students (id) on delete cascade,
+  kind          text not null check (kind in ('vinculou', 'treinou')),
+  ref_id        uuid,                           -- session_logs.id no caso de 'treinou'
+  created_at    timestamptz not null default now(),
+  processed_at  timestamptz
+);
+create index if not exists automation_events_pending_idx
+  on public.automation_events (student_id, created_at) where processed_at is null;
+
+alter table public.students add column if not exists automations_paused boolean not null default false;
+alter table public.notification_prefs add column if not exists automations boolean not null default true;
+
+alter table public.automations       enable row level security;
+alter table public.automation_runs   enable row level security;
+alter table public.automation_events enable row level security;
+
+drop policy if exists automations_personal_all on public.automations;
+create policy automations_personal_all on public.automations
+  for all using (personal_id = (select auth.uid())) with check (personal_id = (select auth.uid()));
+
+drop policy if exists automation_runs_personal_select on public.automation_runs;
+create policy automation_runs_personal_select on public.automation_runs
+  for select using (personal_id = (select auth.uid()));
+
+create or replace function public.automation_event_claimed()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  if old.user_id is null and new.user_id is not null then
+    insert into public.automation_events (student_id, kind) values (new.id, 'vinculou');
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists students_automation_claimed on public.students;
+create trigger students_automation_claimed after update of user_id on public.students
+  for each row execute function public.automation_event_claimed();
+
+create or replace function public.automation_event_session()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  insert into public.automation_events (student_id, kind, ref_id) values (new.student_id, 'treinou', new.id);
+  return new;
+end;
+$$;
+drop trigger if exists session_logs_automation on public.session_logs;
+create trigger session_logs_automation after insert on public.session_logs
+  for each row execute function public.automation_event_session();
