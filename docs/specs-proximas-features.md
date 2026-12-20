@@ -529,6 +529,12 @@ MyFitnessPal. Passos automáticos (depende da integração de saúde).
 
 ## 7. Automações
 
+> **Status (dez/2026):** primeira versão implementada com 3 receitas (boas-vindas, aluno sumido,
+> parabéns por recorde), marca visível "mensagem automática", cron diário para o sumido e envio
+> imediato de boas-vindas e recorde por `/api/push/dispatch`. Código em `lib/automations.ts`
+> (lógica, com testes) e `lib/automationsRun.ts` (execução). Faltam as demais receitas, regras
+> próprias, escopo por grupo, atraso (`delay_hours`) e as ações push/aviso ao personal.
+
 ### Objetivo
 O personal define regras simples do tipo "se acontecer X, faça Y" e o app cuida do contato de rotina
 (boas-vindas, aluno sumido, aniversário, lembrete de check-in), sem esforço manual e sem parecer robô.

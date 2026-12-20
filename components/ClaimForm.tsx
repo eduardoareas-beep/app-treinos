@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { dispatchPush } from "@/lib/dispatchPush";
 
 export default function ClaimForm() {
   const router = useRouter();
@@ -31,6 +32,8 @@ export default function ClaimForm() {
       return;
     }
 
+    // Boas-vindas automática do personal (se ligada) sai na hora
+    dispatchPush();
     router.refresh();
   }
 

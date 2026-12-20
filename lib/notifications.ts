@@ -13,6 +13,7 @@ export const DEFAULT_PREFS: NotificationPrefs = {
   weekly_digest: true,
   quiet_hours: true,
   billing: true,
+  automations: true,
 };
 
 /** Tipo → preferência que o desliga (null: não há como desligar). */

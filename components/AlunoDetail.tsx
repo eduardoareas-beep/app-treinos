@@ -23,6 +23,7 @@ import TreinosTab from "@/components/aluno/TreinosTab";
 import AvaliacoesTab from "@/components/aluno/AvaliacoesTab";
 import AnamneseTab from "@/components/aluno/AnamneseTab";
 import InviteCard, { type InviteInfo } from "@/components/InviteCard";
+import AutomationPause from "@/components/AutomationPause";
 import { whatsappUrl } from "@/lib/phone";
 import { CHURN_INFO, type ChurnRisk, reengageMessage } from "@/lib/churn";
 import { firstName } from "@/lib/text";
@@ -206,6 +207,8 @@ export default function AlunoDetail({
       <div id="student-invite" className="scroll-mt-6">
         <InviteCard student={student} personalName={personalName} invite={invite} />
       </div>
+
+      {student.user_id && <AutomationPause studentId={student.id} initial={!!student.automations_paused} />}
 
       {!student.user_id && (
       <div className="card mt-4 flex flex-col items-center gap-2 p-6 text-center">

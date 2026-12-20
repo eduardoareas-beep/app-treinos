@@ -11,9 +11,11 @@ import type { Student, WorkoutDay } from "@/lib/types";
 import { WORKOUT_IMPORT } from "@/lib/importFiles";
 import { BUCKETS } from "@/lib/supabase/storage";
 import { fetchAll, must } from "@/lib/supabase/query";
+import { pruneAutomationEvents, runAutomations, type RunResult } from "@/lib/automationsRun";
 
 // Roda 1x por dia às 7h (Brasil) — ver vercel.json.
-// Lembrete de treino, início de nova fase, (às segundas) resumo de adesão e cobrança.
+// Lembrete de treino, início de nova fase, (às segundas) resumo de adesão, cobrança
+// e automações (aluno sumido + eventos que ficaram na fila).
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
@@ -153,9 +155,21 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  const { created, push } = await notify(admin, rows);
+  // Automações: as mensagens vão para o chat e o gatilho de mensagem cria o
+  // push, enviado pelo notify() logo abaixo. Uma falha aqui não derruba o resto.
+  let automations: RunResult | { error: string } | null = null;
+  try {
+    automations = await runAutomations(admin, { timeBased: true });
+    await pruneAutomationEvents(admin);
+  } catch (e) {
+    automations = { error: e instanceof Error ? e.message : "erro" };
+    console.error("cron de automações falhou", automations.error);
+  }
+
+  const { created, push } = await notify(admin, rows, { flush: true });
   return NextResponse.json({
     created,
+    automations,
     billingCreated,
     monthlyReportsCreated,
     importsRemoved,

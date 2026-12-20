@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { dispatchPush } from "@/lib/dispatchPush";
 
 /** Botão que vincula a conta logada ao aluno do link. */
 export default function ConviteClaim({ token }: { token: string }) {
@@ -23,6 +24,8 @@ export default function ConviteClaim({ token }: { token: string }) {
       setLoading(false);
       return;
     }
+    // Boas-vindas automática do personal (se ligada) sai na hora
+    dispatchPush();
     router.replace("/treino");
     router.refresh();
   }

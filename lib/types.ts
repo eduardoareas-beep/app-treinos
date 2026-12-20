@@ -91,6 +91,7 @@ export type Student = {
   sex: Sex | null; // usado no cálculo de % gordura por dobras cutâneas
   birth_date: string | null; // ISO date — idem
   weekly_target: number | null; // meta de treinos por semana (adesão)
+  automations_paused?: boolean; // personal pausou as mensagens automáticas para este aluno
   last_seen_at?: string | null; // último acesso do aluno ao app (risco de churn)
   cpf?: string | null; // exigido pelo Asaas para cobrar
   asaas_customer_id?: string | null;
@@ -259,7 +260,7 @@ export type Message = {
   body: string | null;
   attachment_url: string | null;
   session_log_id: string | null;
-  meta: { session?: SessionMeta } | null;
+  meta: { session?: SessionMeta; automation?: { id: string; name: string } } | null;
   deleted_at: string | null;
   created_at: string;
 };
@@ -287,6 +288,7 @@ export type NotificationPrefs = {
   weekly_digest: boolean;
   quiet_hours: boolean;
   billing: boolean;
+  automations: boolean;
 };
 
 export const MUSCLE_GROUPS = [
