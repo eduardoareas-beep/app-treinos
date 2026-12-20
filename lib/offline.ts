@@ -1,6 +1,7 @@
 "use client";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { MAINTENANCE_ERROR } from "@/lib/maintenance";
 import { currentRegistration, SW_MESSAGE, SYNC_SEND_SESSIONS } from "@/lib/sw";
 
 // Treino sem internet (docs/specs-progressao-offline-saude.md, item 5):
@@ -80,9 +81,11 @@ async function clearQueue() {
   notify();
 }
 
-// Falha de rede (sem conexão, DNS, timeout) — diferente de erro do servidor.
+// Falha passageira (sem conexão, DNS, timeout ou banco em manutenção), que vale
+// reenviar depois — diferente de erro do servidor.
 export function isNetworkError(error: { message?: string } | null | undefined) {
   if (typeof navigator !== "undefined" && !navigator.onLine) return true;
+  if (error?.message?.includes(MAINTENANCE_ERROR)) return true;
   return /failed to fetch|fetch failed|network|load failed|timeout|abort/i.test(error?.message ?? "");
 }
 

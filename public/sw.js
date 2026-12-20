@@ -71,6 +71,8 @@ async function networkFirstPage(request) {
       fetch(request),
       new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), NETWORK_TIMEOUT_MS)),
     ]);
+    // Manutenção: o treino salvo vale mais que a tela de aviso
+    if (res.status === 503) return (await cache.match(request.url)) || res;
     // Redirecionamento (ex.: sessão expirada → /login) não substitui a cópia boa
     if (res.ok && !res.redirected) await cache.put(request.url, res.clone());
     return res;
