@@ -10,6 +10,7 @@
     "ios:sync": "cap sync ios",
     "ios:open": "cap open ios",
     "test": "tsx --test lib/*.test.ts",
+    "test:load": "k6 run load/treino.k6.js",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "catalog:build": "tsx scripts/catalog/build.ts",
