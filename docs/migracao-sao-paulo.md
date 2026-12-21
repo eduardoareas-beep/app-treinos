@@ -14,6 +14,15 @@ Seguir só se o total p50 caísse ao menos 150 ms em `/treino` e em `/treino/[da
 
 A medição não cobre o app sob carga (para isso, ver `load/treino.k6.js`).
 
+Rodado em produção após a troca: k6, 10 VUs simultâneos, 30 s, sem pausa entre as duas rotas.
+
+| Rota | mediana | p95 | p99 |
+|---|---|---|---|
+| `/treino` | 228 ms | 368 ms | 567 ms |
+| `/treino/[dayId]` | 222 ms | 365 ms | 489 ms |
+
+600 iterações, 0% de erro, dentro do limite de 1800 ms definido no script. Sem medição sob carga de antes da troca para comparar, mas o ganho da medição sequencial se sustenta com carga simultânea.
+
 ## Riscos a tratar em qualquer troca
 
 - **URLs assinadas gravadas no banco** apontam para o projeto antigo. É preciso gerar novas; trocar só o host não funciona.
