@@ -767,9 +767,11 @@ export default function TreinoExec({
         />
       )}
 
-      {/* bottom-20: fica acima da navegação inferior (fixa, ~5rem), em vez de
-          disputar o mesmo espaço com ela. */}
-      <div className="fixed bottom-20 left-1/2 z-20 w-full max-w-2xl -translate-x-1/2 space-y-2 border-t border-ink-700 bg-ink-950/95 px-4 pb-4 pt-4 backdrop-blur">
+      {/* bottom-20: fica acima da navegação inferior (fixa, ~5rem) no mobile;
+          no desktop não há essa barra, então cola embaixo (bottom-6). O centro
+          desloca md:left-[calc(50%+7.5rem)] para equilibrar com a sidebar fixa
+          de 15rem (w-60) que só existe a partir do md. */}
+      <div className="fixed bottom-20 left-1/2 z-20 w-full max-w-2xl -translate-x-1/2 space-y-2 border-t border-ink-700 bg-ink-950/95 px-4 pb-4 pt-4 backdrop-blur md:bottom-6 md:left-[calc(50%+7.5rem)]">
         {error && <p className="text-center text-sm text-red-400">{error}</p>}
 
         <button

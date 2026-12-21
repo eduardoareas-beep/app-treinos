@@ -1,13 +1,7 @@
 import { myBillingStatus, requireAluno } from "@/lib/auth";
-import Link from "next/link";
-import { Chat, Logo, Settings } from "@/components/Icons";
-import ThemeToggle from "@/components/ThemeToggle";
-import NotificationBell from "@/components/NotificationBell";
-import UnreadBadge from "@/components/UnreadBadge";
 import BillingBanner from "@/components/BillingBanner";
 import OfflineManager from "@/components/OfflineManager";
-import AlunoBottomNav from "@/components/AlunoBottomNav";
-import LogoutButton from "@/components/LogoutButton";
+import AlunoSideNav from "@/components/AlunoSideNav";
 
 export default async function TreinoLayout({
   children,
@@ -29,42 +23,16 @@ export default async function TreinoLayout({
 
   return (
     <div className="min-h-screen">
-      {/* sticky: no app instalado como PWA, o conteúdo chega até o notch; o
-          padding da área segura mantém logo e ícones abaixo dele. */}
-      <header className="sticky top-0 z-10 border-b border-ink-700 bg-ink-950/90 pt-[env(safe-area-inset-top)] backdrop-blur">
-        <div className="mx-auto flex max-w-2xl items-center justify-between px-5 py-3.5">
-          <Link href="/treino">
-            <Logo />
-          </Link>
-          <div className="flex items-center gap-2">
-            <Link
-              href="/treino/mensagens"
-              aria-label="Mensagens"
-              className="relative btn-icon bg-ink-850 text-zinc-300"
-            >
-              <Chat width={18} height={18} />
-              <UnreadBadge className="absolute -right-1 -top-1" />
-            </Link>
-            <NotificationBell settingsHref="/treino/configuracoes" />
-            <Link
-              href="/treino/configuracoes"
-              aria-label="Configurações"
-              className="btn-icon bg-ink-850 text-zinc-300"
-            >
-              <Settings width={18} height={18} />
-            </Link>
-            <ThemeToggle className="btn-icon bg-ink-850 text-zinc-300" />
-            <LogoutButton withLabel={false} className="btn-icon bg-ink-850 text-zinc-300" />
-          </div>
+      <AlunoSideNav />
+      {/* md:ml-60: espaço da sidebar fixa no desktop */}
+      <div className="md:ml-60">
+        {(billing === "atrasado" || billing === "bloqueado") && <BillingBanner status={billing} />}
+        <div className="mx-auto max-w-2xl">
+          <OfflineManager />
         </div>
-      </header>
-      {(billing === "atrasado" || billing === "bloqueado") && <BillingBanner status={billing} />}
-      <div className="mx-auto max-w-2xl">
-        <OfflineManager />
+        {/* pb-20 md:pb-6: espaço da bottom-nav fixa no mobile, que some no desktop */}
+        <main className="mx-auto max-w-2xl px-5 pb-20 py-6 md:pb-6">{children}</main>
       </div>
-      {/* pb-20: espaço da bottom-nav fixa, para o conteúdo não ficar embaixo dela */}
-      <main className="mx-auto max-w-2xl px-5 pb-20 py-6">{children}</main>
-      <AlunoBottomNav />
     </div>
   );
 }
