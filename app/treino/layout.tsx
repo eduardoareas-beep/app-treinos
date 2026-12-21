@@ -7,6 +7,7 @@ import UnreadBadge from "@/components/UnreadBadge";
 import BillingBanner from "@/components/BillingBanner";
 import OfflineManager from "@/components/OfflineManager";
 import AlunoBottomNav from "@/components/AlunoBottomNav";
+import LogoutButton from "@/components/LogoutButton";
 
 export default async function TreinoLayout({
   children,
@@ -53,6 +54,7 @@ export default async function TreinoLayout({
               <Settings width={18} height={18} />
             </Link>
             <ThemeToggle className="btn-icon bg-ink-850 text-zinc-300" />
+            <LogoutButton withLabel={false} className="btn-icon bg-ink-850 text-zinc-300" />
           </div>
         </div>
       </header>
