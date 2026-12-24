@@ -2,32 +2,26 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Logo, Users, List, Dumbbell, Calendar, Money, Chat, Settings, Check, Send } from "@/components/Icons";
+import { useEffect, useState } from "react";
+import { Logo, Settings, More } from "@/components/Icons";
+import { PERSONAL_ITEMS, PERSONAL_MORE, PERSONAL_TABS } from "@/lib/nav";
 import ThemeToggle from "@/components/ThemeToggle";
 import LogoutButton from "@/components/LogoutButton";
 import NotificationBell from "@/components/NotificationBell";
 import UnreadBadge from "@/components/UnreadBadge";
 import { isActiveRoute } from "@/lib/routes";
 
-const ITEMS = [
-  { href: "/painel", label: "Início", Icon: Dumbbell },
-  { href: "/painel/alunos", label: "Alunos", Icon: Users },
-  { href: "/painel/mensagens", label: "Mensagens", Icon: Chat },
-  { href: "/painel/exercicios", label: "Exercícios", Icon: List },
-  { href: "/painel/agenda", label: "Agenda", Icon: Calendar },
-  { href: "/painel/financeiro", label: "Financeiro", Icon: Money },
-];
-
-// Só no menu lateral do desktop: a barra inferior do celular já está cheia
-// com os 6 itens acima.
-const DESKTOP_ONLY_ITEMS = [
-  { href: "/painel/checkins", label: "Check-ins", Icon: Check },
-  { href: "/painel/automacoes", label: "Automações", Icon: Send },
-];
-
-
 export default function SideNav() {
   const pathname = usePathname();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreActive = PERSONAL_MORE.some((i) => isActiveRoute(pathname, i.href));
+  useEffect(() => setMoreOpen(false), [pathname]);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMoreOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [moreOpen]);
 
   return (
     <>
@@ -57,13 +51,13 @@ export default function SideNav() {
       {/* Mobile: bottom nav fixa. Padding extra embaixo: área da barra de
           gestos/home indicator do iPhone, por cima da qual nada deve ficar. */}
       <nav className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-ink-700 bg-ink-950/95 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur md:hidden">
-        {ITEMS.map(({ href, label, Icon }) => {
+        {PERSONAL_TABS.map(({ href, label, Icon }) => {
           const active = isActiveRoute(pathname, href);
           return (
             <Link
               key={href}
               href={href}
-              className={`relative flex flex-1 flex-col items-center gap-1 rounded-xl py-2 text-[10px] font-medium ${
+              className={`relative flex flex-1 flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-medium ${
                 active ? "bg-brand-300 text-on-brand" : "text-zinc-400"
               }`}
             >
@@ -73,7 +67,45 @@ export default function SideNav() {
             </Link>
           );
         })}
+        <button
+          type="button"
+          onClick={() => setMoreOpen((o) => !o)}
+          aria-expanded={moreOpen}
+          aria-controls="menu-mais"
+          className={`flex flex-1 flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-medium ${
+            moreActive ? "bg-brand-300 text-on-brand" : "text-zinc-400"
+          }`}
+        >
+          <More width={18} height={18} />
+          Mais
+        </button>
       </nav>
+
+      {/* Mobile: folha do "Mais", acima da barra (z menor: a barra segue tocável) */}
+      {moreOpen && (
+        <div className="fixed inset-0 z-30 flex items-end bg-black/60 md:hidden" onClick={() => setMoreOpen(false)}>
+          <nav
+            id="menu-mais"
+            aria-label="Mais opções"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full rounded-t-2xl border-t border-ink-700 bg-ink-900 p-3 pb-[calc(5.5rem+env(safe-area-inset-bottom))]"
+          >
+            {PERSONAL_MORE.map(({ href, label, Icon }) => (
+              <Link
+                key={href}
+                href={href}
+                onClick={() => setMoreOpen(false)}
+                className={`flex items-center gap-3 rounded-xl px-3 py-3.5 text-sm font-medium ${
+                  isActiveRoute(pathname, href) ? "bg-brand-300 text-on-brand" : "text-zinc-200"
+                }`}
+              >
+                <Icon width={18} height={18} />
+                {label}
+              </Link>
+            ))}
+          </nav>
+        </div>
+      )}
 
       {/* Desktop: sidebar fixa à esquerda */}
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-ink-700 bg-ink-950 p-4 md:flex">
@@ -83,7 +115,7 @@ export default function SideNav() {
         </div>
 
         <nav className="mt-6 flex flex-1 flex-col gap-1">
-          {[...ITEMS, ...DESKTOP_ONLY_ITEMS].map(({ href, label, Icon }) => {
+          {PERSONAL_ITEMS.map(({ href, label, Icon }) => {
             const active = isActiveRoute(pathname, href);
             return (
               <Link

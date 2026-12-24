@@ -163,8 +163,6 @@ export default function FinishScreen({
 
 // Esforço percebido (Borg CR10). Opcional: um toque grava, dá para trocar.
 // docs/specs-churn-rpe.md, item 1.
-const RPE_LABELS: Record<number, string> = { 1: "Leve", 5: "Moderado", 9: "Máximo" };
-
 function rpeHint(n: number) {
   if (n <= 2) return "Leve";
   if (n <= 4) return "Tranquilo";
@@ -189,7 +187,7 @@ function RpePicker({ clientId }: { clientId: string }) {
       <p className="label" id="rpe-label">
         Quanto esforço foi esse treino?
       </p>
-      <div role="radiogroup" aria-labelledby="rpe-label" className="grid grid-cols-10 gap-1">
+      <div role="radiogroup" aria-labelledby="rpe-label" className="grid grid-cols-5 gap-2">
         {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => {
           const active = value === n;
           const tone = n >= 9 ? "bg-red-500/80" : n >= 7 ? "bg-orange-400/80" : n >= 5 ? "bg-amber-300/80" : "bg-brand-300/80";
@@ -201,7 +199,7 @@ function RpePicker({ clientId }: { clientId: string }) {
               aria-checked={active}
               aria-label={`${n} de 10, ${rpeHint(n)}`}
               onClick={() => choose(n)}
-              className={`h-11 rounded-lg border text-sm font-bold ${
+              className={`h-12 rounded-lg border text-sm font-bold ${
                 active ? `${tone} border-transparent text-on-brand` : "border-ink-700 text-zinc-300 hover:bg-ink-800"
               }`}
             >
@@ -210,13 +208,7 @@ function RpePicker({ clientId }: { clientId: string }) {
           );
         })}
       </div>
-      <div className="mt-1.5 grid grid-cols-10 text-[10px] text-zinc-500">
-        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-          <span key={n} className="whitespace-nowrap">
-            {RPE_LABELS[n] ?? ""}
-          </span>
-        ))}
-      </div>
+      <p className="mt-1.5 text-[11px] text-zinc-500">1 = leve · 5 = moderado · 10 = máximo</p>
       <p className="mt-2 min-h-[1rem] text-xs" aria-live="polite">
         {status === "ok" && value != null && <span className="text-zinc-400">{rpeHint(value)} · enviado ao seu personal</span>}
         {status === "saving" && <span className="text-zinc-500">Salvando…</span>}
