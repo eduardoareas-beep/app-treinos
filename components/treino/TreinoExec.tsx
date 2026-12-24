@@ -16,6 +16,8 @@ import SwapSheet from "@/components/treino/SwapSheet";
 import BlockTimer from "@/components/treino/BlockTimer";
 import { KIND_LABEL, describeBlock, formatClock, isBlock } from "@/lib/blocks";
 import { useSignals } from "@/lib/useSignals";
+import { canFinish, finishPrompt } from "@/lib/finishPrompt";
+import { confirmDialog } from "@/lib/confirmDialog";
 import { exerciseKey, firstNumber, formatSets, historyByKey, newRecord, setsTotal, type Best, type NewRecord, type PrevSets } from "@/lib/progress";
 import type { SessionDetailItem, WorkoutDay, WorkoutItem } from "@/lib/types";
 import { formatKg, parseDecimal } from "@/lib/format";
@@ -346,6 +348,8 @@ export default function TreinoExec({
   }
 
   async function handleFinish() {
+    const prompt = finishPrompt(doneSets, totalSets, unit);
+    if (prompt && !(await confirmDialog(prompt))) return;
     setError(null);
     setSubmitting(true);
 
@@ -517,7 +521,7 @@ export default function TreinoExec({
         ))}
       </div>
 
-      <div className="space-y-2 pb-56">
+      <div className={`space-y-2 ${restItemId ? "pb-72" : "pb-56"}`}>
         {items.length === 0 && (
           <p className="card p-5 text-center text-sm text-zinc-400">
             Esse dia ainda não tem exercícios cadastrados.
@@ -772,43 +776,35 @@ export default function TreinoExec({
           desloca md:left-[calc(50%+7.5rem)] para equilibrar com a sidebar fixa
           de 15rem (w-60) que só existe a partir do md. */}
       <div className="fixed bottom-20 left-1/2 z-20 w-full max-w-2xl -translate-x-1/2 space-y-2 border-t border-ink-700 bg-ink-950/95 px-4 pb-4 pt-4 backdrop-blur md:bottom-6 md:left-[calc(50%+7.5rem)]">
+        {/* Descanso sem bloquear: a próxima série continua visível e editável */}
+        {restItemId && (
+          <div role="timer" aria-label="Descanso" className="flex items-center gap-3 rounded-xl border border-brand-300/50 bg-brand-300/10 p-2 pl-3">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs text-zinc-400">
+                Descanso · {items.find((i) => i.id === restItemId)?.name}
+              </p>
+              <p className="text-2xl font-bold tabular-nums">{formatClock(restSecondsLeft)}</p>
+            </div>
+            <button type="button" onClick={addRest15} className="btn-ghost px-3 py-2.5">
+              +15s
+            </button>
+            <button type="button" onClick={skipRest} className="btn-ghost px-3 py-2.5">
+              Pular
+            </button>
+          </div>
+        )}
         {error && <p className="text-center text-sm text-red-400">{error}</p>}
 
         <button
           type="button"
           onClick={handleFinish}
-          disabled={submitting}
+          disabled={submitting || !canFinish(doneSets)}
           className="btn-primary w-full"
         >
           {submitting ? "Salvando..." : "Concluir treino"}
         </button>
       </div>
 
-      {/* O descanso é o único momento em que não há nada mais a fazer além de
-          esperar — por isso toma a tela inteira, em vez de disputar espaço
-          com o resto da ficha num cartão pequeno. */}
-      {restItemId && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-10 bg-ink-950/98 px-6 backdrop-blur-sm">
-          <div className="text-center">
-            <p className="text-sm font-medium text-zinc-400">Descanso</p>
-            <p className="mt-1 max-w-xs truncate text-base font-semibold text-zinc-200">
-              {items.find((i) => i.id === restItemId)?.name}
-            </p>
-          </div>
-          <div className="relative grid place-items-center">
-            <span className="absolute h-44 w-44 rounded-full bg-brand-300/30 animate-breathe" />
-            <span className="relative text-6xl font-bold tabular-nums">{formatClock(restSecondsLeft)}</span>
-          </div>
-          <div className="flex w-full max-w-xs gap-3">
-            <button type="button" onClick={addRest15} className="btn-ghost flex-1 py-3.5">
-              +15s
-            </button>
-            <button type="button" onClick={skipRest} className="btn-primary flex-1 py-3.5">
-              Pular
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
